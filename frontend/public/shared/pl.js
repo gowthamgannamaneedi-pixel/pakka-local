@@ -95,6 +95,9 @@
   // sensitive admin actions: ask for the password (and authenticator code if MFA is on) and send them with the request
   PL.reauth = (title, run) => new Promise((done) => { const id = 'ra' + Date.now(); PL.forms[id] = async (f) => { const v = PL.form(f); const r = await PL.run(() => run({ reauth_password: v.pw, ...(v.totp ? { reauth_totp: v.totp } : {}) })); if (r) { PL.closeModal(); done(r); } };
     PL.modal(`<h3>${e(title)}</h3><p class="small mute">This action is logged. Confirm it is you.</p><form data-form="${id}"><label>Your password</label><input name="pw" type="password" autocomplete="current-password" required><label>Authenticator code (only if you turned on two-step sign-in)</label><input name="totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button class="btn block mt" type="submit">Confirm</button></form>`, { onClose: () => done(null) }); });
+  // a dish's photo: its own uploaded photo, else the same sample photo customers see (labelled "Sample photo" here)
+  PL.dishImg = (it, cls = 'thumb') => { if (it?.image_path) return PL.img(it.image_path, cls); const src = window.PLFood?.dishPic?.(it?.name) || '';
+    return src ? `<span class="pl-sample"><img class="${cls}" loading="lazy" alt="" src="${e(src)}"><em>Sample</em></span>` : PL.img(null, cls); };
   PL.img = (p, cls = 'thumb') => (p ? `<img class="${cls}" loading="lazy" alt="" src="${API}/api/files/public/${e(p)}">` : `<div class="${cls}" style="display:grid;place-items:center;color:#b9b3a8">${PL.icon('shop', 'width="28" height="28"')}</div>`);
   PL.mapsBtn = (url, label) => (url ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${e(url)}">${PL.icon('pin', 'width="18" height="18"')} ${e(label)}</a>` : '');
 

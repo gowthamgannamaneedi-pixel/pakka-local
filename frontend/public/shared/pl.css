@@ -747,3 +747,4 @@ body.p-admin .tbl td .btn.sm{white-space:nowrap}
 /* app feel: no pinch / double-tap zoom, page always fits the screen width; text boxes stay at 16px so phones never zoom in when tapped */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;width:100%;overflow-x:hidden}body{min-height:100dvh;width:100%;max-width:100vw;touch-action:pan-x pan-y}input,select,textarea{font-size:16px!important}
 .a-qr{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.a-qr .chip{cursor:pointer;border:1px solid var(--line,#e6e6ea);background:#fff;padding:6px 10px;font-weight:600}.a-qr .chip:hover{border-color:var(--brand,#d4500f);color:var(--brand,#d4500f)}
+.pl-sample{position:relative;display:inline-block;flex:none;line-height:0}.pl-sample em{position:absolute;left:3px;right:3px;bottom:3px;font:700 .56rem/1.5 var(--font);font-style:normal;text-align:center;color:#fff;background:rgba(17,19,24,.62);border-radius:6px;padding:0 2px;line-height:1.5}

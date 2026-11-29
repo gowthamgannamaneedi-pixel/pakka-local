@@ -56,6 +56,7 @@ public class KitchenService extends Service {
     private volatile int lastW = 0; private volatile long lastId = -1; private volatile String lastText = null;      // what is waiting now
     private final Set<Long> handled = new HashSet<>();
     private MediaPlayer ringer;
+    private FloatingBubble bubble;      // round icon on the side of the screen while another app is in front
     private PowerManager.WakeLock wake;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -72,6 +73,7 @@ public class KitchenService extends Service {
     static void setForeground(Context c, boolean fg) {
         foreground = fg;
         KitchenService s = inst;      // left the app while an order waits: show the Accept alert at once (do not wait for the next check)
+        if (s != null) s.main.post(s::updateBubble);
         if (!fg && s != null && s.lastW > 0) s.main.post(() -> { s.orderNotification(s.lastW, s.lastText, s.lastId); s.startRing(); });
         if (fg) { NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE); if (nm != null) nm.cancel(ID_ORDER); }
     }
@@ -82,7 +84,7 @@ public class KitchenService extends Service {
 
     @Override
     public void onCreate() {
-        super.onCreate(); inst = this; channels();
+        super.onCreate(); inst = this; channels(); bubble = new FloatingBubble(this);
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (pm != null) { wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PakkaKitchen:orders"); wake.setReferenceCounted(false); }
     }
@@ -103,12 +105,13 @@ public class KitchenService extends Service {
         if (wake != null && !wake.isHeld()) wake.acquire();
         if (io == null) io = Executors.newSingleThreadExecutor();
         if (ex == null) { ex = Executors.newSingleThreadScheduledExecutor(); ex.scheduleWithFixedDelay(this::poll, 0, 1, TimeUnit.SECONDS); }
+        updateBubble();
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
-        inst = null; if (ex != null) ex.shutdownNow(); if (io != null) io.shutdownNow();
+        inst = null; if (bubble != null) bubble.hide(); if (ex != null) ex.shutdownNow(); if (io != null) io.shutdownNow();
         if (wake != null && wake.isHeld()) wake.release(); stopRing(); cancelOrder(); super.onDestroy();
     }
 
@@ -129,13 +132,14 @@ public class KitchenService extends Service {
             }
             handled.retainAll(now);
             final int w = waiting; final long id = firstId; final String t = text; final boolean front = inFront(); lastW = w; lastId = id; lastText = t;
-            main.post(() -> {
+            main.post(() -> { if (bubble != null) bubble.setAlert(w > 0);
                 if (w > 0 && !front) { orderNotification(w, t, id); startRing(); }
                 else if (w > 0) { if (pageRing) startRing(); }      // app on screen: the page stops the ring on Accept
                 else { stopRing(); cancelOrder(); }
             });
         } catch (Exception ignored) { try { Thread.sleep(2000); } catch (InterruptedException ie) { /* stopping */ } }
     }
+    private void updateBubble() { if (inst == null || bubble == null) return; if (foreground) bubble.hide(); else bubble.show(); }
     private boolean inFront() { if (!foreground) return false; PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE); return pm == null || pm.isInteractive(); }
 
     // ---------- ringer: loops at alarm volume with vibration until stopped ----------

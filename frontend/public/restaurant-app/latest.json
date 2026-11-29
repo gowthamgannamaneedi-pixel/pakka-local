@@ -1,7 +1,7 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0",
-  "url": "/restaurant-app/PakkaRestaurant-1.0.apk",
+  "versionCode": 2,
+  "versionName": "1.1",
+  "url": "/restaurant-app/PakkaRestaurant-1.1.apk",
   "required": true,
-  "notes": ["New orders ring at full volume until you accept them", "Works with the phone locked, in other apps and when the app is closed", "Accept straight from the ringing alert"]
+  "notes": ["Round Pakka Local icon on the side of the screen when you use other apps: tap it to come back", "The icon pulses with a red dot while new orders wait", "New orders ring at full volume until you accept them, even with the phone locked"]
 }
