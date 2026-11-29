@@ -932,7 +932,7 @@
   // ---------- Help & support: assistant (answers from the customer's own orders) + tickets with the Pakka Local team ----------
   const ST = { open: ['Waiting for the team', 'o'], answered: ['Team replied', 'g'], closed: ['Closed', ''] };
   const bubble = (from, body, extra = '') => `<div class="u-bub ${from}">${from === 'bot' ? `<span class="who">${I('chat')}</span>` : ''}<div class="b">${e(body).replace(/\n/g, '<br>')}${extra}</div></div>`;
-  const botActs = (acts = []) => acts.length ? `<div class="u-bacts">${acts.map((a) => a.path ? `<button data-act="go" data-path="${e(a.path)}">${e(a.label)}</button>` : a.team ? `<button class="team" data-act="hb-team">${I('chat')} ${e(a.label)}</button>` : `<button data-act="hb-ask" data-q="${e(a.ask)}">${e(a.label)}</button>`).join('')}</div>` : '';
+  const botActs = (acts = []) => acts.length ? `<div class="u-bacts">${acts.map((a) => a.path && a.path.startsWith('mailto:') ? `<a class="btn-link" href="${e(a.path)}">${e(a.label)}</a>` : a.path ? `<button data-act="go" data-path="${e(a.path)}">${e(a.label)}</button>` : a.team ? `<button class="team" data-act="hb-team">${I('chat')} ${e(a.label)}</button>` : `<button data-act="hb-ask" data-q="${e(a.ask)}">${e(a.label)}</button>`).join('')}</div>` : '';
   const feedback = `<div class="u-fb"><span>Did this solve it?</span><button data-act="hb-ok">${I('check')} Solved</button><button data-act="hb-no">Not solved</button></div>`;
   // official Instagram page (link opens Instagram; no tracking parameters)
   const IG_URL = 'https://www.instagram.com/pakkalocalfooddelivery/';
@@ -948,7 +948,7 @@
     // first message: the assistant greets with the order in progress (time, track) or the usual questions
     if (!S.hb) { const g = await PL.post('/api/customer/support/assistant', { q: '__start__' }).catch(() => ({ reply: 'Hi! Ask me anything about your orders.', actions: [] }));
       S.hb = [{ from: 'bot', body: g.reply, acts: g.actions }]; }
-    return `<div class="u-pg u-help">
+    return `<div class="u-pg u-help">${mailCard()}
       <div class="u-hbox"><div class="hd"><span class="av">${I('chat')}</span><span><b>Help assistant</b><small>Instant answers from your orders</small></span></div>
         <div class="log" id="hb-log">${S.hb.map((m, k) => bubble(m.from, m.body, m.from === 'bot' ? botActs(m.acts) + (m.fb && k === S.hb.length - 1 && !S.hbBusy ? feedback : '') : '')).join('')}${S.hbBusy ? `<div class="u-bub bot"><span class="who">${I('chat')}</span><div class="b typing"><i></i><i></i><i></i></div></div>` : ''}</div>
         <form data-form="hb-ask" class="u-hform"><input name="q" placeholder="Type your question…" autocomplete="off" maxlength="300" aria-label="Your question"><button class="btn" type="submit" aria-label="Send">${I('chev')}</button></form></div>
@@ -956,7 +956,7 @@
       ${tickets.length ? `<div class="u-tickets">${tickets.map((t) => `<button class="u-tk" data-act="go" data-path="/support/${e(t.code)}"><span class="tkt"><b>${e(t.code)}</b><span class="u-tag ${ST[t.status][1]}">${ST[t.status][0]}</span></span>
           <span class="tp">${e(t.topic)}${t.order_code ? ` · ${e(t.order_code)}` : ''}</span><span class="ls">${e(t.last || '')}</span>${t.unread ? `<span class="nb">${t.unread} new</span>` : ''}</button>`).join('')}</div>`
         : `<div class="u-empty slim">${I('chat')}<span>No tickets yet. Ask the assistant first; if it can’t solve it, it will connect you to our team.</span></div>`}
-      ${mailCard()}${igCard()}</div>`; }
+      ${igCard()}</div>`; }
   PL.forms['hb-ask'] = async (f) => { const q = PL.form(f).q.trim(); if (!q) return; f.reset(); await hbAsk(q); };
   PL.actions['hb-ask'] = (el) => hbAsk(el.dataset.q);
   async function hbAsk(q) { S.hb.push({ from: 'me', body: q }); S.hbBusy = true; PL.rerender();

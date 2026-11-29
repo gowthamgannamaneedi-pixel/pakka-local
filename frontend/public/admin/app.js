@@ -113,8 +113,33 @@
       <div class="kv mt2"><span>Customer</span><span><b>${e(t.customer?.name || '')}</b> · ${e(t.customer?.phone || '')}</span></div>
       ${o ? `<div class="kv"><span>Order</span><span><a href="#/search/${e(o.order_code)}">${e(o.order_code)}</a> · ${e(o.restaurant)} · ${PL.chip(o.status)} · ${rs(o.total_paise)}</span></div>` : ''}</div>
       <div class="card a-thread" id="as-log">${messages.map((m) => `<div class="a-msg ${m.from === 'admin' ? 'me' : ''}"><div class="b">${e(m.body).replace(/\n/g, '<br>')}</div><span class="small mute">${m.from === 'admin' ? 'Pakka Local team' : e(t.customer?.name || 'Customer')} · ${PL.dt(m.created_at)}</span></div>`).join('')}</div>
-      <form data-form="sup-reply" data-id="${t.id}" class="card"><label>Your reply</label><textarea name="body" rows="3" maxlength="1000" required placeholder="Write to the customer…"></textarea>
+      <form data-form="sup-reply" data-id="${t.id}" class="card"><label>Quick replies <span class="mute small">(tap to add, then edit before sending)</span></label>
+        <div class="a-qr">${QR.map(([k, l]) => `<button type="button" class="chip" data-act="sup-qr" data-k="${k}" data-name="${e(String(t.customer?.name || '').split(' ')[0])}" data-order="${e(o?.order_code || '')}">${e(l)}</button>`).join('')}</div>
+        <label class="mt2">Your reply</label><textarea name="body" id="sup-body" rows="4" maxlength="1000" required placeholder="Write to the customer…"></textarea>
         <div class="row mt2" style="gap:8px"><button class="btn grow" type="submit" name="close" value="0">Send reply</button><button class="btn ghost grow" type="submit" name="close" value="1" data-close="1">Send &amp; close</button></div></form>`; }
+  // ready-made replies for the support team: {name} = customer's first name, {order} = order ID (removed when there is none)
+  const QR = [['hello', 'Greeting'], ['checking', 'Checking now'], ['details', 'Need details'], ['delay', 'Order delayed'], ['refund', 'Refund started'], ['refunddone', 'Refund completed'],
+    ['missing', 'Missing item'], ['wrong', 'Wrong item'], ['quality', 'Food quality'], ['payment', 'Payment deducted'], ['rider', 'Delivery partner issue'], ['coupon', 'Coupon issue'],
+    ['address', 'Address / location'], ['sorry', 'Sorry for late reply'], ['thanks', 'Thanks & close']];
+  const QT = {
+    hello: 'Hi {name}, thank you for contacting Pakka Local. We’re looking into this right away.',
+    checking: 'Thanks {name}. We’re checking this with the restaurant and the delivery partner{order} and will update you in a few minutes.',
+    details: 'Could you please share a photo and a few details of the problem{order}? It helps us sort it out quickly.',
+    delay: 'Sorry for the wait, {name}. Your order{order} is taking a little longer than usual. It’s on the way and should reach you within about 15 minutes. You can follow it live on the order page.',
+    refund: 'We’ve started a refund{order}. It goes back to your original payment method and usually reaches your account within 5–7 working days. Sorry for the trouble.',
+    refunddone: 'Your refund{order} has been completed from our side. It can take a few working days to show in your account, depending on your bank.',
+    missing: 'Sorry an item was missing{order}. We’ve informed the restaurant and started a refund for the missing item. It goes back to your original payment method within 5–7 working days.',
+    wrong: 'Sorry you received the wrong item{order}. We’ve shared this with the restaurant so it doesn’t happen again, and started a refund for the item.',
+    quality: 'We’re sorry the food wasn’t up to the mark{order}. We’ve shared your feedback with the restaurant, and our team will make it right for you.',
+    payment: 'If money was deducted but the order wasn’t placed, the bank returns it automatically within 5–7 working days. If it hasn’t come back by then, please reply with your UPI transaction ID and we’ll check.',
+    rider: 'Sorry about your experience with the delivery partner{order}. We’ve noted it and will take it up with them.',
+    coupon: 'Coupons appear in the cart under “Offers & coupons”. Each one has its own minimum order and validity; tap Apply and the saving shows in the bill before you pay. If one still doesn’t work, tell us the code and we’ll check.',
+    address: 'Once an order is placed its delivery point can’t be changed in the app. Please message the delivery partner from the order page with directions, and we’ll help from our side too.',
+    sorry: 'Sorry for the late reply, {name}. Thank you for your patience.',
+    thanks: 'Glad we could help, {name}! We’re closing this ticket. If you need anything else, reply here or email care@pakkalocal.online. Enjoy your food!' };
+  PL.actions['sup-qr'] = (el) => { const box = PL.$('#sup-body'); if (!box) return; const name = el.dataset.name || 'there', order = el.dataset.order;
+    const txt = QT[el.dataset.k].replace(/\{name\}/g, name).replace(/\{order\}/g, order ? ` (${order})` : '');
+    box.value = box.value.trim() ? `${box.value.trim()}\n\n${txt}` : txt; box.focus(); box.setSelectionRange(box.value.length, box.value.length); };
   PL.forms['sup-reply'] = async (f, ev) => { const body = PL.form(f).body.trim(); if (!body) return; const close = ev?.submitter?.dataset.close === '1';
     const r = await PL.run(() => P(`/support/${f.dataset.id}/reply`, { body, close }), close ? 'Reply sent; ticket closed' : 'Reply sent'); if (r) { f.reset(); PL.rerender(); } };
   PL.actions['sup-status'] = async (el) => { const r = await PL.run(() => P(`/support/${el.dataset.id}/status`, { status: el.dataset.s }), el.dataset.s === 'closed' ? 'Ticket closed' : 'Ticket reopened'); if (r) PL.rerender(); };
