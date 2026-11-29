@@ -72,3 +72,17 @@ test('rider navigates to the same restaurant point customers see (saved pin), ne
   const d = (await W.call('GET', '/api/rider/offers', null, W.rider)).body, c = [...d.offers, ...d.active][0]; assert.ok(c, 'has an offer or delivery');
   assert.deepEqual([c.restaurant.lat, c.restaurant.lng], [pin.lat, pin.lng]); assert.match(c.restaurant.maps_link, new RegExp(`destination=${pin.lat}%2C${pin.lng}`)); assert.doesNotMatch(c.restaurant.maps_link, /Other/);
 });
+
+test('restaurant app: a waiting new-orders check comes back about half a second after a customer pays, and empties on Accept', async () => {
+  const first = (await W.call('GET', '/api/restaurant/alerts', null, W.owner)).body; assert.ok(Array.isArray(first.pending) && typeof first.key === 'string');
+  const waiting = W.call('GET', `/api/restaurant/alerts?wait=10&key=${encodeURIComponent(first.key)}`, null, W.owner);
+  await new Promise((ok) => setTimeout(ok, 1000));
+  const aid = await addr(17.3905, 78.4867); await new Promise((ok) => setTimeout(ok, 200));
+  const r = await W.call('POST', '/api/customer/orders', { restaurant_id: W.rest, items: [{ id: W.item, qty: 1 }], address_id: aid, confirm_destination: true }, W.cust); assert.equal(r.status, 201, JSON.stringify(r.body)); const t0 = Date.now();
+  await W.call('POST', `/api/customer/payments/sandbox/${r.body.order_code}/complete`, { outcome: 'success' }, W.cust);
+  const got = (await waiting).body, ms = Date.now() - t0, id = W.db.prepare('SELECT id FROM orders WHERE order_code=?').pluck().get(r.body.order_code);
+  const o = got.pending.find((x) => x.id === id); assert.ok(o, 'new order arrives'); assert.ok(ms < 1500, `${ms} ms`); assert.ok(o.items && o.short && o.payout_paise > 0);
+  await W.call('POST', `/api/restaurant/orders/${id}/accept`, {}, W.owner);
+  assert.ok(!(await W.call('GET', '/api/restaurant/alerts', null, W.owner)).body.pending.some((x) => x.id === id), 'accepted: no longer rings');
+  assert.equal((await W.call('GET', '/api/restaurant/alerts', null, W.rider)).status, 403);
+});

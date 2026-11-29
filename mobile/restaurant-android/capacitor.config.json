@@ -1,0 +1,14 @@
+{
+  "appId": "com.pakkalocal.restaurant",
+  "appName": "Pakka Local Restaurant",
+  "webDir": "www",
+  "server": {
+    "url": "https://pakkalocal.online/restaurant/",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  }
+}

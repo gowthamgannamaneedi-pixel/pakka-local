@@ -131,6 +131,20 @@ export function restaurantRoutes(db) {
     rider: o.rider_id ? (({ name, phone, vehicle }) => ({ name, vehicle, phone: ['ACCEPTED', 'PREPARING', 'READY'].includes(o.status) ? phone : undefined }))(
       db.prepare('SELECT u.name, u.phone, r.vehicle_reg_no AS vehicle FROM users u LEFT JOIN riders r ON r.user_id=u.id WHERE u.id=?').get(o.rider_id) || {}) : null,
     refund: db.prepare('SELECT status FROM refunds WHERE order_id=?').pluck().get(o.id) || null });
+  // New (paid, not yet accepted) orders for the Pakka Local Restaurant app's ringer. ?wait=N&key=K holds the request up to
+  // N seconds (max 25) until the list differs from K, so a new order rings on the phone within about a second.
+  const pendingFor = (rid) => { const list = db.prepare("SELECT id, order_code, restaurant_payout_paise FROM orders WHERE restaurant_id=? AND status='PLACED' ORDER BY id").all(rid)
+    .map((o) => ({ id: o.id, short: String(o.order_code).slice(-6), payout_paise: o.restaurant_payout_paise,
+      items: db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}× ${i.name}`).join(', ').slice(0, 120) }));
+    return { pending: list, key: list.map((x) => x.id).join(',') }; };
+  r.get('/alerts', async (req, res) => {
+    const wait = Math.min(Math.max(Number(req.query.wait) || 0, 0), Number(getSetting(db, 'offers_wait_sec')) || 0, 25), known = typeof req.query.key === 'string' ? req.query.key : null;
+    try {
+      let out = pendingFor(req.restaurantId), gone = false; res.on('close', () => { gone = true; });
+      for (const end = Date.now() + wait * 1000; wait && known !== null && out.key === known && Date.now() < end && !gone;) { await new Promise((ok) => setTimeout(ok, 500)); out = pendingFor(req.restaurantId); }
+      if (!gone) res.json(out);
+    } catch { if (!res.headersSent) res.status(500).json({ error: 'Could not load new orders.' }); }
+  });
   r.get('/orders', (req, res) => { const t = getSetting(db, 'restaurant_accept_timeout_min');
     res.json({ accept_timeout_sec: t ? Number(t) * 60 : null, server_time: new Date().toISOString(), orders: db.prepare("SELECT * FROM orders WHERE restaurant_id=? AND status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED') ORDER BY id DESC LIMIT 100").all(req.restaurantId).map(serialize) }); });
   r.get('/orders/by-code/:code', (req, res) => {          // scoped by session: other restaurants' orders are simply "not found"

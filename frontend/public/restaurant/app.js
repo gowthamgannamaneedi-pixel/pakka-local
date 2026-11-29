@@ -2,6 +2,47 @@
   const e = PL.esc, rs = PL.rs, S = PL.state; let pending = [];
   const paise = (v) => Math.round(Number(v || 0) * 100);
 
+  // ---------- Pakka Local Restaurant Android app (when the portal runs inside it) ----------
+  // The app rings for new orders in the background and on the lock screen. The page hands it the session, lets its
+  // alarm-volume ringer play while new orders wait on screen, checks the phone settings, and offers app updates.
+  const RN = () => (window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.KitchenNative) || null;
+  let nsig = '', ringNative = null, ringWant = null;
+  const nativeSync = () => { const p = RN(); if (!p) return; const tok = PL.session()?.token || ''; if (tok === nsig) return; nsig = tok;
+    p.sync({ token: tok, api: location.origin }).catch(() => {}); };
+  const ringFor = (on) => { const p = RN();
+    if (!p || ringNative === false) { PL.sound.sync(on); return; }
+    if (on === ringWant && ringNative) return; ringWant = on;
+    p.ring({ on }).then((x) => { ringNative = x?.ok ? true : null; PL.sound.sync(ringNative ? false : on); if (!ringNative) ringWant = null; })
+      .catch(() => { ringNative = false; PL.sound.sync(on); }); };
+  PL.hooks.beforeLogout = async () => { const p = RN(); if (p) { nsig = ''; await p.sync({ token: '', api: '' }).catch(() => {}); } };
+  // phone settings the ringer needs, with a button to fix each one (read from Android, nothing guessed)
+  let bgAt = 0;
+  const bgCheck = async () => { const p = RN(); if (!p || Date.now() - bgAt < 8000) return; bgAt = Date.now(); let s; try { s = await p.getStatus(); } catch { return; }
+    const rows = [[s.notifications, 'Notifications', 'Needed to ring for new orders', 'notifications'], [s.battery, 'Background running', 'Let the app run without battery restrictions', 'battery'],
+      [s.fullScreen !== false, 'Ring on lock screen', 'Allow “Full screen notifications” so orders show over the lock screen', 'fullscreen'], [s.running, 'Listening for orders', 'Not running. Tap Restart.', 'restart']];
+    const bad = rows.filter((x) => !x[0]);
+    S.kbgHtml = bad.length ? `<div class="card" style="border-color:#f3cbc7"><b>Fix these so new orders ring with the phone locked</b>${bad.map(([, t, why, w]) => `<div class="row between mt2" style="gap:10px"><div class="grow"><b class="small" style="color:var(--bad)">✗ ${t}</b><div class="small mute">${why}</div></div><button class="btn sm" data-act="k-fix" data-w="${w}">${w === 'restart' ? 'Restart' : 'Fix'}</button></div>`).join('')}</div>` : '';
+    const el = PL.$('#kbg'); if (el && el.innerHTML !== S.kbgHtml) el.innerHTML = S.kbgHtml; };
+  PL.actions['k-fix'] = async (el) => { const p = RN(); if (!p) return; if (el.dataset.w === 'restart') { nsig = ''; nativeSync(); bgAt = 0; setTimeout(bgCheck, 1500); return; } await p.openSettings({ what: el.dataset.w }).catch(() => {}); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { bgAt = 0; setTimeout(bgCheck, 600); } });
+  // app updates (required): restaurant-app/latest.json on our own server
+  const upd = { busy: false, shown: false };
+  const checkUpdate = async () => { const rn = RN(); if (!rn || upd.shown) return; let cur; try { cur = await rn.appInfo(); } catch { return; }
+    let L; try { L = await (await fetch('/restaurant-app/latest.json', { cache: 'no-store' })).json(); } catch { return; }
+    if (!L?.versionCode || !L.url || !(L.versionCode > (cur.versionCode || 0))) return; upd.shown = true; upd.L = L;
+    const open = () => PL.modal(`<div class="cf upd"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="56" height="56" style="border-radius:14px"></span><h3>Update required</h3>
+      <p class="small mute">Pakka Local Restaurant ${e(L.versionName)} is ready (you have ${e(cur.versionName || 'an older version')}).</p>${L.notes?.length ? `<ul class="upd-notes">${L.notes.map((n) => `<li>${e(n)}</li>`).join('')}</ul>` : ''}
+      <div class="upd-bar hide" id="upd-bar"><i id="upd-fill"></i></div><p class="small mute hide" id="upd-msg"></p></div><button class="btn block lg mt" id="upd-go" data-act="kupd-go">${PL.icon('refresh')} Download update</button>
+      <p class="small mute mt2" style="text-align:center">Android will ask you to confirm <b>Update</b>. You stay signed in.</p>`, { cls: 'upd-ov', onClose: () => setTimeout(open, 300) });
+    open(); };
+  PL.actions['kupd-go'] = async () => { const rn = RN(); if (!rn || upd.busy) return; const go = PL.$('#upd-go'), bar = PL.$('#upd-bar'), fill = PL.$('#upd-fill'), msg = PL.$('#upd-msg');
+    upd.busy = true; if (go) { go.disabled = true; go.textContent = 'Downloading…'; } bar?.classList.remove('hide'); msg?.classList.add('hide');
+    const h = await rn.addListener('updateProgress', (d) => { if (fill && d.pct >= 0) fill.style.width = d.pct + '%'; if (go && d.pct >= 0) go.textContent = `Downloading… ${d.pct}%`; });
+    try { await rn.installUpdate({ url: new URL(upd.L.url, location.origin).href }); if (go) go.innerHTML = `${PL.icon('check')} Tap “Update” on the Android screen`; }
+    catch (x) { if (msg) { msg.textContent = x?.code === 'NEED_PERMISSION' ? 'Turn on “Allow from this source” for Pakka Local Restaurant, come back, then tap Download update again.' : (x?.message || 'Download failed. Check your internet and try again.'); msg.classList.remove('hide'); }
+      if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} Download update`; } bar?.classList.add('hide'); }
+    finally { h?.remove?.(); upd.busy = false; } };
+
   // ---------- real-time alerts (1s poll; backend is the authority) ----------
   // One alert card at a time, docked above the bottom navigation. Every PLACED order stays in the queue (and in the
   // "New" tab) until the server says it is no longer PLACED; the queue only changes which one is shown.
@@ -41,7 +82,7 @@
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
     // on the Orders screen the "New orders" box is the alert (same buttons); the pop-up is for the other screens. The ring plays everywhere.
     const onOrders = document.body.dataset.route === '/orders';
-    box.classList.toggle('hide', !n || onOrders); setAlertSpace(box); PL.sound.sync(n > 0); paintTimers();
+    box.classList.toggle('hide', !n || onOrders); setAlertSpace(box); ringFor(n > 0); nativeSync(); bgCheck(); paintTimers();
     const sb = PL.$('#k-sound'); if (sb) sb.classList.toggle('hide', PL.sound.unlocked);
   }
   // Response timer. The limit is the admin setting "restaurant_accept_timeout_min"; with no setting only the waiting time is shown.
@@ -152,7 +193,7 @@
       .map(([id, t, n, c]) => `<button type="button" class="k-st ${c} ${n ? 'has' : ''}" ${id ? `data-act="k-jump" data-to="${id}"` : 'data-act="go" data-path="/past"'}><b>${n}</b><span>${t}</span></button>`).join('')}</div>`;
     const wayCard = (o) => `<div class="k-card k-way"><div class="k-top"><b class="k-code">${sc(o)}</b><span class="k-rider">${PL.icon('bike')} ${o.rider ? e(o.rider.name) : 'Delivery partner'} · on the way</span></div>${ids(o, '—')}<div class="small mute">${o.items.map((i) => `${i.qty}× ${e(i.name)}`).join(', ')}</div></div>`;
     const r0 = me.restaurant, noLoc = !hasLoc(r0);
-    return `${warn}${noLoc ? locCard() : ''}${S.push === 'on' ? '' : PL.push.card('restaurant')}${headCard(me, today)}
+    return `${warn}${RN() ? `<div id="kbg">${S.kbgHtml || ''}</div>` : ''}${noLoc ? locCard() : ''}${!RN() && /Android/i.test(navigator.userAgent) ? `<div class="card row" style="gap:12px;align-items:center"><img src="/assets/icon-192.png" alt="" width="48" height="48" style="border-radius:12px"><div class="grow"><b>Get the Pakka Local Restaurant app</b><div class="small mute">New orders ring at full volume until you accept them, even with the phone locked.</div></div><a class="btn sm" href="/restaurant-app/PakkaRestaurant-1.0.apk" download>Download</a></div>` : ''}${S.push === 'on' || RN() ? '' : PL.push.card('restaurant')}${headCard(me, today)}
       <button id="k-sound" class="btn block mt2 ${!PL.sound.unlocked ? '' : 'hide'}" data-act="sound-on">${PL.icon('sound')} Sound is off on this device — tap to turn on the order ring</button>
       ${strip}<div class="k-board">
       ${box('s-new', 'New orders', 'Check the items, then tap Accept. Cooking starts right away.', fresh, newCard, me.status.is_open ? 'No new orders. New orders ring and appear here.' : 'You are closed. Open the restaurant to get orders.')}
@@ -224,6 +265,6 @@
   try { if (localStorage.getItem('pl.sound') === '0') localStorage.removeItem('pl.sound'); } catch {}
   PL.start({ portal: 'restaurant', name: 'Restaurant', home: '/orders', loginView: (root) => PL.staffLogin(root, { title: 'Restaurant portal', blurb: 'Manage your menu, orders and payouts.' }),
     tabs: [{ path: '/orders', label: 'Orders', icon: 'orders' }, { path: '/menu', label: 'Menu', icon: 'menu' }, { path: '/earnings', label: 'Earnings', icon: 'wallet' }, { path: '/more', label: 'More', icon: 'gear' }],
-    onReady: () => { alertTick(); const iv = setInterval(alertTick, 1000); PL.hooks.stop = [() => { clearInterval(iv); const b = PL.$('#alerts'); if (b) { b.innerHTML = ''; b.dataset.h = ''; b.classList.add('hide'); setAlertSpace(b); } }]; },
+    onReady: () => { nativeSync(); setTimeout(checkUpdate, 1500); alertTick(); const iv = setInterval(alertTick, 1000); PL.hooks.stop = [() => { clearInterval(iv); const b = PL.$('#alerts'); if (b) { b.innerHTML = ''; b.dataset.h = ''; b.classList.add('hide'); setAlertSpace(b); } }]; },
     routes: { '/orders': { title: 'Orders', render: orders, poll: 2000, skel: 'dash', after: () => alertTick() }, '/order/:id': { title: 'Order', render: oneOrder, poll: 2000 }, '/past': { title: 'Past orders', render: past, poll: 10000 }, '/menu': { title: 'Menu', render: menu }, '/earnings': { title: 'Earnings', render: earnings, poll: 5000, skel: 'dash' }, '/more': { title: 'More', render: more, after: () => { const el = document.getElementById('r-locmap'); if (el) PL.api('/api/restaurant/me').then((m) => PL.locPreview(el, m.restaurant.pickup_lat, m.restaurant.pickup_lng)); } } } });
 })();

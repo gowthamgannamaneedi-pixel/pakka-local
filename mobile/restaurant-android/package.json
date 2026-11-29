@@ -1,0 +1,17 @@
+{
+  "name": "pakka-local-restaurant-android",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Android app (Capacitor) for the Pakka Local RESTAURANT portal: rings for new orders in the background and on the lock screen. Not a Play Store build.",
+  "scripts": {
+    "sync": "cap sync android",
+    "build:debug": "cap sync android && cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0"
+  }
+}
