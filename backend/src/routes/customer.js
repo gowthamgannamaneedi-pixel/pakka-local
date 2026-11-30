@@ -10,6 +10,7 @@ import { iso, serviceArea } from '../services/core.js';
 import * as Addr from '../services/addresses.js';
 import { customerRefund, submitUpi } from '../services/refunds.js';
 import * as Coupons from '../services/coupons.js';
+import * as PhonePe from '../services/phonepe.js';
 import * as Chat from '../services/chat.js';
 import { loginChannel } from '../otpProviders.js';
 import { providerName } from '../services/routing.js';
@@ -35,7 +36,7 @@ export function publicRoutes(db) {
   const r = Router();
   // connection check: answers after s seconds (max 25), to see whether the hosting keeps long requests open
   r.get('/wait', async (req, res) => { const s = Math.min(Math.max(Number(req.query.s) || 0, 0), 25); await new Promise((ok) => setTimeout(ok, s * 1000)); res.json({ waited: s }); });
-  r.get('/config', (req, res) => res.json({ maintenance: maintenance(db), loginChannel: loginChannel(), emailLogin: !!config.emailOtp.enabled, testPayments: config.sandboxPayments, paymentsAvailable: config.sandboxPayments, ridersAvailable: eligibleRiderCount(db) > 0, noRiderMessage: NO_RIDER_MSG, business: { name: BUSINESS.name, phone: BUSINESS.phone, email: BUSINESS.email, address: BUSINESS.address || null } }));
+  r.get('/config', (req, res) => res.json({ maintenance: maintenance(db), loginChannel: loginChannel(), emailLogin: !!config.emailOtp.enabled, testPayments: config.sandboxPayments, paymentsAvailable: config.sandboxPayments || config.onlinePayments, gateway: config.onlinePayments ? { provider: 'phonepe', test: config.phonepeTest } : null, ridersAvailable: eligibleRiderCount(db) > 0, noRiderMessage: NO_RIDER_MSG, business: { name: BUSINESS.name, phone: BUSINESS.phone, email: BUSINESS.email, address: BUSINESS.address || null } }));
   // weather at the service area (cached on the server), only to set the app's look; null when unknown
   r.get('/weather', async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json({ weather: await currentWeather(db).catch(() => null) }); });
   // places on the list (no map points are sent). With ?restaurant_id= each place gets the estimated distance and charge from that
@@ -98,15 +99,36 @@ export function customerRoutes(db) {
   r.post('/quote', wrapA(async (req, res) => { if (inMaint(res)) return; const d = parse(cartSchema, req, res); if (!d) return; const a = withAddress(d, req, res); if (!a) return; const q = quote(db, { ...qIn(d, a, await routeFor(d, a)), customerId: req.user.id }); q.error ? send(res, q) : res.json(breakdown(q)); }));
   r.post('/orders', wrapA(async (req, res) => {
     if (inMaint(res)) return;
-    // No real payment gateway is integrated yet. Unless this is an explicitly configured test environment, no order is created at all.
-    if (!config.sandboxPayments) return res.status(503).json({ error: 'Online ordering is not open yet. Please check back soon.', code: 'ORDERING_CLOSED' });
-    if (!sandboxTester(req)) return res.status(403).json({ error: 'This test environment only accepts orders from approved tester numbers.', code: 'NOT_A_TESTER' });
+    // Orders need a payment method: PhonePe (when its keys are set) or, on test environments, simulated payments.
+    if (!config.sandboxPayments && !config.onlinePayments) return res.status(503).json({ error: 'Online ordering is not open yet. Please check back soon.', code: 'ORDERING_CLOSED' });
+    if ((config.sandboxPayments || config.phonepeTest) && !sandboxTester(req)) return res.status(403).json({ error: 'This test environment only accepts orders from approved tester numbers.', code: 'NOT_A_TESTER' });
     const d = parse(cartSchema, req, res); if (!d) return;
     if (d.confirm_destination !== true) return res.status(400).json({ error: 'Confirm the delivery point before paying.', code: 'CONFIRM_DESTINATION' });
     const a = withAddress(d, req, res); if (!a) return;
     const c = createOrder(db, { id: req.user.id, name: req.user.name, phone: req.user.phone }, qIn(d, a, await routeFor(d, a)));      // distance re-checked here, never taken from the browser
     if (c.error) return send(res, c);
-    res.status(201).json({ order_code: c.order.order_code, total_paise: c.order.total_paise, payment: { provider: 'sandbox', status: 'PENDING' } });
+    res.status(201).json({ order_code: c.order.order_code, total_paise: c.order.total_paise, payment: { provider: config.onlinePayments ? 'phonepe' : 'sandbox', test: config.onlinePayments ? config.phonepeTest : true, status: 'PENDING' } });
+  }));
+  // PhonePe: start (or resume) the checkout for an unpaid order; the browser is sent to PhonePe's payment page
+  const myPayment = (req) => db.prepare("SELECT o.id, o.order_code, o.status, o.total_paise, p.status AS pay_status, p.provider, p.raw_response, p.created_at AS pay_at FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.order_code=? AND o.customer_id=?").get(req.params.code, req.user.id);
+  r.post('/payments/phonepe/:code/start', wrapA(async (req, res) => {
+    if (!config.onlinePayments) return res.status(404).json({ error: 'Not found.' });
+    const o = myPayment(req); if (!o || o.provider !== 'phonepe') return res.status(404).json({ error: 'Order not found.' });
+    if (o.status !== 'PAYMENT_PENDING' || o.pay_status !== 'PENDING') return res.status(409).json({ error: 'This order is no longer waiting for payment.', code: 'NOT_PAYABLE', status: o.status });
+    let saved = null; try { saved = JSON.parse(o.raw_response || 'null'); } catch { saved = null; }
+    if (saved?.redirectUrl && Date.now() - Number(saved.at || 0) < 12 * 60_000) return res.json({ redirect_url: saved.redirectUrl });      // same checkout, still valid
+    const site = config.publicSiteUrl || `https://${req.get('host')}`;
+    let r2; try { r2 = await PhonePe.createPayment({ merchantOrderId: o.order_code, amount: o.total_paise, redirectUrl: `${site}/pay/return/${o.order_code}`, phone: req.user.phone }); }
+    catch (e) { console.error('phonepe pay:', e.message); return res.status(502).json({ error: 'Could not reach PhonePe. Please try again.', code: 'GATEWAY_DOWN' }); }
+    if (r2.error) { console.error('phonepe pay:', r2.error); return res.status(502).json({ error: 'PhonePe could not start this payment. Please try again.', code: 'GATEWAY_ERROR' }); }
+    db.prepare("UPDATE payments SET raw_response=?, updated_at=? WHERE merchant_order_id=? AND status='PENDING'").run(JSON.stringify({ redirectUrl: r2.redirectUrl, orderId: r2.orderId, at: Date.now() }), new Date().toISOString(), o.order_code);
+    res.json({ redirect_url: r2.redirectUrl });
+  }));
+  // back from PhonePe: ask PhonePe (never the browser) whether the order is paid
+  r.get('/payments/phonepe/:code/status', wrapA(async (req, res) => {
+    const o = myPayment(req); if (!o) return res.status(404).json({ error: 'Order not found.' });
+    if (config.onlinePayments && o.provider === 'phonepe' && o.pay_status === 'PENDING') { try { await PhonePe.reconcile(db, o.order_code); } catch (e) { console.error('phonepe status:', e.message); } }
+    const now = myPayment(req); res.json({ order_status: now.status, payment_status: now.pay_status });
   }));
   // SANDBOX ONLY: stands in for the PhonePe checkout page + signed webhook while testing.
   r.post('/payments/sandbox/:code/complete', wrap((req, res) => {

@@ -24,6 +24,7 @@ const small = express.json({ limit: '100kb' }), big = express.json({ limit: '8mb
 // CSP source for the configured tile host, e.g. https://{s}.example.com/... -> https://*.example.com
 const tileSrc = (() => { try { const u = new URL(config.map.tileUrl.replace('{s}.', 'sub.')); return [`${u.protocol}//${config.map.tileUrl.includes('{s}.') ? u.host.replace(/^sub\./, '*.') : u.host}`]; } catch { return []; } })();
 
+import * as PhonePe from './services/phonepe.js';
 export function createApp(db) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -62,7 +63,16 @@ export function createApp(db) {
   app.use('/api/files', fileRoutes(db));
   app.use('/api/push', pushRoutes(db));
   app.use('/api/tracking', trackingRoutes(db));
-  app.use('/api/webhooks', (req, res) => res.status(501).json({ error: 'Payment webhooks are enabled when the PhonePe gateway is configured.' }));
+  // PhonePe webhook (set in the PhonePe dashboard > Developer Settings > Webhooks, with a username and password).
+  // The message only says "check this order": the order is marked paid only after PhonePe's Order Status API confirms it.
+  app.post('/api/webhooks/phonepe', (req, res) => {
+    if (!config.onlinePayments) return res.status(404).json({ error: 'Not found.' });
+    if (!PhonePe.webhookAuthOk(req.get('authorization'))) return res.status(401).json({ error: 'Unauthorized.' });
+    const id = String(req.body?.payload?.merchantOrderId || req.body?.payload?.originalMerchantOrderId || '');
+    res.json({ ok: true });      // answer within PhonePe's few seconds, then check
+    if (/^[A-Za-z0-9_-]{1,63}$/.test(id)) setImmediate(() => PhonePe.reconcile(db, id, { expire: false }).catch((e) => console.error('phonepe webhook:', e.message)));
+  });
+  app.use('/api/webhooks', (req, res) => res.status(404).json({ error: 'Not found.' }));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
   if (config.serveFrontend) {
@@ -70,6 +80,8 @@ export function createApp(db) {
     if (!config.isTest && !fs.existsSync(path.join(root, 'vendor/leaflet/leaflet.js'))) console.warn('Map library missing: run scripts/vendor-leaflet.sh before deploying. Tracking works, but maps show a notice instead.');
     if (config.isProd && !config.map.tileUrl) console.warn('MAP_TILE_URL is not set: tracking pages will show status without a map.');
     app.use(express.static(root, { index: false, setHeaders: (res, f) => { if (f.endsWith('sw.js')) res.set('Cache-Control', 'no-cache'); } }));
+    // PhonePe sends the customer back here after paying; the customer app then checks the payment with the server
+    app.all('/pay/return/:code', (req, res) => res.redirect(303, /^[A-Z0-9]{6,40}$/.test(req.params.code) ? `/user/#/payreturn/${req.params.code}` : '/user/#/orders'));
     app.get('/', (req, res) => res.redirect(301, '/user/'));      // the customer app is the home page (guests can browse without logging in); permanent, for search engines
     app.use(siteRoutes());      // public contact and policy pages (no login)
     for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : res.sendFile(path.join(root, p, 'index.html')));

@@ -71,7 +71,7 @@ export const config = {
   otp: { ttlMs: num(env.OTP_TTL_SEC, 300, 60, 900) * 1000, maxAttempts: num(env.OTP_MAX_ATTEMPTS, 5, 3, 10), resendCooldownMs: num(env.OTP_RESEND_SEC, 45, 30, 300) * 1000,
     maxPerHour: num(env.OTP_MAX_PER_HOUR, 5, 3, 20), blockAfterFails: num(env.OTP_BLOCK_AFTER_FAILS, 10, 5, 50), blockMs: num(env.OTP_BLOCK_MIN, 30, 5, 1440) * 60_000 },
   uploadDir: env.UPLOAD_DIR || (isProd ? '/var/data/uploads' : './data/uploads'),
-  // 'disabled' = no orders can be placed | 'sandbox' = simulated, never on production | 'phonepe' = reserved: the gateway is NOT integrated yet, so it behaves like 'disabled'
+  // 'disabled' = no orders can be placed | 'sandbox' = simulated, never on production | 'phonepe' = PhonePe Payment Gateway (Standard Checkout v2)
   paymentProvider: env.PAYMENT_PROVIDER || (isProd ? 'disabled' : 'sandbox'),
   sandboxPhones: (env.SANDBOX_PAYMENT_PHONES || '').split(',').map((x) => x.trim()).filter(Boolean),
   // Map tiles (Leaflet). Production must name a provider whose terms allow this use; public OSM tiles are for development only.
@@ -87,6 +87,11 @@ export const config = {
   fcmFile: env.FCM_SERVICE_ACCOUNT_FILE || (secretsDir ? path.join(secretsDir, 'fcm-service-account.json') : ''),
   vapid: { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || 'mailto:admin@pakkalocal.example' },
   publicApiUrl: (env.PUBLIC_API_URL || '').replace(/\/$/, ''),
+  publicSiteUrl: (env.PUBLIC_SITE_URL || '').replace(/\/$/, ''),
+  // PhonePe: credentials from the PhonePe Business Dashboard > Developer Settings (test or live keys). PHONEPE_ENV=sandbox
+  // (test mode, no real money) or production. Webhook username / password are the ones typed in the dashboard's Webhook tab.
+  phonepe: { env: env.PHONEPE_ENV === 'production' ? 'production' : 'sandbox', clientId: env.PHONEPE_CLIENT_ID || '', clientVersion: env.PHONEPE_CLIENT_VERSION || '1',
+    clientSecret: env.PHONEPE_CLIENT_SECRET || '', webhookUser: env.PHONEPE_WEBHOOK_USER || '', webhookPass: env.PHONEPE_WEBHOOK_PASSWORD || '', baseUrl: isTest ? (env.PHONEPE_TEST_BASE_URL || '') : '' },
   otpProvider: isTest ? 'test' : (env.OTP_PROVIDER || 'whatsapp'),
   testOtp: { code: env.TEST_OTP_CODE, phones: (env.TEST_OTP_PHONES || '').split(',').map((x) => x.trim()).filter(Boolean) },
   // STAGING-ONLY e-mail login for allow-listed testers (EMAIL_OTP_ALLOWLIST="tester@example.com=+919876543210,...":
@@ -138,6 +143,10 @@ if (!['disabled', 'sandbox', 'phonepe'].includes(config.paymentProvider)) throw 
 if (appEnv === 'production' && config.paymentProvider === 'sandbox') throw new Error('PAYMENT_PROVIDER=sandbox is not allowed in production. Use PAYMENT_PROVIDER=disabled until a real payment gateway is integrated.');
 if (appEnv === 'staging' && config.paymentProvider === 'sandbox' && !config.sandboxPhones.length) throw new Error('Staging sandbox payments require SANDBOX_PAYMENT_PHONES (comma-separated tester phone numbers).');
 config.sandboxPayments = config.paymentProvider === 'sandbox' && appEnv !== 'production';
+// PhonePe is used only when all three keys are set. In test mode (sandbox) only tester numbers may order, as with simulated payments.
+config.onlinePayments = config.paymentProvider === 'phonepe' && !!(config.phonepe.clientId && config.phonepe.clientSecret);
+config.phonepeTest = config.onlinePayments && config.phonepe.env === 'sandbox';
+if (config.paymentProvider === 'phonepe' && !config.onlinePayments) console.warn('PAYMENT_PROVIDER=phonepe but PHONEPE_CLIENT_ID / PHONEPE_CLIENT_SECRET are not set: ordering stays closed.');
 // Dummy test accounts are a staging aid only: no override exists for production.
 config.stagingTestAccounts = (env.STAGING_TEST_ACCOUNTS || '').trim();
 if (config.stagingTestAccounts && !['1', 'remove'].includes(config.stagingTestAccounts)) throw new Error('STAGING_TEST_ACCOUNTS must be 1 or remove.');
