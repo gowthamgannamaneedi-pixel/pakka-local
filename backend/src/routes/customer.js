@@ -119,8 +119,8 @@ export function customerRoutes(db) {
     if (saved?.redirectUrl && Date.now() - Number(saved.at || 0) < 12 * 60_000) return res.json({ redirect_url: saved.redirectUrl });      // same checkout, still valid
     const site = config.publicSiteUrl || `https://${req.get('host')}`;
     let r2; try { r2 = await PhonePe.createPayment({ merchantOrderId: o.order_code, amount: o.total_paise, redirectUrl: `${site}/pay/return/${o.order_code}`, phone: req.user.phone }); }
-    catch (e) { console.error('phonepe pay:', e.message); return res.status(502).json({ error: 'Could not reach PhonePe. Please try again.', code: 'GATEWAY_DOWN' }); }
-    if (r2.error) { console.error('phonepe pay:', r2.error); return res.status(502).json({ error: 'PhonePe could not start this payment. Please try again.', code: 'GATEWAY_ERROR' }); }
+    catch (e) { console.error('phonepe pay:', e.message); return res.status(502).json({ error: `Payment could not start: ${e.stage === 'sign-in' ? 'PhonePe sign-in failed' : 'PhonePe did not answer'}. Please try again in a minute.`, code: e.stage === 'sign-in' ? 'GATEWAY_AUTH' : 'GATEWAY_DOWN' }); }
+    if (r2.error) { console.error('phonepe pay:', r2.error); return res.status(502).json({ error: `Payment could not start (PhonePe: ${r2.code}). Please try again.`, code: 'GATEWAY_ERROR' }); }
     db.prepare("UPDATE payments SET raw_response=?, updated_at=? WHERE merchant_order_id=? AND status='PENDING'").run(JSON.stringify({ redirectUrl: r2.redirectUrl, orderId: r2.orderId, at: Date.now() }), new Date().toISOString(), o.order_code);
     res.json({ redirect_url: r2.redirectUrl });
   }));

@@ -80,3 +80,11 @@ test('background check: a payment never finished at PhonePe expires after the ti
   assert.equal(W.db.prepare('SELECT status FROM orders WHERE order_code=?').pluck().get(a.order_code), 'EXPIRED', 'never started at PhonePe: expired');
   assert.equal(W.db.prepare('SELECT status FROM orders WHERE order_code=?').pluck().get(b.order_code), 'PLACED');
 });
+
+test('admin: PhonePe connection check (no keys shown) and the live list of online delivery partners', async () => {
+  const c = (await W.call('GET', '/api/admin/phonepe/check', null, W.admin)).body; assert.equal(c.ok, true); assert.equal(c.mode, 'sandbox'); assert.equal(c.keys_set, true); assert.equal(c.active, true);
+  assert.ok(!JSON.stringify(c).includes('TESTSECRET') && !JSON.stringify(c).includes('TESTCLIENT'), 'keys never shown');
+  assert.equal((await W.call('GET', '/api/admin/phonepe/check', null, W.rider)).status, 403);
+  const L = (await W.call('GET', '/api/admin/riders/live', null, W.admin)).body; assert.ok(L.counts.online >= 1); const me = L.riders.find((x) => x.id === W.riderId);
+  assert.ok(me && me.phone && me.active === true && Array.isArray(me.deliveries) && 'earned_today_paise' in me);
+});

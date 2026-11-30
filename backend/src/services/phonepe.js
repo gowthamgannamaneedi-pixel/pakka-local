@@ -28,7 +28,7 @@ async function token(force = false) {
   const p = config.phonepe;
   const form = new URLSearchParams({ client_id: p.clientId, client_version: String(p.clientVersion), client_secret: p.clientSecret, grant_type: 'client_credentials' });
   const r = await call(hosts().auth, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
-  if (r.status !== 200 || !r.body?.access_token) throw new Error(`PhonePe sign-in failed (${r.status}${r.body?.code ? ' ' + r.body.code : ''})`);
+  if (r.status !== 200 || !r.body?.access_token) throw Object.assign(new Error(`PhonePe sign-in failed (HTTP ${r.status}${r.body?.code ? ', ' + r.body.code : ''}${r.body?.message ? ': ' + r.body.message : ''}). Check PHONEPE_CLIENT_ID / VERSION / SECRET and that PHONEPE_ENV matches the keys (test keys = sandbox).`), { stage: 'sign-in' });
   tok = { value: r.body.access_token, exp: Number(r.body.expires_at) || Date.now() / 1000 + 600 };
   return tok.value;
 }
@@ -47,7 +47,7 @@ export async function createPayment({ merchantOrderId, amount, redirectUrl, phon
   if (phone && /^\+?91?\d{10}$/.test(String(phone).replace(/\s/g, ''))) body.prefillUserLoginDetails = { phoneNumber: String(phone).replace(/\D/g, '').slice(-10) };
   const r = await api('/checkout/v2/pay', { method: 'POST', body: JSON.stringify(body) });
   if (r.status === 200 && r.body?.redirectUrl) return { redirectUrl: r.body.redirectUrl, orderId: r.body.orderId, state: r.body.state };
-  return { error: r.body?.message || r.body?.code || `PhonePe returned ${r.status}`, code: r.body?.code };
+  return { error: `PhonePe could not start the payment (HTTP ${r.status}${r.body?.code ? ', ' + r.body.code : ''}${r.body?.message ? ': ' + r.body.message : ''})`, code: r.body?.code || `HTTP_${r.status}` };
 }
 
 /** PhonePe's view of an order: { state: COMPLETED | FAILED | PENDING | NOT_FOUND, transactionId, amount }. */
@@ -88,6 +88,14 @@ export async function reconcileDue(db) {
   let n = 0;
   for (const m of ids) { try { const r = await reconcile(db, m, { expire: true }); if (r.status && r.status !== 'PENDING') n++; } catch (e) { console.error('phonepe reconcile:', e.message); } }
   return n;
+}
+
+/** Admin check: can we sign in to PhonePe with the keys in the settings? Never returns any key. */
+export async function checkConnection() {
+  const p = config.phonepe, out = { provider: config.paymentProvider, mode: p.env, keys_set: !!(p.clientId && p.clientSecret), client_id_hint: p.clientId ? `${p.clientId.slice(0, 4)}…${p.clientId.slice(-4)}` : null,
+    client_version: p.clientVersion, webhook_set: !!(p.webhookUser && p.webhookPass), active: config.onlinePayments };
+  if (!out.keys_set) return { ...out, ok: false, error: 'PHONEPE_CLIENT_ID and PHONEPE_CLIENT_SECRET are not set.' };
+  try { tok = null; await token(true); return { ...out, ok: true }; } catch (e) { return { ...out, ok: false, error: e.message }; }
 }
 
 /** Webhook authentication: PhonePe sends Authorization = SHA256("username:password") set in its dashboard. */

@@ -11,7 +11,7 @@ import { autoStatus } from '../services/daily.js';
 import { cleanupPreview, runCleanup } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
-import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer } from '../services/core.js';
+import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
 import { send, parse, wrap, wrapA, money } from './util.js';
 import { importMenu } from '../services/menuImport.js';
 import { sendMail, mailReady } from '../emailProviders.js';
@@ -286,6 +286,29 @@ export function adminRoutes(db) {
 
   // admin intervention on orders
   r.post('/orders/:id/cancel', fresh, wrap((req, res) => { const out = adminCancel(db, req.user, Number(req.params.id), req.body?.reason); if (!out.error) audit(db, req, 'order.cancel', 'order', req.params.id, { reason: req.body?.reason }); send(res, out); }));
+  // PhonePe: are the keys in the settings accepted by PhonePe? (no key is ever shown)
+  // Delivery partners online right now: who, how to reach them, vehicle, last seen, inside the delivery area or not,
+  // deliveries in hand and today's numbers. "Active" = the app checked in within the online time limit.
+  r.get('/riders/live', (req, res) => {
+    const ttl = Number(getSetting(db, 'rider_online_ttl_sec')) || 120, fresh = new Date(Date.now() - ttl * 1000).toISOString();
+    const IST = 330 * 60_000, d0 = new Date(Date.now() + IST); d0.setUTCHours(0, 0, 0, 0); const today = new Date(d0.getTime() - IST).toISOString();
+    const area = serviceArea(db);
+    const rows = db.prepare(`SELECT u.id, u.name, u.phone, r.legal_name, r.vehicle_category, r.vehicle_make, r.vehicle_model, r.vehicle_reg_no, r.last_seen_at, r.area_lat, r.area_lng, r.area_at
+      FROM riders r JOIN users u ON u.id=r.user_id WHERE r.is_online=1 AND r.verification_status='approved' AND u.active=1 ORDER BY r.last_seen_at DESC`).all();
+    const riders = rows.map((x) => {
+      const deliveries = db.prepare("SELECT o.order_code, o.status, rs.name AS restaurant FROM orders o JOIN restaurants rs ON rs.id=o.restaurant_id WHERE o.rider_id=? AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP') ORDER BY o.id").all(x.id);
+      const km = area && x.area_lat != null ? Math.round(straightM(area, { lat: x.area_lat, lng: x.area_lng }) / 100) / 10 : null;
+      return { id: x.id, name: x.legal_name || x.name, phone: x.phone, vehicle: [x.vehicle_category, [x.vehicle_make, x.vehicle_model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), reg_no: x.vehicle_reg_no,
+        last_seen_at: x.last_seen_at, active: !!x.last_seen_at && x.last_seen_at > fresh, km_from_centre: km, inside_area: km == null ? null : km <= area.km, location_at: x.area_at,
+        deliveries, delivered_today: one("SELECT COUNT(*) FROM orders WHERE rider_id=? AND status='DELIVERED' AND updated_at>=?", x.id, today),
+        earned_today_paise: one('SELECT SUM(amount_paise) FROM rider_earnings WHERE rider_id=? AND created_at>=?', x.id, today),
+        accepted_today: one("SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND status='ACCEPTED' AND responded_at>=?", x.id, today),
+        turned_down_today: one('SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND reason IS NOT NULL AND responded_at>=?', x.id, today) };
+    });
+    res.json({ area: area ? { name: area.name, km: area.km } : null, ttl_sec: ttl, counts: { online: riders.length, active: riders.filter((x) => x.active).length, on_delivery: riders.filter((x) => x.deliveries.length).length,
+      free: riders.filter((x) => x.active && !x.deliveries.length && x.inside_area !== false).length }, riders });
+  });
+  r.get('/phonepe/check', wrapA(async (req, res) => { const { checkConnection } = await import('../services/phonepe.js'); res.json(await checkConnection()); }));
   r.post('/orders/:id/reoffer', wrap((req, res) => { const out = adminReoffer(db, req.user, Number(req.params.id)); if (!out.error) audit(db, req, 'order.reoffer', 'order', req.params.id, { riders: out.riders }); send(res, out); }));
   r.post('/orders/:id/unassign-rider', fresh, wrap((req, res) => { const out = adminUnassign(db, req.user, Number(req.params.id), req.body?.note); if (!out.error) audit(db, req, 'order.unassign_rider', 'order', req.params.id); send(res, out); }));
   r.get('/restaurants/:id/orders', (req, res) => res.json({ orders: db.prepare('SELECT order_code,status,total_paise,items_base_paise,commission_paise,restaurant_payout_paise,created_at FROM orders WHERE restaurant_id=? AND status NOT IN (\'PAYMENT_PENDING\') ORDER BY id DESC LIMIT 100').all(req.params.id) }));

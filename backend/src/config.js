@@ -90,8 +90,10 @@ export const config = {
   publicSiteUrl: (env.PUBLIC_SITE_URL || '').replace(/\/$/, ''),
   // PhonePe: credentials from the PhonePe Business Dashboard > Developer Settings (test or live keys). PHONEPE_ENV=sandbox
   // (test mode, no real money) or production. Webhook username / password are the ones typed in the dashboard's Webhook tab.
-  phonepe: { env: env.PHONEPE_ENV === 'production' ? 'production' : 'sandbox', clientId: env.PHONEPE_CLIENT_ID || '', clientVersion: env.PHONEPE_CLIENT_VERSION || '1',
-    clientSecret: env.PHONEPE_CLIENT_SECRET || '', webhookUser: env.PHONEPE_WEBHOOK_USER || '', webhookPass: env.PHONEPE_WEBHOOK_PASSWORD || '', baseUrl: isTest ? (env.PHONEPE_TEST_BASE_URL || '') : '' },
+  phonepe: { env: String(env.PHONEPE_ENV || '').trim().toLowerCase() === 'production' ? 'production' : 'sandbox', clientId: (env.PHONEPE_CLIENT_ID || '').trim(), clientVersion: (env.PHONEPE_CLIENT_VERSION || '1').trim(),
+    clientSecret: (env.PHONEPE_CLIENT_SECRET || '').trim(), webhookUser: env.PHONEPE_WEBHOOK_USER || '', webhookPass: env.PHONEPE_WEBHOOK_PASSWORD || '',
+    // automated tests / a local test copy only: a pretend PhonePe server (never on the live site)
+    baseUrl: appEnv !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(env.PHONEPE_TEST_BASE_URL || '') ? env.PHONEPE_TEST_BASE_URL : '' },
   otpProvider: isTest ? 'test' : (env.OTP_PROVIDER || 'whatsapp'),
   testOtp: { code: env.TEST_OTP_CODE, phones: (env.TEST_OTP_PHONES || '').split(',').map((x) => x.trim()).filter(Boolean) },
   // STAGING-ONLY e-mail login for allow-listed testers (EMAIL_OTP_ALLOWLIST="tester@example.com=+919876543210,...":
