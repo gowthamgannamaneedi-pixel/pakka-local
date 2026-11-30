@@ -617,7 +617,7 @@
     const items = `<div class="u-box"><div class="u-crest">${img(restPic(S.cart.rname, S.cart.rimg, Object.values(S.cart.items).map((i) => i.name).join(' ')))}<span class="txt"><b>${e(S.cart.rname)}</b><small>${cartCount()} item${cartCount() > 1 ? 's' : ''} · ${rs(cartTotal())}</small></span></div>
       <div class="mt2">${Object.entries(S.cart.items).map(([id, i]) => `<div class="u-cline"><div class="nm"><b>${i.diet ? dietMark(i.diet) : ''}<span>${e(i.name)}</span></b><small>${rs(i.price)} each</small></div><div class="rt"><div class="u-step sm ${S.popId == id ? 'pop' : ''}"><button data-act="dec" data-id="${id}" aria-label="Remove one ${e(i.name)}">−</button><span>${i.qty}</span><button data-act="inc" data-id="${id}" aria-label="Add one ${e(i.name)}">+</button></div><span class="amt">${rs(i.price * i.qty)}</span></div></div>`).join('')}</div>
       <button class="u-addmore" data-act="go" data-path="/r/${S.cart.rid}">${I('plus')} Add more items</button>
-      <textarea class="u-ta" data-bind="instr" maxlength="300" placeholder="Add a note for the restaurant (optional)" aria-label="Note for this order">${e(S.instr)}</textarea></div>`;
+      <textarea class="u-ta" data-bind="instr" maxlength="300" placeholder="Note for the restaurant (optional), e.g. ${e((S.notePh ||= pickHints().note))}" aria-label="Note for this order">${e(S.instr)}</textarea></div>`;
     const acard = (x) => { const pl = placeOf(x), on = sel && x.id === sel.id; return `<label class="u-addr addr-pick ${on ? 'on' : ''}"><input type="radio" name="addr" value="${x.id}" ${on ? 'checked' : ''}><span class="t"><b>${e(x.kind === 'listed' ? (pl?.name || x.place_name) : LBL[x.label])}</b>${x.is_default ? ' <span class="u-pill" style="height:20px;font-size:.66rem">Default</span>' : ''}
       <div class="l1">${e(addrLine(x, x.kind === 'listed'))}</div>${x.entrance || x.landmark ? `<div class="l2">${e([x.entrance, x.landmark].filter(Boolean).join(' · '))}</div>` : ''}<div class="l2">${x.lat != null ? `GPS ±${Math.round(x.accuracy_m)} m` : 'Uses the place’s map point'}</div></span>
       <span class="fee">${x.kind === 'listed' && !pl ? 'Unavailable' : x.lat != null ? estTxt(x, crest, perKm) : placeEst(pl)}</span></label>`; };
@@ -716,13 +716,22 @@
 
   // add / edit form. The GPS reading lives only in this screen's memory until it is saved to the server.
   let F = null;
+  // example hints in the address boxes and the restaurant note: a fresh set each time the form / a new order's cart opens
+  const HINTS = {
+    place_name: ['the name on the board outside', 'Sri Sai Boys PG', 'Lakshmi Ladies Hostel', 'Vasavi Co-living', 'ABC Engineering College', 'Green Park Residency'],
+    building: ['Block B, Sai Residency', 'Annex building', 'New hostel block', 'Tower 2', 'Main building (blue gate)', 'Girls hostel wing'],
+    entrance: ['back gate near the parking', 'main gate, next to the security cabin', 'side gate opposite the bakery', 'gate 2, near the ATM', 'entrance beside the Hanuman temple', 'the gate with the green shutter'],
+    landmark: ['opposite Ratnadeep supermarket', 'next to the bus stop', 'behind the petrol bunk', 'near the water tank', 'beside the SBI ATM', 'above the medical shop'],
+    instructions: ['call from the gate, security won’t let riders in', 'leave it with the watchman and call me', 'ring the bell twice, room on the left', 'I’ll come down, call when you’re near', 'don’t ring the bell, baby sleeping', 'message on arrival, phone may be on silent'],
+    note: ['less spicy, please', 'no onion, no garlic', 'extra chutney if possible', 'pack the gravy separately', 'make it extra spicy', 'cut the roti in half, please'] };
+  const pickHints = () => Object.fromEntries(Object.entries(HINTS).map(([k, v]) => [k, v[Math.floor(Math.random() * v.length)]]));
   async function addressForm({ id }) {
     const qs = new URLSearchParams(location.hash.split('?')[1] || ''), isNew = id === 'new';
     const [{ addresses: ad, policy }, { locations }] = await Promise.all([PL.api('/api/customer/addresses'), PL.api('/api/public/locations')]);
     if (!F || F.id !== id) { const a = isNew ? {} : ad.find((x) => String(x.id) === String(id)); if (!a) return empty('search', 'Address not found', '', '<button class="btn mt" data-act="go" data-path="/addresses">Back</button>');
       const kind = a.kind || (qs.get('kind') === 'listed' ? 'listed' : 'gps');
       F = { id, kind, url: location.hash.slice(1), back: qs.get('back'), policy, a: { label: 'pg', ...a, ...(kind === 'listed' && qs.get('place') ? { delivery_location_id: Number(qs.get('place')) } : {}) }, gps: null,
-        state: kind === 'listed' ? (a.lat != null && !qs.get('gps') ? 'kept' : 'need') : isNew || qs.get('gps') ? 'need' : 'kept', err: null, here: false, ack: false, open: !!qs.get('gps') }; }
+        state: kind === 'listed' ? (a.lat != null && !qs.get('gps') ? 'kept' : 'need') : isNew || qs.get('gps') ? 'need' : 'kept', err: null, here: false, ack: false, open: !!qs.get('gps'), ph: pickHints() }; }
     const a = F.a, p = F.policy, g = F.gps, poor = g && p.warn_m && g.accuracy_m > p.warn_m, listed = F.kind === 'listed', place = listed && locations.find((l) => l.id === a.delivery_location_id);
     if (listed && !place) return empty('search', 'That place is not on the list any more', '', '<button class="btn mt" data-act="go" data-path="/places?for=form">Choose a place</button>');
     const gpsBox = `<div class="gps-card ${F.state}">
@@ -741,12 +750,12 @@
     const gpsPart = listed ? `<details class="card gps-opt" ${F.open || F.state === 'got' || F.state === 'busy' || F.state === 'error' ? 'open' : ''}><summary><b>Add my exact GPS point (optional)</b><div class="small mute">${a.lat != null ? `Saved: ±${Math.round(a.accuracy_m)} m` : 'Helps the delivery partner find your exact building. Without it, the place’s map point is used.'}</div></summary>${gpsBox}</details>` : gpsBox;
     return `<div class="u-pg"><h2>${isNew ? 'Add delivery address' : 'Edit delivery address'}</h2>${placeCard}${gpsPart}
       <form data-form="addr" class="card mt" novalidate><label>This place is a</label><div class="seg wrap">${Object.entries(LBL).map(([k, l]) => `<label class="${a.label === k ? 'on' : ''}"><input type="radio" name="label" value="${k}" ${a.label === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-        ${listed ? '' : inp('place_name', 'PG, hostel or college name', 'maxlength="80" placeholder="e.g. the name on the board outside"')}
-        ${inp('building', 'Building or hostel block name', 'maxlength="80"')}
+        ${listed ? '' : inp('place_name', 'PG, hostel or college name', `maxlength="80" placeholder="e.g. ${e(F.ph.place_name)}"`)}
+        ${inp('building', 'Building or hostel block name', `maxlength="80" placeholder="e.g. ${e(F.ph.building)}"`)}
         <div class="grid g3"><div>${inp('block', 'Block / tower', 'maxlength="30"')}</div><div>${inp('floor', 'Floor', 'maxlength="20" inputmode="numeric"')}</div><div>${inp('room', 'Room no.', 'maxlength="30"')}</div></div>
-        ${inp('entrance', 'Main gate or entrance', 'maxlength="120" placeholder="e.g. back gate near the parking"')}
-        ${inp('landmark', 'Nearby landmark', 'maxlength="120"')}
-        <label for="a-instructions">Delivery instructions</label><textarea id="a-instructions" name="instructions" maxlength="300" placeholder="e.g. call from the gate, security won’t let riders in">${e(a.instructions || '')}</textarea>
+        ${inp('entrance', 'Main gate or entrance', `maxlength="120" placeholder="e.g. ${e(F.ph.entrance)}"`)}
+        ${inp('landmark', 'Nearby landmark', `maxlength="120" placeholder="e.g. ${e(F.ph.landmark)}"`)}
+        <label for="a-instructions">Delivery instructions</label><textarea id="a-instructions" name="instructions" maxlength="300" placeholder="e.g. ${e(F.ph.instructions)}">${e(a.instructions || '')}</textarea>
         <p class="small mute mt2">${listed ? 'Required: a room number, gate or landmark.' : 'Required: the PG/hostel/college or building name, and a room number, gate or landmark.'}</p>
         ${isNew ? `<label class="check"><input type="checkbox" name="make_default" ${ad.length ? '' : 'checked'}> Make this my default address</label>` : ''}
         <button class="btn block lg mt" type="submit">Save address</button></form></div>`; }
@@ -770,19 +779,13 @@
   async function pay({ code }) {
     const o = await PL.api('/api/customer/orders/' + code); const c = await PL.api('/api/public/config');
     if (o.status !== 'PAYMENT_PENDING') return `<div class="u-pg">${empty('bag', `This order is already ${e(o.status.toLowerCase().replace('_', ' '))}`, '', `<button class="btn mt" data-act="go" data-path="/orders/${e(code)}">View order</button>`)}</div>`;
-    const nItems = o.items.reduce((s, i) => s + i.qty, 0), rup = Math.floor(o.total_paise / 100), ps = o.total_paise % 100;
-    const food = o.items.reduce((s, i) => s + i.price_paise * i.qty, 0), rname = o.restaurant || 'Restaurant';
-    // the amount as a premium ticket: counts up on open, restaurant badge, glass tiles (food / delivery / fees), tear-off order strip
-    return `<div class="u-pg"><div class="u-amt"><div class="u-amt-in"><span class="u-amt-glow"></span>
-      <div class="u-amt-safe">${I('shield')} Secure checkout</div>
-      <div class="u-amt-lbl">Amount to pay</div>
-      <div class="u-amt-val" aria-label="Amount to pay ${rs(o.total_paise)}"><span class="cur">₹</span><span class="num" data-to="${rup}">${rup.toLocaleString('en-IN')}</span>${ps ? `<span class="ps">.${String(ps).padStart(2, '0')}</span>` : ''}</div>
-      <div class="u-amt-rest"><span class="av">${e(rname.trim()[0] || 'P')}</span><span class="nm">${e(rname)}</span><span class="dot"></span><span>${nItems} item${nItems > 1 ? 's' : ''}</span></div>
-      <div class="u-amt-tiles"><div><small>Food</small><b>${rs(food)}</b></div><div><small>Delivery</small><b>${rs(o.delivery_paise || 0)}</b></div>${o.discount_paise ? `<div class="save"><small>You save</small><b>${rs(o.discount_paise)}</b></div>` : '<div class="zero"><small>Fees</small><b>₹0</b></div>'}</div></div>
-      <div class="u-amt-foot"><span class="oid"><small>Order ID</small><b>${e(code)}</b></span><span class="nofee">${I('check')} No platform or packaging fee</span></div></div>
-      <div class="u-amt-steps"><span class="on"><i>1</i>Pay</span><em></em><span><i>2</i>Kitchen accepts</span><em></em><span><i>3</i>At your door</span></div>
-      <div class="u-box u-items"><h3>${I('receipt')} Order summary</h3><div class="mt2">${o.items.map((i) => `<div class="kv"><span>${i.qty} × ${e(i.name)}</span><span>${rs(i.price_paise * i.qty)}</span></div>`).join('')}<div class="kv"><span class="mute">Delivery</span><span>${rs(o.delivery_paise)}</span></div>${o.surge_paise ? `<div class="kv"><span class="mute">Surge</span><span>${rs(o.surge_paise)}</span></div>` : ''}${o.tax_paise ? `<div class="kv"><span class="mute">Taxes</span><span>${rs(o.tax_paise)}</span></div>` : ''}<div class="kv" style="font-weight:800;border-top:1px solid var(--u-line);margin-top:6px;padding-top:10px"><span>Total</span><span>${rs(o.total_paise)}</span></div></div></div>
-      <div class="u-box"><h3>${I('wallet')} Payment method</h3>${c.gateway ? `<div class="u-pm"><span class="ic">${I('wallet')}</span><span class="txt"><b>PhonePe</b><small>UPI, cards and net banking${c.gateway.test ? ' · TEST MODE, no real money moves' : ''}</small></span><span class="rd"></span></div>` : c.testPayments ? `<div class="u-pm"><span class="ic">${I('shield')}</span><span class="txt"><b>Test payment</b><small>Staging only. No real money moves.</small></span><span class="rd"></span></div><div class="u-pm off"><span class="ic">${I('wallet')}</span><span class="txt"><b>UPI, cards and wallets</b><small>Available when the payment gateway is connected</small></span><span class="rd"></span></div>` : `<div class="u-note">${I('info')}<span>Online payments are not available yet.</span></div>`}</div>
+    const nItems = o.items.reduce((s, i) => s + i.qty, 0), rname = o.restaurant || 'Restaurant';
+    // simple, like the big delivery apps: one line with the restaurant and the amount, the bill folded underneath, then how to pay
+    return `<div class="u-pg"><div class="u-sw-head"><span class="av">${e(rname.trim()[0] || 'P')}</span><div class="grow"><b>${e(rname)}</b><small>${nItems} item${nItems > 1 ? 's' : ''} · Order ${e(code)}</small></div><div class="amt"><small>To pay</small><b>${rs(o.total_paise)}</b></div></div>
+      <details class="u-sw-bill"><summary><span>${I('receipt')} Bill details</span><span class="tot">${rs(o.total_paise)} ${I('chev')}</span></summary><div class="in">${o.items.map((i) => `<div class="kv"><span>${i.qty} × ${e(i.name)}</span><span>${rs(i.price_paise * i.qty)}</span></div>`).join('')}
+        <div class="kv"><span class="mute">Delivery</span><span>${rs(o.delivery_paise)}</span></div>${o.surge_paise ? `<div class="kv"><span class="mute">Surge</span><span>${rs(o.surge_paise)}</span></div>` : ''}${o.tax_paise ? `<div class="kv"><span class="mute">Taxes</span><span>${rs(o.tax_paise)}</span></div>` : ''}${o.discount_paise ? `<div class="kv save"><span>Coupon</span><span>− ${rs(o.discount_paise)}</span></div>` : ''}
+        <div class="kv"><span class="mute">Platform &amp; packaging fee</span><span class="free">FREE</span></div><div class="kv tot"><span>To pay</span><span>${rs(o.total_paise)}</span></div></div></details>
+      <div class="u-box u-sw-pay"><h3>Pay using</h3>${c.gateway ? `<div class="u-pm"><span class="ic">${I('wallet')}</span><span class="txt"><b>PhonePe</b><small>UPI, cards and net banking${c.gateway.test ? ' · TEST MODE, no real money moves' : ''}</small></span><span class="rd"></span></div>` : c.testPayments ? `<div class="u-pm"><span class="ic">${I('shield')}</span><span class="txt"><b>Test payment</b><small>Staging only. No real money moves.</small></span><span class="rd"></span></div><div class="u-pm off"><span class="ic">${I('wallet')}</span><span class="txt"><b>UPI, cards and wallets</b><small>Available when the payment gateway is connected</small></span><span class="rd"></span></div>` : `<div class="u-note">${I('info')}<span>Online payments are not available yet.</span></div>`}</div>
       ${c.testPayments ? `<div class="u-note info">${I('info')}<span>Test mode: this screen stands in for the payment gateway. Choose the outcome to test.</span></div><button class="btn danger block" data-act="sbx" data-code="${e(code)}" data-ok="fail">Simulate failed payment</button>` : ''}
       <div class="u-cod">${I('shield')} Online payment only. Cash on delivery is not available.</div></div>
       ${c.gateway ? `${c.gateway.test ? `<div class="u-note info">${I('info')}<span>PhonePe test mode: use the test card or UPI shown on PhonePe's page. No real money moves.</span></div>` : ''}<div class="u-paybar"><span class="l"><b>${rs(o.total_paise)}</b><small>PhonePe</small></span><button class="go" id="ppay" style="background:#5f259f;box-shadow:0 8px 20px rgba(95,37,159,.35)" data-act="ppay" data-code="${e(code)}">Pay ${rs(o.total_paise)} with PhonePe ${I('chev')}</button></div>` : ''}
@@ -801,7 +804,7 @@
   const prCheck = async (code) => { if (S.prCode !== code || !document.getElementById('pr-more')) return;
     let r = null; try { r = await PL.api(`/api/customer/payments/phonepe/${code}/status`); } catch { r = null; }
     const st = r?.order_status;
-    if (st && !['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'].includes(st)) { S.prCode = null; S.cart = { rid: null, rname: '', items: {} }; saveCart(); S.instr = ''; S.seen[code] = st;
+    if (st && !['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'].includes(st)) { S.prCode = null; S.cart = { rid: null, rname: '', items: {} }; saveCart(); S.instr = ''; S.notePh = null; S.seen[code] = st;
       await PL.celebrate({ title: 'Payment successful', sub: 'Order placed. We’ve sent it to the restaurant.' }); PL.go('/orders/' + code, true); return; }
     if (st === 'PAYMENT_FAILED' || st === 'EXPIRED') { S.prCode = null; await PL.celebrate({ ok: false, title: 'Payment failed', sub: 'No order was placed. Your cart is saved, so you can try again.', ms: 2600 }); PL.go('/cart', true); return; }
     if (++S.prTries === 5) document.getElementById('pr-more')?.classList.remove('hide');
@@ -811,7 +814,7 @@
     if (!r) { document.querySelectorAll('[data-act=sbx]').forEach((b) => { b.disabled = false; b.classList.remove('busy'); }); return; }
     // the animation follows the server's answer, never the button pressed
     const st = (await PL.api('/api/customer/orders/' + el.dataset.code).catch(() => ({}))).status, paid = !!st && !['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'].includes(st);
-    if (paid) { S.cart = { rid: null, rname: '', items: {} }; saveCart(); S.instr = ''; S.seen[el.dataset.code] = st; await PL.celebrate({ title: 'Payment successful', sub: 'Order placed. We’ve sent it to the restaurant.' }); PL.go('/orders/' + el.dataset.code, true); }
+    if (paid) { S.cart = { rid: null, rname: '', items: {} }; saveCart(); S.instr = ''; S.notePh = null; S.seen[el.dataset.code] = st; await PL.celebrate({ title: 'Payment successful', sub: 'Order placed. We’ve sent it to the restaurant.' }); PL.go('/orders/' + el.dataset.code, true); }
     else { await PL.celebrate({ ok: false, title: 'Payment failed', sub: 'No order was placed. Your cart is saved, so you can try again.', ms: 2600 }); PL.go('/cart', true); } };
 
   // ---------- orders ----------
@@ -1026,8 +1029,7 @@
     onReady: () => { checkName(); const tick = async () => { try { const { orders } = await PL.api('/api/customer/orders'); PL.badge('/orders', orders.filter((o) => ACTIVE.includes(o.status)).length); } catch {} }; tick(); const iv = setInterval(tick, 10000); PL.hooks.stop = [() => clearInterval(iv)]; },
     routes: { '/home': { title: 'Home', render: home, poll: 6000, after: homeAfter, skel: 'cards' }, '/search': { title: 'Search', render: search, after: () => { runSearch(); const i = PL.$('#s-q'); if (i && !S.sq) i.focus(); }, skel: 'list' },
       '/payreturn/:code': { title: 'Payment', render: payReturn, noNav: true, after: () => { if (S.prCode) prCheck(S.prCode); } },
-      '/r/:id': { title: 'Menu', render: menu, poll: 8000, noNav: true, after: () => { filterMenu(); S.popId = null; focusDish(); }, skel: 'menu' }, '/cart': { title: 'Cart', render: cart, poll: 8000, noNav: true, after: () => { S.popId = null; }, skel: 'detail' }, '/pay/:code': { title: 'Payment', render: pay, noNav: true, skel: 'detail', after: () => { const n = document.querySelector('.u-amt-val .num'); if (!n || n.dataset.done || matchMedia('(prefers-reduced-motion: reduce)').matches) return; n.dataset.done = 1; const to = Number(n.dataset.to) || 0, t0 = performance.now(), d = 700;
-        const step = (t) => { const k = Math.min(1, (t - t0) / d), v = Math.round(to * (1 - Math.pow(1 - k, 3))); n.textContent = v.toLocaleString('en-IN'); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); } },
+      '/r/:id': { title: 'Menu', render: menu, poll: 8000, noNav: true, after: () => { filterMenu(); S.popId = null; focusDish(); }, skel: 'menu' }, '/cart': { title: 'Cart', render: cart, poll: 8000, noNav: true, after: () => { S.popId = null; }, skel: 'detail' }, '/pay/:code': { title: 'Payment', render: pay, noNav: true, skel: 'detail' },
       '/orders': { title: 'My orders', render: orders, poll: 5000 }, '/orders/:code': { title: 'Track order', render: track, poll: 2000, skel: 'detail', after: () => { PL.track.customerMount(); mountLottie(); } }, '/me': { title: 'Account', render: account }, '/addresses': { title: 'Delivery addresses', render: addresses }, '/places': { title: 'Find your place', render: placesView }, '/addresses/:id': { title: 'Delivery address', render: addressForm },
       '/support': { title: 'Help & support', render: support, after: () => { const l = PL.$('#hb-log'); if (l) l.scrollTop = l.scrollHeight; } }, '/support/new': { title: 'Contact the team', render: supportNew },
       '/support/:code': { title: 'Support ticket', render: supportTicket, poll: 6000, after: () => { const l = PL.$('#tk-log'); if (l) l.scrollTop = l.scrollHeight; } } } });
