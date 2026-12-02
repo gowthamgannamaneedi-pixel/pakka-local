@@ -22,8 +22,18 @@ test('delivery charge covers the partner pay: ~0.6 km = ₹10 per-km charge but 
   assert.equal((await set({ delivery_covers_rider: 'x' })).status, 400);
 });
 
-test('only partners inside the service area: going online, offers and accepting all need a position inside the circle', async () => {
+test('partner area on hold (default): partners far away or without a position can still go online', async () => {
   await set({ service_center_lat: '17.38500', service_center_lng: '78.48670', service_radius_km: '7' });
+  assert.equal(W.db.prepare("SELECT value FROM app_settings WHERE key='rider_area_required'").pluck().get() ?? '0', '0');
+  W.db.prepare('UPDATE riders SET area_lat=NULL, area_lng=NULL WHERE user_id=?').run(W.riderId);
+  await W.call('POST', '/api/rider/online', { online: false }, W.rider);
+  assert.equal((await W.call('POST', '/api/rider/online', { online: true }, W.rider)).status, 200, 'no position needed');
+  const r = await W.call('POST', '/api/rider/position', { lat: 17.55, lng: 78.4867 }, W.rider); assert.equal(r.body.area.ok, true, 'far away is fine');
+  assert.equal((await set({ rider_area_required: 'x' })).status, 400);
+});
+
+test('only partners inside the service area (when admin turns it on): going online, offers and accepting all need a position inside the circle', async () => {
+  await set({ service_center_lat: '17.38500', service_center_lng: '78.48670', service_radius_km: '7', rider_area_required: '1' });
   W.db.prepare('UPDATE riders SET area_lat=NULL, area_lng=NULL WHERE user_id=?').run(W.riderId);
   await W.call('POST', '/api/rider/online', { online: false }, W.rider);
   let r = await W.call('POST', '/api/rider/online', { online: true }, W.rider); assert.equal(r.status, 403); assert.equal(r.body.code, 'NEED_LOCATION');

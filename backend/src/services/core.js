@@ -29,6 +29,8 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   fixed_place_fees: '0',
   // one personalised notification a day for each customer ('0' switches it off)
   daily_notify_enabled: '1', notify_per_day: '3', notify_rain: '1', rider_notify_enabled: '1',
+  // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
+  rider_area_required: '0',
   test_orders_everyone: '0',
   maintenance_mode: '0',
   main_admin_phone: '',
@@ -252,7 +254,7 @@ export function outsideArea(db, point) { const a = serviceArea(db); if (!a || !p
 // Is this delivery partner inside the service area? Their last position (sent by the app when going online and every few
 // minutes while online) must be inside the circle. No area set = everyone qualifies. Unknown position = not inside.
 export function riderInArea(db, riderId) {
-  const a = serviceArea(db); if (!a) return { ok: true };
+  const a = serviceArea(db); if (!a || getSetting(db, 'rider_area_required') !== '1') return { ok: true };
   const p = db.prepare('SELECT area_lat AS lat, area_lng AS lng, area_at FROM riders WHERE user_id=?').get(riderId);
   if (!p || p.lat == null) return { ok: false, code: 'NEED_LOCATION', message: 'Share your location to receive delivery offers.' };
   const km = straightM(a, p) / 1000;
