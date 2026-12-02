@@ -348,8 +348,19 @@
     };
     const hist = d.history.length ? `<div class="sec">History</div><div class="card">${d.history.map((h) => `<div class="hist"><div class="row between wrap">${PL.chip(h.status)}<span class="small mute">${PL.dt(h.created_at)}</span></div>${h.note ? `<div class="small mt2">${e(h.note)}</div>` : ''}</div>`).join('')}</div>` : '';
     return `${head}${A.editable || A.status === 'pending' ? nav : ''}${A.editable || A.status === 'pending' ? `<div class="card app-sec">${pending}${sec[cur]}${A.editable ? `<div class="row between mt"><span class="small mute" id="savest">${A.updated_at ? 'Saved ' + PL.dt(A.updated_at) : ''}</span>${cur !== 'review' ? `<button class="btn ghost sm" data-act="go" data-path="/profile/${STEPS[STEPS.findIndex(([k]) => k === cur) + 1][0]}">Next ›</button>` : ''}</div>` : ''}</div>` : ''}
-      ${hist}${RN() ? '<div class="card flat small"><b>Alerts in the Pakka Rider app</b><div class="mute mt2">While you are online, new offers ring and show a notification even when you use other apps or the screen is off. The round Pakka Rider icon on the side of the screen brings you back.</div></div>' : (PL.push?.card?.('rider') || '')}<button class="btn ghost block" data-act="logout">Sign out</button>`;
+      ${A.editable || A.status === 'pending' ? '' : myDetails()}${hist}${RN() ? '<div class="card flat small"><b>Alerts in the Pakka Rider app</b><div class="mute mt2">While you are online, new offers ring and show a notification even when you use other apps or the screen is off. The round Pakka Rider icon on the side of the screen brings you back.</div></div>' : (PL.push?.card?.('rider') || '')}<button class="btn ghost block" data-act="logout">Sign out</button>`;
   }
+  // once the application is no longer being filled in, the partner still sees their own details (read only; sensitive numbers
+  // only by their last digits). Changes go through Pakka Local support.
+  const myDetails = () => { const row = (k, v) => (v ? `<div class="kv"><span class="mute">${k}</span><b style="text-align:right">${e(v)}</b></div>` : '');
+    const veh = [A.vehicle_category, [A.vehicle_make, A.vehicle_model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+    const pay = A.payout_method === 'upi' ? (A.payout_upi_hint ? `UPI ${A.payout_upi_hint}` : 'UPI') : A.payout_method === 'bank' ? `Bank ••••${A.bank_account_last4 || ''}${A.bank_ifsc ? ' · ' + A.bank_ifsc : ''}` : '';
+    return `<div class="card"><div class="row between"><h3 style="margin:0">My details</h3>${A.docs?.photo ? `<span class="chip ok">Photo on file</span>` : ''}</div>
+      <div class="mt2">${row('Name', A.legal_name || A.name)}${row('Mobile', A.phone)}${row('Email', A.email)}${row('Date of birth', A.date_of_birth)}${row('Address', A.address)}${row('Emergency contact', A.emergency_phone)}</div>
+      <div class="small mute mt2" style="font-weight:700;letter-spacing:.04em">VEHICLE AND DOCUMENTS</div>
+      <div>${row('Vehicle', veh)}${row('Number plate', A.vehicle_reg_no)}${row('Licence', A.licence_no)}${row('Licence valid till', A.licence_expiry)}${row('ID', A.id_type ? `${(S.idTypes || {})[A.id_type] || A.id_type} ••••${A.id_last4 || ''}` : '')}</div>
+      <div class="small mute mt2" style="font-weight:700;letter-spacing:.04em">PAYOUTS</div><div>${row('Paid to', pay)}${row('Account holder', A.bank_holder)}</div>
+      <p class="small mute mt2" style="margin-bottom:0">To change any of these, contact Pakka Local support.</p></div>`; };
   // autosave: every change in an application form is sent straight away (only the changed field)
   const saveField = async (f, el) => { const st = PL.$('#savest'); if (st) st.textContent = 'Saving…';
     const v = el.type === 'checkbox' ? el.checked : el.value.trim(); if ((el.name === 'payout_upi' || el.name === 'bank_account') && !v) { if (st) st.textContent = ''; return; }
