@@ -16,7 +16,12 @@ export function cleanupPreview(db, { keepIds = [] } = {}) {
   const rids = restaurants.map((r) => r.id);
   const owners = rids.length ? db.prepare(`SELECT u.id, u.role, u.name, u.phone, u.active FROM users u JOIN restaurant_users ru ON ru.user_id=u.id WHERE ru.restaurant_id IN (${rids.map(() => '?').join(',')})`).all(...rids) : [];
   for (const o of owners) if (!users.some((u) => u.id === o.id) && !keep.has(o.id)) users.push(o);
-  return { users, restaurants, places };
+  // a login that belongs to a REAL restaurant (e.g. one that began as test data and was renamed) is never removed, even
+  // with a test number: removing it would lock that restaurant out. It is listed so its number can be changed instead.
+  const realLogin = db.prepare(`SELECT r.name FROM restaurant_users ru JOIN restaurants r ON r.id=ru.restaurant_id WHERE ru.user_id=? AND NOT (r.name GLOB 'TEST *' OR r.name GLOB 'Demo Restaurant*') LIMIT 1`);
+  const kept = [];
+  for (let k = users.length - 1; k >= 0; k--) { const u = users[k]; if (u.role !== 'restaurant') continue; const r = realLogin.get(u.id); if (r) { kept.push({ ...u, restaurant: r.name }); users.splice(k, 1); } }
+  return { users, restaurants, places, kept };
 }
 
 function tryDelete(db, fn) { try { db.transaction(fn)(); return 'deleted'; } catch { return null; } }

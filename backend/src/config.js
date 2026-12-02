@@ -65,13 +65,15 @@ export const config = {
   trustProxy: env.TRUST_PROXY === undefined ? 1 : /^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY,
   jwtSecret: required('JWT_SECRET') || (isTest ? 'test-secret-test-secret-test-secret!' : (() => { throw new Error('JWT_SECRET required'); })()),
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
-  staffTokenTtl: '12h',
-  customerTokenTtl: '30d',
+  // renewed daily while in use (auth.js), so these are the limits for an app left unopened
+  staffTokenTtl: '30d',
+  adminTokenTtl: '7d',
+  customerTokenTtl: '90d',
   // customer LOGIN codes (WhatsApp). All configurable; defaults are safe for production.
   otp: { ttlMs: num(env.OTP_TTL_SEC, 300, 60, 900) * 1000, maxAttempts: num(env.OTP_MAX_ATTEMPTS, 5, 3, 10), resendCooldownMs: num(env.OTP_RESEND_SEC, 45, 30, 300) * 1000,
     maxPerHour: num(env.OTP_MAX_PER_HOUR, 5, 3, 20), blockAfterFails: num(env.OTP_BLOCK_AFTER_FAILS, 10, 5, 50), blockMs: num(env.OTP_BLOCK_MIN, 30, 5, 1440) * 60_000 },
   uploadDir: env.UPLOAD_DIR || (isProd ? '/var/data/uploads' : './data/uploads'),
-  // 'disabled' = no orders can be placed | 'sandbox' = simulated, never on production | 'phonepe' = PhonePe Payment Gateway (Standard Checkout v2)
+  // 'disabled' = no orders can be placed | 'sandbox' = simulated, never on production | 'razorpay' = Razorpay Standard Checkout | 'phonepe' = PhonePe Standard Checkout v2
   paymentProvider: env.PAYMENT_PROVIDER || (isProd ? 'disabled' : 'sandbox'),
   sandboxPhones: (env.SANDBOX_PAYMENT_PHONES || '').split(',').map((x) => x.trim()).filter(Boolean),
   // Map tiles (Leaflet). Production must name a provider whose terms allow this use; public OSM tiles are for development only.
@@ -90,6 +92,10 @@ export const config = {
   publicSiteUrl: (env.PUBLIC_SITE_URL || '').replace(/\/$/, ''),
   // PhonePe: credentials from the PhonePe Business Dashboard > Developer Settings (test or live keys). PHONEPE_ENV=sandbox
   // (test mode, no real money) or production. Webhook username / password are the ones typed in the dashboard's Webhook tab.
+  // Razorpay: Dashboard > Account & Settings > API Keys (rzp_test_... = test mode, no real money; rzp_live_... = live).
+  // The secret stays on the server. RAZORPAY_WEBHOOK_SECRET is the secret typed when creating the webhook (optional).
+  razorpay: { keyId: (env.RAZORPAY_KEY_ID || '').trim(), keySecret: (env.RAZORPAY_KEY_SECRET || '').trim(), webhookSecret: (env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
+    baseUrl: appEnv !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(env.RAZORPAY_TEST_BASE_URL || '') ? env.RAZORPAY_TEST_BASE_URL : '' },
   phonepe: { env: String(env.PHONEPE_ENV || '').trim().toLowerCase() === 'production' ? 'production' : 'sandbox', clientId: (env.PHONEPE_CLIENT_ID || '').trim(), clientVersion: (env.PHONEPE_CLIENT_VERSION || '1').trim(),
     clientSecret: (env.PHONEPE_CLIENT_SECRET || '').trim(), webhookUser: env.PHONEPE_WEBHOOK_USER || '', webhookPass: env.PHONEPE_WEBHOOK_PASSWORD || '',
     // automated tests / a local test copy only: a pretend PhonePe server (never on the live site)
@@ -140,14 +146,18 @@ if (isProd && config.otpProvider === 'testcode' && env.ALLOW_TEST_OTP !== '1') t
 if (config.otpProvider === 'testcode' && !/^\d{6}$/.test(config.testOtp.code || '')) throw new Error('TEST_OTP_CODE must be 6 digits when OTP_PROVIDER=testcode');
 if (isProd && config.otpProvider === 'test') throw new Error('OTP_PROVIDER=test is not allowed in production');
 if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
-if (!['disabled', 'sandbox', 'phonepe'].includes(config.paymentProvider)) throw new Error('PAYMENT_PROVIDER must be disabled, sandbox or phonepe');
+if (!['disabled', 'sandbox', 'phonepe', 'razorpay'].includes(config.paymentProvider)) throw new Error('PAYMENT_PROVIDER must be disabled, sandbox, razorpay or phonepe');
 // Simulated payments can never run on a production deployment. There is deliberately no override flag.
 if (appEnv === 'production' && config.paymentProvider === 'sandbox') throw new Error('PAYMENT_PROVIDER=sandbox is not allowed in production. Use PAYMENT_PROVIDER=disabled until a real payment gateway is integrated.');
 if (appEnv === 'staging' && config.paymentProvider === 'sandbox' && !config.sandboxPhones.length) throw new Error('Staging sandbox payments require SANDBOX_PAYMENT_PHONES (comma-separated tester phone numbers).');
 config.sandboxPayments = config.paymentProvider === 'sandbox' && appEnv !== 'production';
 // PhonePe is used only when all three keys are set. In test mode (sandbox) only tester numbers may order, as with simulated payments.
-config.onlinePayments = config.paymentProvider === 'phonepe' && !!(config.phonepe.clientId && config.phonepe.clientSecret);
-config.phonepeTest = config.onlinePayments && config.phonepe.env === 'sandbox';
+config.onlinePayments = (config.paymentProvider === 'phonepe' && !!(config.phonepe.clientId && config.phonepe.clientSecret))
+  || (config.paymentProvider === 'razorpay' && !!(config.razorpay.keyId && config.razorpay.keySecret));
+// test mode of the online gateway (PhonePe sandbox / Razorpay rzp_test_ keys): only tester numbers may order
+config.gatewayTest = config.onlinePayments && (config.paymentProvider === 'phonepe' ? config.phonepe.env === 'sandbox' : !config.razorpay.keyId.startsWith('rzp_live_'));
+config.phonepeTest = config.gatewayTest;
+if (config.paymentProvider === 'razorpay' && !config.onlinePayments) console.warn('PAYMENT_PROVIDER=razorpay but RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not set: ordering stays closed.');
 if (config.paymentProvider === 'phonepe' && !config.onlinePayments) console.warn('PAYMENT_PROVIDER=phonepe but PHONEPE_CLIENT_ID / PHONEPE_CLIENT_SECRET are not set: ordering stays closed.');
 // Dummy test accounts are a staging aid only: no override exists for production.
 config.stagingTestAccounts = (env.STAGING_TEST_ACCOUNTS || '').trim();

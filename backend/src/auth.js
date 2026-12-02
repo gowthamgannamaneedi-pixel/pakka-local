@@ -5,7 +5,9 @@ import { decrypt, verifyTotp } from './totp.js';
 
 export const signToken = (user) =>
   jwt.sign({ sub: user.id, role: user.role, tv: user.token_version }, config.jwtSecret,
-    { expiresIn: user.role === 'customer' ? config.customerTokenTtl : config.staffTokenTtl, algorithm: 'HS256' });
+    { expiresIn: user.role === 'customer' ? config.customerTokenTtl : user.role === 'admin' ? config.adminTokenTtl : config.staffTokenTtl, algorithm: 'HS256' });
+
+const RENEW_AFTER_SEC = 24 * 3600;
 
 // Verifies signature, loads the user from the DB on EVERY request (so deactivation / logout-all
 // take effect immediately) and checks the token's role matches the stored role.
@@ -19,6 +21,11 @@ export const authenticate = (db) => (req, res, next) => {
     if (!user || !user.active || user.token_version !== p.tv || user.role !== p.role)
       return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
     req.user = user;
+    // Sliding sign-in: while someone keeps using the app, a fresh token is handed back once a day (header
+    // X-Renew-Token), so a busy restaurant, rider or customer is never signed out in the middle of work.
+    // Sign-out happens only on Sign out, another account signing in on that portal, a password / mobile change,
+    // deactivation, or after a long time without opening the app.
+    if (p.iat && Date.now() / 1000 - p.iat > RENEW_AFTER_SEC) res.set('X-Renew-Token', signToken(user));
     next();
   } catch { res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); }
 };

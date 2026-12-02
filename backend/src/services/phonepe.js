@@ -92,7 +92,7 @@ export async function reconcileDue(db) {
 
 /** Admin check: can we sign in to PhonePe with the keys in the settings? Never returns any key. */
 export async function checkConnection() {
-  const p = config.phonepe, out = { provider: config.paymentProvider, mode: p.env, keys_set: !!(p.clientId && p.clientSecret), client_id_hint: p.clientId ? `${p.clientId.slice(0, 4)}…${p.clientId.slice(-4)}` : null,
+  const p = config.phonepe, out = { gateway: 'phonepe', provider: config.paymentProvider, mode: p.env, keys_set: !!(p.clientId && p.clientSecret), client_id_hint: p.clientId ? `${p.clientId.slice(0, 4)}…${p.clientId.slice(-4)}` : null,
     client_version: p.clientVersion, webhook_set: !!(p.webhookUser && p.webhookPass), active: config.onlinePayments };
   if (!out.keys_set) return { ...out, ok: false, error: 'PHONEPE_CLIENT_ID and PHONEPE_CLIENT_SECRET are not set.' };
   try { tok = null; await token(true); return { ...out, ok: true }; } catch (e) { return { ...out, ok: false, error: e.message }; }

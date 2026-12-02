@@ -11,6 +11,7 @@ import * as Addr from '../services/addresses.js';
 import { customerRefund, submitUpi } from '../services/refunds.js';
 import * as Coupons from '../services/coupons.js';
 import * as PhonePe from '../services/phonepe.js';
+import * as Razorpay from '../services/razorpay.js';
 import * as Chat from '../services/chat.js';
 import { loginChannel } from '../otpProviders.js';
 import { providerName } from '../services/routing.js';
@@ -36,7 +37,7 @@ export function publicRoutes(db) {
   const r = Router();
   // connection check: answers after s seconds (max 25), to see whether the hosting keeps long requests open
   r.get('/wait', async (req, res) => { const s = Math.min(Math.max(Number(req.query.s) || 0, 0), 25); await new Promise((ok) => setTimeout(ok, s * 1000)); res.json({ waited: s }); });
-  r.get('/config', (req, res) => res.json({ maintenance: maintenance(db), loginChannel: loginChannel(), emailLogin: !!config.emailOtp.enabled, testPayments: config.sandboxPayments, paymentsAvailable: config.sandboxPayments || config.onlinePayments, gateway: config.onlinePayments ? { provider: 'phonepe', test: config.phonepeTest } : null, ridersAvailable: eligibleRiderCount(db) > 0, noRiderMessage: NO_RIDER_MSG, business: { name: BUSINESS.name, phone: BUSINESS.phone, email: BUSINESS.email, address: BUSINESS.address || null } }));
+  r.get('/config', (req, res) => res.json({ maintenance: maintenance(db), loginChannel: loginChannel(), emailLogin: !!config.emailOtp.enabled, testPayments: config.sandboxPayments, paymentsAvailable: config.sandboxPayments || config.onlinePayments, gateway: config.onlinePayments ? { provider: config.paymentProvider, test: config.gatewayTest } : null, ridersAvailable: eligibleRiderCount(db) > 0, noRiderMessage: NO_RIDER_MSG, business: { name: BUSINESS.name, phone: BUSINESS.phone, email: BUSINESS.email, address: BUSINESS.address || null } }));
   // weather at the service area (cached on the server), only to set the app's look; null when unknown
   r.get('/weather', async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json({ weather: await currentWeather(db).catch(() => null) }); });
   // places on the list (no map points are sent). With ?restaurant_id= each place gets the estimated distance and charge from that
@@ -107,7 +108,7 @@ export function customerRoutes(db) {
     const a = withAddress(d, req, res); if (!a) return;
     const c = createOrder(db, { id: req.user.id, name: req.user.name, phone: req.user.phone }, qIn(d, a, await routeFor(d, a)));      // distance re-checked here, never taken from the browser
     if (c.error) return send(res, c);
-    res.status(201).json({ order_code: c.order.order_code, total_paise: c.order.total_paise, payment: { provider: config.onlinePayments ? 'phonepe' : 'sandbox', test: config.onlinePayments ? config.phonepeTest : true, status: 'PENDING' } });
+    res.status(201).json({ order_code: c.order.order_code, total_paise: c.order.total_paise, payment: { provider: config.onlinePayments ? config.paymentProvider : 'sandbox', test: config.onlinePayments ? config.gatewayTest : true, status: 'PENDING' } });
   }));
   // PhonePe: start (or resume) the checkout for an unpaid order; the browser is sent to PhonePe's payment page
   const myPayment = (req) => db.prepare("SELECT o.id, o.order_code, o.status, o.total_paise, p.status AS pay_status, p.provider, p.raw_response, p.created_at AS pay_at FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.order_code=? AND o.customer_id=?").get(req.params.code, req.user.id);
@@ -124,10 +125,40 @@ export function customerRoutes(db) {
     db.prepare("UPDATE payments SET raw_response=?, updated_at=? WHERE merchant_order_id=? AND status='PENDING'").run(JSON.stringify({ redirectUrl: r2.redirectUrl, orderId: r2.orderId, at: Date.now() }), new Date().toISOString(), o.order_code);
     res.json({ redirect_url: r2.redirectUrl });
   }));
+  // Razorpay step 1: create (or reuse) the Razorpay order for this unpaid order; the browser opens Razorpay's checkout with it.
+  // Only the public key id is sent to the browser; the secret never leaves the server.
+  r.post('/payments/razorpay/:code/start', wrapA(async (req, res) => {
+    if (!config.onlinePayments || config.paymentProvider !== 'razorpay') return res.status(404).json({ error: 'Not found.' });
+    const o = myPayment(req); if (!o || o.provider !== 'razorpay') return res.status(404).json({ error: 'Order not found.' });
+    if (o.status !== 'PAYMENT_PENDING' || o.pay_status !== 'PENDING') return res.status(409).json({ error: 'This order is no longer waiting for payment.', code: 'NOT_PAYABLE', status: o.status });
+    let saved = null; try { saved = JSON.parse(o.raw_response || 'null'); } catch { saved = null; }
+    let rid = saved?.rzpOrderId;
+    if (!rid) {
+      let c2; try { c2 = await Razorpay.createOrder({ amount: o.total_paise, receipt: o.order_code, notes: { order_code: o.order_code } }); }
+      catch (e) { console.error('razorpay order:', e.message); return res.status(502).json({ error: 'Could not reach Razorpay. Please try again.', code: 'GATEWAY_DOWN' }); }
+      if (c2.error) { console.error('razorpay order:', c2.error); return res.status(c2.status === 400 ? 400 : 502).json({ error: c2.auth ? 'Payment could not start: Razorpay refused the payment keys. Please try again later.' : 'Payment could not start. Please try again.', code: c2.auth ? 'GATEWAY_AUTH' : 'GATEWAY_ERROR' }); }
+      rid = c2.id;
+      db.prepare("UPDATE payments SET raw_response=?, updated_at=? WHERE merchant_order_id=? AND status='PENDING'").run(JSON.stringify({ rzpOrderId: rid, at: Date.now() }), new Date().toISOString(), o.order_code);
+    }
+    res.json({ key_id: config.razorpay.keyId, order_id: rid, amount: o.total_paise, currency: 'INR', name: 'Pakka Local', description: `Order ${o.order_code}`,
+      prefill: { contact: req.user.phone || '', name: req.user.name || '' }, test: config.gatewayTest });
+  }));
+  // Razorpay step 2: the browser hands back the three values; the signature must match AND Razorpay must say the order is paid.
+  r.post('/payments/razorpay/:code/verify', wrapA(async (req, res) => {
+    if (!config.onlinePayments || config.paymentProvider !== 'razorpay') return res.status(404).json({ error: 'Not found.' });
+    const o = myPayment(req); if (!o || o.provider !== 'razorpay') return res.status(404).json({ error: 'Order not found.' });
+    const b = req.body || {}, oid = String(b.razorpay_order_id || ''), pid = String(b.razorpay_payment_id || ''), sig = String(b.razorpay_signature || '');
+    if (!oid || !pid || !sig) return res.status(400).json({ error: 'Payment details are missing.', code: 'MISSING_FIELDS' });
+    let saved = null; try { saved = JSON.parse(o.raw_response || 'null'); } catch { saved = null; }
+    if (o.pay_status === 'PENDING' && saved?.rzpOrderId !== oid) return res.status(400).json({ error: 'This payment does not belong to this order.', code: 'ORDER_MISMATCH' });
+    if (!Razorpay.signatureOk(oid, pid, sig)) return res.status(400).json({ error: 'Payment could not be verified.', code: 'BAD_SIGNATURE' });
+    if (o.pay_status === 'PENDING') { try { await Razorpay.reconcile(db, o.order_code); } catch (e) { console.error('razorpay verify:', e.message); } }
+    const now = myPayment(req); res.json({ order_status: now.status, payment_status: now.pay_status });
+  }));
   // back from PhonePe: ask PhonePe (never the browser) whether the order is paid
   r.get('/payments/phonepe/:code/status', wrapA(async (req, res) => {
     const o = myPayment(req); if (!o) return res.status(404).json({ error: 'Order not found.' });
-    if (config.onlinePayments && o.provider === 'phonepe' && o.pay_status === 'PENDING') { try { await PhonePe.reconcile(db, o.order_code); } catch (e) { console.error('phonepe status:', e.message); } }
+    if (config.onlinePayments && o.pay_status === 'PENDING' && ['phonepe', 'razorpay'].includes(o.provider)) { try { await (o.provider === 'razorpay' ? Razorpay : PhonePe).reconcile(db, o.order_code); } catch (e) { console.error(`${o.provider} status:`, e.message); } }
     const now = myPayment(req); res.json({ order_status: now.status, payment_status: now.pay_status });
   }));
   // SANDBOX ONLY: stands in for the PhonePe checkout page + signed webhook while testing.

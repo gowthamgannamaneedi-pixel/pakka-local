@@ -363,7 +363,7 @@ export function settleRefund(db, refundId, ok) {
 export function expireStalePayments(db) {
   const cutoff = new Date(Date.now() - Number(getSetting(db, 'payment_timeout_min')) * 60_000).toISOString();
   // PhonePe payments are checked with PhonePe first (services/phonepe.js reconcileDue); only simulated / other ones time out here
-  const rows = db.prepare("SELECT p.merchant_order_id FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.status='PENDING' AND o.status='PAYMENT_PENDING' AND p.provider<>'phonepe' AND p.created_at < ?").pluck().all(cutoff);
+  const rows = db.prepare("SELECT p.merchant_order_id FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.status='PENDING' AND o.status='PAYMENT_PENDING' AND p.provider NOT IN ('phonepe','razorpay') AND p.created_at < ?").pluck().all(cutoff);
   // With a live gateway, query its Order Status API here first; sandbox payments simply time out.
   for (const m of rows) settlePayment(db, m, 'EXPIRED');
   return rows.length;

@@ -69,19 +69,22 @@
       <div class="u-lsheet" id="u-lsheet"><h2>Hungry? Let’s get started</h2><p class="s">Log in or sign up with your mobile number.</p><button class="btn block lg" data-act="to-login">${startLabel()}</button>
         <p class="fine">Online payment only · Live order tracking</p><button class="btn ghost block mt2" data-act="guest-back">Browse restaurants first</button>
         <p class="u-legal"><a href="/contact">Contact</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund-policy">Refunds</a> · <a href="/delivery-policy">Delivery</a></p></div></div>`;
-    loadChannel(); setTimeout(() => PL.$('#splash')?.classList.add('out'), 1100); setTimeout(() => PL.$('#splash')?.remove(), 1600);
+    loadChannel().then(() => { const sh = PL.$('#u-lsheet'); if (sh && sh.querySelector('[data-act="to-login"]')) { sh.innerHTML = phoneSheet(true); emailHint(); } }); setTimeout(() => PL.$('#splash')?.classList.add('out'), 1100); setTimeout(() => PL.$('#splash')?.remove(), 1600);
   }
   const sheet = (html) => { const s = PL.$('#u-lsheet'); if (s) { s.innerHTML = html; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; return; } loginView(PL.$('#root')); PL.$('#splash')?.remove(); PL.$('#u-lsheet').innerHTML = html; };
   PL.actions['to-login'] = async () => { if (PL.$('#view')) history.pushState({ idx: (history.state?.idx || 0) + 1 }, '', location.hash);      // from browsing: the back button returns to it
     if (!S.loginChannel) await loadChannel();
-    sheet(`<h2>Log in or sign up</h2><p class="s">${isSms() ? 'Enter your mobile number. We’ll send a 6-digit code by SMS.' : 'Enter your WhatsApp number. We’ll send a 6-digit code on WhatsApp.'}</p>
-      <form data-form="otp-request"><label for="c-ph" class="small mute">${isSms() ? 'Mobile number' : 'WhatsApp mobile number'}</label><div class="field pre"><span>+91</span><input id="c-ph" name="phone" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210" value="${e(S.lastPhone ? S.lastPhone.slice(3) : '')}" required autofocus></div>
+    sheet(phoneSheet());
+    // STAGING ONLY: the server says whether allow-listed testers may sign in by e-mail (never on production)
+    emailHint();
+  };
+  const emailHint = () => PL.api('/api/public/config').then((c) => { const el = PL.$('#email-login'); if (el && c?.emailLogin) el.innerHTML = `<div class="u-note info small">${I('info')}<span>Staging test login: approved testers can get the code by email instead.</span></div><button class="btn ghost block" data-act="to-email-login">Use a test email</button>`; }).catch(() => {});
+  // log in and sign up are the same: mobile number -> 6-digit code (-> your name, first time only). The code is sent as soon as 10 digits are typed.
+  const phoneSheet = (first) => `<h2>${first ? 'Hungry? Let’s get started' : 'Log in or sign up'}</h2><p class="s">${isSms() ? 'Enter your mobile number. We’ll send a 6-digit code by SMS.' : 'Enter your WhatsApp number. We’ll send a 6-digit code on WhatsApp.'} New here? The same step creates your account.</p>
+      <form data-form="otp-request"><label for="c-ph" class="small mute">${isSms() ? 'Mobile number' : 'WhatsApp mobile number'}</label><div class="field pre"><span>+91</span><input id="c-ph" name="phone" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210" value="${e(S.lastPhone ? S.lastPhone.slice(3) : '')}" data-autosubmit="10" required ${first ? '' : 'autofocus'}></div>
         <div class="u-lerr" id="lg-err" role="alert"></div>${isSms() ? '<button class="btn block lg mt" type="submit">Send OTP by SMS</button>' : `<button class="btn block lg mt wa" type="submit">${WA} Send WhatsApp OTP</button>`}</form><div id="email-login"></div>
       <p class="fine">${isSms() ? 'By continuing you agree to receive your login code by SMS.' : 'By continuing you agree to receive your login code and order updates on WhatsApp.'}</p>
-      <button class="btn ghost block mt2" data-act="guest-back">Continue browsing</button>`);
-    // STAGING ONLY: the server says whether allow-listed testers may sign in by e-mail (never on production)
-    PL.api('/api/public/config').then((c) => { const el = PL.$('#email-login'); if (el && c?.emailLogin) el.innerHTML = `<div class="u-note info small">${I('info')}<span>Staging test login: approved testers can get the code by email instead.</span></div><button class="btn ghost block" data-act="to-email-login">Use a test email</button>`; }).catch(() => {});
-  };
+      <button class="btn ghost block mt2" data-act="guest-back">${first ? 'Browse restaurants first' : 'Continue browsing'}</button>${first ? '<p class="u-legal"><a href="/contact">Contact</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund-policy">Refunds</a> · <a href="/delivery-policy">Delivery</a></p>' : ''}`;
   // ---------- STAGING-ONLY e-mail login for allow-listed testers ----------
   PL.actions['to-email-login'] = () => {
     sheet(`<h2>Staging test login</h2><p class="s">Only approved test emails work. We’ll email you a 6-digit code.</p>
@@ -153,7 +156,7 @@
   // ---------- "What should we call you?" (required once; never asked again when a real name is saved) ----------
   const nameGate = () => { if (PL.$('#u-namegate')) return; const d = document.createElement('div'); d.id = 'u-namegate'; d.className = 'u-namegate';
     d.innerHTML = `<div class="card"><img src="/assets/logo.png" alt="" class="lg"><h2>What should we call you?</h2><p class="s">Your name is shown to the restaurant and your delivery partner with your order.</p>
-      <form data-form="set-name"><label for="nm-in" class="small mute">Your name</label><input id="nm-in" name="name" autocomplete="name" maxlength="60" placeholder="e.g. Priya" required><button class="btn block lg mt" type="submit">Continue</button></form></div>`;
+      <form data-form="set-name"><label for="nm-in" class="small mute">Your name</label><input id="nm-in" name="name" autocomplete="name" autocapitalize="words" enterkeyhint="done" maxlength="60" placeholder="e.g. Priya" required><button class="btn block lg mt" type="submit">Continue</button></form></div>`;
     document.body.append(d); PL.hydrate?.(d); setTimeout(() => d.querySelector('input')?.focus(), 200); };
   PL.forms['set-name'] = async (f) => { const name = PL.form(f).name.trim(); if (name.length < 2) return PL.toast('Please enter your name.', true);
     const r = await PL.run(() => PL.post('/api/auth/name', { name })); if (!r) return;
@@ -225,7 +228,7 @@
   // + a delivery charge by distance; anything else (e.g. a bad-weather surge, if admin turns one on) is shown in the bill before paying.
   const ZERO = [['Platform fee', 'platform'], ['Packaging charge', 'packing'], ['Convenience fee', 'convenience']];
   const zeroCard = () => `<section class="u-zero" aria-label="No extra fees">
-      <div class="zt"><span class="ztag">no cap 🧢</span><h2>Zero extra fees.<br><em>Fr fr.</em></h2><p>Menu price + delivery by distance. That’s the whole bill. No surprises at checkout.</p></div>
+      <div class="zt"><span class="ztag">Transparent pricing</span><h2>Zero extra fees.<br><em>Always.</em></h2><p>Menu price + delivery by distance. That is the whole bill, with no surprises at checkout.</p></div>
       <div class="zrec" aria-hidden="true"><b class="zh">Your bill, decoded</b>
         <span class="zl ok"><i>${I('check')}</i>Food at menu price</span><span class="zl ok"><i>${I('check')}</i>Delivery by distance</span>
         ${ZERO.map(([t], k) => `<span class="zl no" style="--d:${k * 120 + 200}ms"><i>₹0</i><s>${t}</s></span>`).join('')}
@@ -248,58 +251,57 @@
   const MOOD = {
     morning: { icon: 'sun', picks: [['dosa', 'Dosa'], ['idli', 'Idli'], ['chai', 'Chai'], ['paratha', 'Paratha']], v: [
       ['Rise & dine.', 'Idli, dosa and chai, hot at your door.'],
-      ['Main character\nmorning.', 'Start strong with a hot breakfast. Zero extra fees.'],
-      ['Breakfast?\nSay less.', 'Crispy dosa and filter-coffee vibes, delivered.'],
-      ['Good morning,\nbestie.', 'Chai first. Everything else can wait.'],
-      ['No skipping\nbreakfast.', 'Your future self says thank you. Order in a tap.']] },
+      ['Start your day\nright.', 'A hot breakfast, delivered. Zero extra fees.'],
+      ['Breakfast,\ndelivered.', 'Crispy dosa and filter coffee from kitchens near you.'],
+      ['Good morning.', 'Start with a hot chai and breakfast.'],
+      ['Don’t skip\nbreakfast.', 'Order in a few taps.']] },
     noon: { icon: 'sun', picks: [['biryani', 'Biryani'], ['thali', 'Meals'], ['curry', 'Curry'], ['fried_rice', 'Fried rice']], v: [
       ['Lunch is calling.', 'Biryani and meals from kitchens near you.'],
-      ['Biryani o’clock.', 'Lowkey the best part of the day. Hot and on the way.'],
-      ['Lunch break\nunlocked.', 'Full meals, fair prices, zero platform fee.'],
-      ['That 1 pm\nhunger hits.', 'Fix it in a few taps. Live tracking included.'],
+      ['Biryani time.', 'Freshly made and delivered hot.'],
+      ['Your lunch\nbreak.', 'Full meals, fair prices, zero platform fee.'],
+      ['Hungry at 1 pm?', 'Order in a few taps, with live tracking.'],
       ['Eat well,\nwork well.', 'Home-style meals from local kitchens.']] },
     evening: { icon: 'sun', picks: [['chai', 'Chai'], ['pakoda', 'Pakoda'], ['momos', 'Momos'], ['rolls', 'Rolls']], v: [
-      ['Snack o’clock.', 'Chai, something crispy, or both?'],
-      ['Chai + snacks\n= the vibe.', 'Evening plans sorted. No cap.'],
-      ['5 pm cravings\nare valid.', 'Momos, rolls, pakoda. Pick your fighter.'],
-      ['Treat yourself.\nYou earned it.', 'Small snack, big mood. Delivered hot.']] },
+      ['Evening snacks.', 'Chai, something crispy, or both?'],
+      ['Chai and\nsnacks.', 'Your evening break, delivered.'],
+      ['Evening\ncravings?', 'Momos, rolls or pakoda. Take your pick.'],
+      ['Treat yourself.', 'A small snack, delivered hot.']] },
     night: { icon: 'moon', picks: [['biryani', 'Biryani'], ['chicken_curry', 'Chicken'], ['naan', 'Naan'], ['noodles', 'Noodles']], v: [
       ['Dinner, sorted.', 'Hot food, live tracking, zero extra fees.'],
       ['Skip the dishes\ntonight.', 'Let a local kitchen do the cooking.'],
-      ['Dinner that\nhits different.', 'Biryani, curries and more. It’s giving comfort food.'],
-      ['Long day?\nWe got you.', 'Feet up. Dinner’s on the way.'],
-      ['Tonight’s plan:\neat good.', 'Real kitchens, real food, no hidden charges.']] },
+      ['Comfort food\nfor dinner.', 'Biryani, curries and more.'],
+      ['Long day?', 'Relax. We’ll bring dinner to you.'],
+      ['Tonight’s\ndinner.', 'Local kitchens, real food, no hidden charges.']] },
     late: { icon: 'moon', picks: [['biryani', 'Biryani'], ['fried_rice', 'Fried rice'], ['noodles', 'Noodles'], ['shakes', 'Shakes']], v: [
       ['Midnight cravings?', 'These kitchens are still open.'],
-      ['Up late?\nSame.', 'Some kitchens are still cooking. Check below.'],
-      ['Night owl\nmode: on.', 'Study break, game break, snack break.'],
-      ['Late-night W.', 'Hot food after hours, from kitchens still open.']] },
+      ['Up late?', 'Some kitchens are still cooking. See below.'],
+      ['Late-night\nhunger?', 'Take a break with something tasty.'],
+      ['Late-night\nfood.', 'Hot food from kitchens still open.']] },
   };
   const WXMOOD = {
     rain: { icon: 'rain', picks: [['chai', 'Chai'], ['pakoda', 'Pakoda'], ['noodles', 'Noodles'], ['biryani', 'Biryani']], v: [
       ['Rain outside.\n{dish} inside.', 'We’ll bring it hot. Rain can slow riders a little.'],
       ['Rainy day\nplans: stay in.', 'Cosy food, zero fees. Rain can slow riders a little.'],
-      ['Baarish +\n{dish} = perfect.', 'Hot food while it pours. Riders may take a few extra minutes.'],
-      ['It’s pouring.\nYou’re snacking.', 'That’s the move. Allow a little extra time for riders.']] },
+      ['Rainy day,\nhot {dish}.', 'Hot food while it pours. Riders may take a few extra minutes.'],
+      ['It’s pouring.\nStay in.', 'Please allow a little extra time for riders.']] },
     storm: { icon: 'storm', picks: [['chai', 'Chai'], ['pakoda', 'Pakoda'], ['curry', 'Curry'], ['biryani', 'Biryani']], v: [
       ['Stay in.\nStay dry.', 'Riders take the safe road. Allow a few extra minutes.'],
       ['Storm outside?\nStay cosy.', 'Safety first for our riders, so orders may be a bit slower.'],
-      ['Thunder vibes.\nComfort food.', 'We deliver carefully in storms. Thanks for your patience.']] },
+      ['Stormy day.\nComfort food.', 'We deliver carefully in storms. Thanks for your patience.']] },
     fog: { icon: 'cloud', picks: [['chai', 'Chai'], ['idli', 'Idli'], ['dosa', 'Dosa'], ['omelette', 'Omelette']], v: [
       ['Foggy start?', 'A hot chai fixes most things.'],
       ['Low visibility,\nhigh cravings.', 'Warm breakfast, delivered with care.']] },
     hot: { icon: 'sun', picks: [['shakes', 'Shakes'], ['curd_rice', 'Curd rice'], ['sweets', 'Sweets'], ['cakes', 'Cakes']], v: [
       ['Too hot to\nstep out.', 'Cool shakes and curd rice, delivered.'],
-      ['Heatwave?\nStay chill.', 'Cold shakes and curd rice. Stay in, stay cool.'],
-      ['It’s giving\nsummer.', 'Beat the heat with something cold.']] },
+      ['Heatwave?\nStay cool.', 'Cold shakes and curd rice. Stay in, stay cool.'],
+      ['Summer\nspecials.', 'Beat the heat with something cold.']] },
   };
   const slotPick = (arr, mins = 20, salt = 0) => arr[(Math.floor(Date.now() / (mins * 60000)) + salt) % arr.length];
   // short lines that keep Home feeling alive: one rotates every few seconds under the weather card
-  const TICK = [['💸', 'Zero platform fee. No cap.'], ['🧾', 'Your bill = menu price + delivery. That’s it.'], ['📦', 'Packaging charge? Not in our vocabulary.'], ['✨', 'Convenience fee: ₹0. Always.'],
-    ['🛵', 'Track your rider live, every turn.'], ['🍛', 'Local kitchens. Real food. Fair prices.'], ['😌', 'Hot food, zero drama.'], ['🤙', 'Every rupee shown before you pay. Pinky promise.'],
-    ['⚡', 'Order in under a minute. Speedrun approved.'], ['🏆', 'Support local kitchens. Eat like a legend.'], ['🔥', 'Fresh from the kitchen, straight to your door.'], ['💛', 'Good food is a love language.']];
-  const ADDED = ['Added! Great pick 👌', 'In the cart. Your tummy says thanks 🙏', 'Added. That one slaps 🔥', 'Locked in 🔒 Nice choice', 'Cart W unlocked 🏆',
-    'Added. Chef’s kiss 🤌', 'Good taste, bestie ✨', 'Added. Main-character meal 🍽️', 'Solid choice. No notes 📝', 'Added. It’s giving delicious 😋'];
+  const TICK = [['💸', 'Zero platform fee.'], ['🧾', 'Your bill = menu price + delivery. Nothing else.'], ['📦', 'No packaging charge.'], ['✨', 'Convenience fee: ₹0. Always.'],
+    ['🛵', 'Track your rider live, every turn.'], ['🍛', 'Local kitchens. Real food. Fair prices.'], ['😌', 'Hot food, delivered with care.'], ['🧾', 'Every rupee shown before you pay.'],
+    ['⚡', 'Order in under a minute.'], ['🏆', 'Support local kitchens.'], ['🔥', 'Fresh from the kitchen, straight to your door.'], ['💛', 'Good food from your neighbourhood.']];
+  const ADDED = ['Added to cart', 'Added. Great choice', 'Added to your cart', 'Added. Good pick', 'Item added to cart'];
   const anyOf = (arr) => arr[Math.floor(Math.random() * arr.length)];
   let tickIv = null;
   const startTick = () => { const el = document.getElementById('u-tick-t'); if (!el || el.dataset.on) return; el.dataset.on = '1'; let i = Math.floor(Math.random() * TICK.length); const ic = () => document.getElementById('u-tick-i'); const show = () => { const t = document.getElementById('u-tick-t'); if (t) t.textContent = TICK[i][1]; if (ic()) ic().textContent = TICK[i][0]; }; show();
@@ -422,7 +424,7 @@
     return `<div class="u-head" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button>${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
         <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a></div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
-      <div class="u-tick" aria-hidden="true"><span class="sp" id="u-tick-i">💸</span><span id="u-tick-t" class="tx">Zero platform fee. No cap.</span></div>
+      <div class="u-tick" aria-hidden="true"><span class="sp" id="u-tick-i">💸</span><span id="u-tick-t" class="tx">Zero platform fee.</span></div>
       ${notes}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
@@ -553,12 +555,12 @@
   // friendly bill lines: fees other apps add that Pakka Local doesn't (a different line each day, our own words)
   // Only fees Pakka Local really never charges (no platform, packaging, convenience or small-cart fee exists in the app).
   const QUIPS = {
-    platform: ['We don’t charge you for opening an app 😌', '₹0. Pinky promise 🤙', 'Left it at the kitchen door 🚪', 'Our app, our treat 💛', 'Zero. Today, tomorrow, always ✨', 'Fees for scrolling? Not in this town 😄', 'Not our style, never will be 😎'],
-    packing: ['The box is on us 📦', 'Wrapped with love, billed with none 💛', 'Packed tight, priced right: ₹0 🎁', 'Your biryani’s jacket is free 🧥', 'We pack it, we pay for it 🤝', 'Containers come free, hugs too 🤗', 'Pack charges? Never packed those 😏'],
-    convenience: ['Convenience should be free, so it is ✨', 'Easy ordering, zero extra 🙌', 'Inconvenient fee? Skipped 🙅', 'Tap, eat, repeat. Free 🔁', 'The only convenience fee is your smile 😁', 'Ordering made easy, not pricey 💸', 'Couch to kitchen, no extra charge 🛋️'],
+    platform: ['No platform fee on Pakka Local', 'Always ₹0', 'Never charged'],
+    packing: ['Packaging is on us', 'Always ₹0', 'Never charged'],
+    convenience: ['No convenience fee', 'Always ₹0', 'Never charged'],
   };
   const quip = (k) => { const d = new Date(), i = (d.getDate() * 3 + d.getHours() + (k === 'packing' ? 2 : k === 'convenience' ? 5 : 0)) % QUIPS[k].length; return QUIPS[k][i]; };
-  const SAVED = ['No sneaky fees. Just good food 🍛', 'You just skipped 3 fees other apps love 🎉', 'Honest bill, happy belly 😋', 'What you see is what you pay 👀', 'Local food, fair price 🏡'];
+  const SAVED = ['No hidden fees. Just good food.', 'No platform, packaging or convenience fee.', 'What you see is what you pay.', 'Local food at fair prices.'];
   const noFees = () => `<div class="kv nofee"><span><s>Platform fee</s></span><span class="quip">${quip('platform')}</span></div><div class="kv nofee"><span><s>Packaging charge</s></span><span class="quip">${quip('packing')}</span></div><div class="kv nofee"><span><s>Convenience fee</s></span><span class="quip">${quip('convenience')}</span></div>`;
   const savedNote = () => `<div class="u-saved">${SAVED[(new Date().getDate() + new Date().getHours()) % SAVED.length]}</div>`;
   PL.actions['why-delivery'] = () => PL.modal(`<h3>Why a delivery charge?</h3><p class="mt2">It goes to the delivery partner who rides from the kitchen to your door. Kitchens closer to you cost less to deliver from.</p>
@@ -785,21 +787,40 @@
       <details class="u-sw-bill"><summary><span>${I('receipt')} Bill details</span><span class="tot">${rs(o.total_paise)} ${I('chev')}</span></summary><div class="in">${o.items.map((i) => `<div class="kv"><span>${i.qty} × ${e(i.name)}</span><span>${rs(i.price_paise * i.qty)}</span></div>`).join('')}
         <div class="kv"><span class="mute">Delivery</span><span>${rs(o.delivery_paise)}</span></div>${o.surge_paise ? `<div class="kv"><span class="mute">Surge</span><span>${rs(o.surge_paise)}</span></div>` : ''}${o.tax_paise ? `<div class="kv"><span class="mute">Taxes</span><span>${rs(o.tax_paise)}</span></div>` : ''}${o.discount_paise ? `<div class="kv save"><span>Coupon</span><span>− ${rs(o.discount_paise)}</span></div>` : ''}
         <div class="kv"><span class="mute">Platform &amp; packaging fee</span><span class="free">FREE</span></div><div class="kv tot"><span>To pay</span><span>${rs(o.total_paise)}</span></div></div></details>
-      <div class="u-box u-sw-pay"><h3>Pay using</h3>${c.gateway ? `<div class="u-pm"><span class="ic">${I('wallet')}</span><span class="txt"><b>PhonePe</b><small>UPI, cards and net banking${c.gateway.test ? ' · TEST MODE, no real money moves' : ''}</small></span><span class="rd"></span></div>` : c.testPayments ? `<div class="u-pm"><span class="ic">${I('shield')}</span><span class="txt"><b>Test payment</b><small>Staging only. No real money moves.</small></span><span class="rd"></span></div><div class="u-pm off"><span class="ic">${I('wallet')}</span><span class="txt"><b>UPI, cards and wallets</b><small>Available when the payment gateway is connected</small></span><span class="rd"></span></div>` : `<div class="u-note">${I('info')}<span>Online payments are not available yet.</span></div>`}</div>
+      <div class="u-box u-sw-pay"><h3>Pay using</h3>${c.gateway ? `<div class="u-pm"><span class="ic">${I('wallet')}</span><span class="txt"><b>${c.gateway.provider === 'razorpay' ? 'UPI, cards, net banking & wallets' : 'PhonePe'}</b><small>${c.gateway.provider === 'razorpay' ? 'Secure payment by Razorpay' : 'UPI, cards and net banking'}${c.gateway.test ? ' · TEST MODE, no real money moves' : ''}</small></span><span class="rd"></span></div>` : c.testPayments ? `<div class="u-pm"><span class="ic">${I('shield')}</span><span class="txt"><b>Test payment</b><small>Staging only. No real money moves.</small></span><span class="rd"></span></div><div class="u-pm off"><span class="ic">${I('wallet')}</span><span class="txt"><b>UPI, cards and wallets</b><small>Available when the payment gateway is connected</small></span><span class="rd"></span></div>` : `<div class="u-note">${I('info')}<span>Online payments are not available yet.</span></div>`}</div>
       ${c.testPayments ? `<div class="u-note info">${I('info')}<span>Test mode: this screen stands in for the payment gateway. Choose the outcome to test.</span></div><button class="btn danger block" data-act="sbx" data-code="${e(code)}" data-ok="fail">Simulate failed payment</button>` : ''}
       <div class="u-cod">${I('shield')} Online payment only. Cash on delivery is not available.</div></div>
-      ${c.gateway ? `${c.gateway.test ? `<div class="u-note info">${I('info')}<span>PhonePe test mode: use the test card or UPI shown on PhonePe's page. No real money moves.</span></div>` : ''}<div class="u-paybar"><span class="l"><b>${rs(o.total_paise)}</b><small>PhonePe</small></span><button class="go" id="ppay" style="background:#5f259f;box-shadow:0 8px 20px rgba(95,37,159,.35)" data-act="ppay" data-code="${e(code)}">Pay ${rs(o.total_paise)} with PhonePe ${I('chev')}</button></div>` : ''}
+      ${c.gateway?.provider === 'razorpay' ? `${c.gateway.test ? `<div class="u-note info">${I('info')}<span>Test mode: no real money moves. Use Razorpay's test card 4111 1111 1111 1111 (any future date, any CVV) or UPI success@razorpay.</span></div>` : ''}<div class="u-paybar"><span class="l"><b>${rs(o.total_paise)}</b><small>Razorpay</small></span><button class="go" id="rpay" style="background:var(--u-green);box-shadow:0 8px 20px rgba(15,138,79,.35)" data-act="rpay" data-code="${e(code)}">Pay ${rs(o.total_paise)} ${I('chev')}</button></div>` : ''}
+      ${c.gateway && c.gateway.provider !== 'razorpay' ? `${c.gateway.test ? `<div class="u-note info">${I('info')}<span>PhonePe test mode: use the test card or UPI shown on PhonePe's page. No real money moves.</span></div>` : ''}<div class="u-paybar"><span class="l"><b>${rs(o.total_paise)}</b><small>PhonePe</small></span><button class="go" id="ppay" style="background:#5f259f;box-shadow:0 8px 20px rgba(95,37,159,.35)" data-act="ppay" data-code="${e(code)}">Pay ${rs(o.total_paise)} with PhonePe ${I('chev')}</button></div>` : ''}
       ${c.testPayments && !c.gateway ? `<div class="u-paybar"><span class="l"><b>${rs(o.total_paise)}</b><small>Test payment</small></span><button class="go" style="background:var(--u-green);box-shadow:0 8px 20px rgba(15,138,79,.35)" data-act="sbx" data-code="${e(code)}" data-ok="success">Pay ${rs(o.total_paise)} ${I('chev')}</button></div>` : ''}`;
   }
   // PhonePe: the server starts the checkout and we go to PhonePe's payment page; PhonePe sends the customer back to
   // /pay/return/<order>, which opens "Checking your payment" below. The order is paid only when the server confirms it with PhonePe.
+  // Razorpay: the server creates the Razorpay order; Razorpay's checkout window opens on this page; its answer is sent to the
+  // server, which checks the signature and Razorpay's order status before the order counts as paid.
+  let rzpLoad = null;
+  const loadRazorpay = () => rzpLoad || (rzpLoad = new Promise((ok, no) => { if (window.Razorpay) return ok(); const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.async = true;
+    s.onload = () => ok(); s.onerror = () => { rzpLoad = null; no(new Error('Could not load the payment window. Check your internet and try again.')); }; document.head.appendChild(s); }));
+  PL.actions.rpay = async (el) => { if (el.disabled) return; const code = el.dataset.code, done = () => { el.disabled = false; el.classList.remove('busy'); };
+    el.disabled = true; el.classList.add('busy');
+    const r = await PL.run(() => PL.post(`/api/customer/payments/razorpay/${code}/start`, {})); if (!r) return done();
+    try { await loadRazorpay(); } catch (x) { PL.toast(x.message, true); return done(); }
+    let settled = false;
+    const rz = new window.Razorpay({ key: r.key_id, amount: r.amount, currency: r.currency, name: r.name, description: r.description, order_id: r.order_id, image: location.origin + '/assets/icon-192.png',
+      prefill: r.prefill, theme: { color: '#d4500f' }, retry: { enabled: true },
+      handler: async (resp) => { settled = true;
+        const v = await PL.run(() => PL.post(`/api/customer/payments/razorpay/${code}/verify`, { razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }));
+        done(); PL.go('/payreturn/' + code, true); if (!v) PL.toast('We are confirming your payment. It will update in a moment.', 'info'); },
+      modal: { ondismiss: () => { if (!settled) { done(); PL.toast('Payment cancelled. Nothing was charged; you can try again.', true); } }, confirm_close: true } });
+    rz.on('payment.failed', (f) => PL.toast(`Payment failed: ${f?.error?.description || 'please try again or use another method'}.`, true));
+    rz.open(); };
   PL.actions.ppay = async (el) => { if (el.disabled) return; el.disabled = true; el.classList.add('busy');
     const r = await PL.run(() => PL.post(`/api/customer/payments/phonepe/${el.dataset.code}/start`, {}));
     if (r?.redirect_url && /^https:\/\//.test(r.redirect_url)) { location.href = r.redirect_url; return; }
     el.disabled = false; el.classList.remove('busy'); };
   async function payReturn({ code }) { S.prCode = code; S.prTries = 0;
-    return `<div class="u-pg"><div class="u-paytop"><div class="sh">${I('shield')}</div><span>Order ${e(code)}</span><div class="amt" style="font-size:1.3rem">Checking your payment…</div><span>Confirming with PhonePe. This takes a few seconds.</span></div>
-      <div id="pr-more" class="hide"><div class="u-note">${I('info')}<span>PhonePe hasn’t confirmed this payment yet. If you didn’t finish paying, you can try again. If money left your account, it will be confirmed shortly, or returned by your bank.</span></div>
+    return `<div class="u-pg"><div class="u-paytop"><div class="sh">${I('shield')}</div><span>Order ${e(code)}</span><div class="amt" style="font-size:1.3rem">Checking your payment…</div><span>Confirming with the payment gateway. This takes a few seconds.</span></div>
+      <div id="pr-more" class="hide"><div class="u-note">${I('info')}<span>The payment isn’t confirmed yet. If you didn’t finish paying, you can try again. If money left your account, it will be confirmed shortly, or returned by your bank.</span></div>
       <button class="btn block mt" data-act="go" data-path="/pay/${e(code)}">Try paying again</button><button class="btn ghost block mt2" data-act="go" data-path="/orders">My orders</button></div></div>`; }
   const prCheck = async (code) => { if (S.prCode !== code || !document.getElementById('pr-more')) return;
     let r = null; try { r = await PL.api(`/api/customer/payments/phonepe/${code}/status`); } catch { r = null; }

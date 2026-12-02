@@ -29,24 +29,24 @@ const momentsFor = (perDay) => (perDay >= 3 ? MOMENTS : perDay === 2 ? [MOMENTS[
 // {n} first name, {dish} a dish on an open menu, {rest} its kitchen
 const COPY = {
   lunch: {
-    t: ['Lunch o’clock, {n} 🍛', '{n}, your lunch break called', 'Hungry? Say less, {n}', 'Biryani hours, {n} 🔥', 'Main-character lunch, {n}'],
-    b: ['{dish} from {rest} is cooking right now. Zero platform fee, no cap.', 'Lowkey craving {dish}? {rest} has it hot and ready.', 'A good lunch fixes most things. Try {dish} from {rest}.',
-      '{dish} from {rest} hits different at lunch. Tap to order.', 'Fuel up: {dish} from {rest}. Menu price + delivery, that’s it.'],
+    t: ['Lunch is ready to order, {n}', 'Hi {n}, time for lunch', 'Your lunch, delivered, {n}', 'Today’s lunch pick for you, {n}', 'Fresh lunch near you, {n}'],
+    b: ['{dish} from {rest} is available now. Order in a few taps.', 'Try {dish} from {rest} today. Freshly prepared and delivered to you.', 'Today’s lunch pick: {dish} from {rest}.',
+      '{dish} from {rest}. Menu prices, no platform fee.', 'Enjoy {dish} from {rest}, delivered hot with live tracking.'],
   },
   snack: {
-    t: ['Chai o’clock, {n} ☕', 'Snack break unlocked, {n}', '5 pm cravings are valid, {n}', '{n}, treat yourself', 'Evening vibe check, {n} ✨'],
-    b: ['{dish} from {rest} + your evening = the vibe.', 'Something tasty hits different right now. Try {dish} from {rest}.', 'Small snack, big mood: {dish} from {rest}.',
-      'You’ve earned a break. {dish} from {rest} is ready to order.', 'Pick your fighter: {dish} from {rest} is up first.'],
+    t: ['Evening snacks, {n}', 'Time for a tea-time treat, {n}', 'Hi {n}, take a short break', 'Something light for the evening, {n}?', 'Evening favourites near you, {n}'],
+    b: ['{dish} from {rest} is available now.', 'Take a break with {dish} from {rest}.', '{dish} from {rest} is ready this evening. Order in a few taps.',
+      'A quick bite: {dish} from {rest}, delivered to your door.', 'Today’s evening pick: {dish} from {rest}.'],
   },
   dinner: {
-    t: ['Dinner, sorted, {n} 🌙', 'Skip the dishes tonight, {n}', 'Long day, {n}? We got you', 'Tonight’s plan: eat good, {n}', 'Dinner bell, {n} 🔔'],
-    b: ['Let {rest} do the cooking. {dish} is on the menu tonight.', 'It’s giving comfort food: {dish} from {rest}.', 'Feet up. {dish} from {rest} can be at your door soon.',
-      '{dish} from {rest}. Hot food, live tracking, zero extra fees.', 'End the day with a W: {dish} from {rest}.'],
+    t: ['Dinner is ready to order, {n}', 'Hi {n}, plan your dinner', 'Tonight’s dinner, delivered, {n}', 'Relax tonight, {n}', 'Today’s dinner pick for you, {n}'],
+    b: ['{dish} from {rest} is on the menu tonight.', 'Skip cooking tonight. Try {dish} from {rest}.', '{dish} from {rest} can be at your door soon.',
+      '{dish} from {rest}. Freshly prepared, live tracking, no platform fee.', 'End your day with {dish} from {rest}.'],
   },
   rain: {
-    t: ['It’s raining, {n} 🌧️', 'Baarish + hot food = perfect', 'Rain outside, {n}. Stay in.', 'Rainy day plan, {n}: stay dry'],
-    b: ['Stay dry. {dish} from {rest} will come to you. Riders may take a few extra minutes.', 'Cosy weather, cosy food: {dish} from {rest}. Allow a little extra time.',
-      'Perfect weather for {dish} from {rest}. We deliver carefully in the rain.'],
+    t: ['It’s raining, {n}', 'Stay in, {n}, we’ll deliver', 'Rainy day? Order in, {n}', 'Stay dry today, {n}'],
+    b: ['{dish} from {rest} can come to you. Deliveries may take a few extra minutes in the rain.', 'Warm food for a rainy day: {dish} from {rest}. Please allow a little extra time.',
+      'Order {dish} from {rest}. Our riders deliver carefully in the rain.'],
   },
 };
 
@@ -104,21 +104,21 @@ export function sendDaily(db, now = Date.now()) {
 // note goes to riders still online at night. 7:00–23:00 only, at most 4 a day. Admin setting rider_notify_enabled = 0 turns it off.
 const RIDER = {
   lunch_rush: { from: 11 * 60 + 20, to: 11 * 60 + 40, offline: true,
-    t: ['Lunch rush in 30 min, {n} 🛵', '{n}, orders are about to pop off', 'Lunch peak loading, {n} ⏳'],
-    b: ['Go online now to catch lunch orders. Busy hours mean more trips.', 'Lunch peak starts around 12. Switch on and get the bag 💰', 'Kitchens are warming up. Go online to be first in line for orders.'] },
+    t: ['Lunch hours start soon, {n}', 'Hi {n}, lunch orders are starting', 'Busy lunch hours ahead, {n}'],
+    b: ['Go online now to receive lunch orders. Busy hours mean more trips.', 'Lunch hours start around 12. Go online to receive orders.', 'Restaurants are getting ready. Go online to receive the first orders.'] },
   dinner_rush: { from: 18 * 60 + 40, to: 19 * 60, offline: true,
-    t: ['Dinner rush incoming, {n} 🌙', '{n}, evening orders are starting', 'Peak hours ahead, {n} 🔥'],
-    b: ['Go online now. Dinner is the busiest time of the day.', 'Evening peak starts around 7. Switch on and catch the wave 🌊', 'Customers are getting hungry. Go online to get dinner orders.'] },
+    t: ['Dinner hours start soon, {n}', 'Hi {n}, evening orders are starting', 'Busy dinner hours ahead, {n}'],
+    b: ['Go online now. Dinner is the busiest time of the day.', 'Dinner hours start around 7. Go online to receive orders.', 'Customers are getting hungry. Go online to get dinner orders.'] },
   night: { from: 21 * 60 + 30, to: 21 * 60 + 45, online: true,
-    t: ['Late shift, {n}? 🌙', 'Night ride check, {n}'],
-    b: ['Stay on lit roads, keep your phone charged and ride safe home.', 'Headlights on, helmet strapped, no rush. Safety first, always.'] },
-  rain: { t: ['Rain alert, {n} 🌧️', 'Roads are wet, {n}. Ride easy.'],
+    t: ['Riding late tonight, {n}?', 'Night safety reminder, {n}'],
+    b: ['Stay on lit roads, keep your phone charged and ride safe home.', 'Headlights on, helmet on, and no rushing. Your safety comes first.'] },
+  rain: { t: ['Rain alert, {n}', 'Wet roads, {n}. Please ride carefully.'],
     b: ['Slow down, raincoat on, keep your phone dry. Customers are told rain can delay orders.', 'Wet roads need longer braking. No delivery is worth a fall. Safety first.'] },
-  storm: { t: ['Storm alert, {n} ⛈️', 'Heavy weather, {n}. Stay safe.'],
+  storm: { t: ['Storm alert, {n}', 'Heavy weather, {n}. Stay safe.'],
     b: ['If it gets heavy, stop under shelter and wait. Your safety comes before any delivery.', 'Lightning and strong wind around. Pause and shelter if needed; customers are told to expect delays.'] },
-  heat: { t: ['Heat alert, {n} 🥵', 'Hot one today, {n} ☀️'],
-    b: ['Drink water, take shade breaks and cover your head. Stay cool out there.', 'It is {temp}° outside. Keep a water bottle and rest in the shade between trips.'] },
-  fog: { t: ['Foggy roads, {n} 🌫️'], b: ['Headlights on, slow down and keep extra distance. Visibility is low.'] },
+  heat: { t: ['Heat alert, {n}', 'Very hot today, {n}'],
+    b: ['Drink water, rest in the shade between trips and cover your head.', 'It is {temp}° outside. Keep a water bottle and rest in the shade between trips.'] },
+  fog: { t: ['Foggy roads, {n}'], b: ['Headlights on, slow down and keep extra distance. Visibility is low.'] },
 };
 const RFROM = 7 * 60, RTO = 23 * 60, RMAX = 4;
 export function sendRiderTips(db, now = Date.now()) {

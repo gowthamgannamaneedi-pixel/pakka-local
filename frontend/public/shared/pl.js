@@ -36,7 +36,12 @@
     try {
       res = await fetch(API + path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: 'Bearer ' + s.token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
     } catch { throw new Error('No connection. Please check your internet.'); }
+    const renew = res.headers.get('X-Renew-Token'); if (renew && s && PL.session()?.token === s.token) PL.setSession({ ...s, token: renew });
+    const isJson = (res.headers.get('content-type') || '').includes('application/json');
+    // the hosting's "Checking your browser" page (or any non-app page) is not a lost session: wait and try again once
+    if (!isJson && !res.ok && !opts.retried && [403, 429, 502, 503, 504].includes(res.status)) { await new Promise((r) => setTimeout(r, 2500)); return PL.api(path, { ...opts, retried: true }); }
     const data = await res.json().catch(() => ({}));
+    if (!isJson && !res.ok) throw Object.assign(new Error('The server is busy for a moment. Please try again in a few seconds.'), { status: res.status });
     if (res.status === 401 && s && !path.startsWith('/api/auth/') && !/^REAUTH/.test(data.code || ''))   /* a wrong confirmation password is not a lost session */ { PL.clearSession(); PL.stopAll(); PL.boot(); throw new Error('Your session has expired. Please sign in again.'); }
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, code: data.code, retryAfterSec: data.retryAfterSec });
     return data;
@@ -241,7 +246,7 @@
   PL.actions.go = (el) => PL.go(el.dataset.path);
   PL.actions['close-modal'] = () => PL.closeModal();
   PL.actions.logout = async () => { if (!(await PL.confirm('Sign out of this portal?', 'Sign out'))) return; try { PL.track && PL.track.stop(); if (PL.push) await PL.push.disable(); if (PL.hooks.beforeLogout) await PL.hooks.beforeLogout(); } catch {}      /* a signed-out device must stop sharing location and stop receiving this account's notifications */
-    try { await PL.post('/api/auth/logout-all'); } catch {} PL.stopAll(); PL.clearSession(); PL.boot(); };
+    PL.stopAll(); PL.clearSession(); PL.boot(); };     // signs out this device only; other phones stay signed in
   PL.actions['sound-toggle'] = async (el) => { if (PL.sound.enabled() && PL.sound.unlocked) { PL.sound.disable(); } else await PL.sound.enable(); el.innerHTML = PL.icon(PL.sound.enabled() ? 'sound' : 'mute'); };
 
   document.addEventListener('click', (ev) => { const el = ev.target.closest('[data-act]'); if (!el) return; const a = PL.actions[el.dataset.act]; if (a) { ev.preventDefault(); a(el, ev); } });
@@ -363,9 +368,31 @@
   PL.forms['chat-send'] = async (f) => { const i = f.querySelector('input'), body = i.value.trim(); if (!body || f.dataset.busy) return; f.dataset.busy = 1;
     try { await PL.post(f.dataset.url, { body }); i.value = ''; PL.chat.reload && await PL.chat.reload(); } catch (x) { PL.toast(x.message, true); } finally { delete f.dataset.busy; i.focus(); } };
 
+  // ---------- Admin brand screen: animated Pakka Local identity (CSS only, light on low-end devices, calm with reduced motion) ----------
+  const brandMark = () => `<div class="bm"><span class="bm-ring r1"></span><span class="bm-ring r2"></span><span class="bm-orbit"><i></i></span><div class="bm-card"><img src="/assets/logo.png" alt="Pakka Local"><span class="bm-shine"></span></div></div>`;
+  const brandRoute = () => `<svg class="br" viewBox="0 0 320 70" aria-hidden="true"><path id="br-p" d="M24 46 C 90 6, 140 64, 200 30 S 280 20, 296 40" fill="none"/><path class="br-dash" d="M24 46 C 90 6, 140 64, 200 30 S 280 20, 296 40" fill="none"/>
+      <circle class="br-dot" r="6"><animateMotion dur="3.6s" repeatCount="indefinite" rotate="auto"><mpath href="#br-p"/></animateMotion></circle>
+      <g class="br-n" transform="translate(24 46)"><circle r="9"/><text y="24">Kitchen</text></g><g class="br-n" transform="translate(200 30)"><circle r="9"/><text y="-16">Rider</text></g><g class="br-n end" transform="translate(296 40)"><circle r="9"/><text y="24">Door</text></g></svg>`;
+  function adminLogin(root, { title, blurb }) {
+    const feats = [['chart', 'Live orders, revenue and analytics'], ['bike', 'Riders online now, on the map'], ['users', 'Restaurants, riders and customers'], ['shield', 'Every action audited and secure']];
+    root.innerHTML = `<div class="auth adm"><aside class="adm-hero"><span class="adm-glow g1"></span><span class="adm-glow g2"></span><span class="adm-grid"></span>
+      <div class="adm-in">${brandMark()}<p class="adm-kick">Pakka Local</p><h2 class="adm-h">${['Your', 'neighbourhood,', 'delivered.'].map((w, i) => `<span style="--i:${i}">${w}</span>`).join(' ')}</h2>
+        <p class="adm-sub">Control centre for local food delivery: kitchens, riders and customers in one place.</p>${brandRoute()}
+        <ul class="adm-f">${feats.map(([i, t], k) => `<li style="--i:${k}">${PL.icon(i)}<span>${e(t)}</span></li>`).join('')}</ul></div></aside>
+      <div class="loginbox"><h1>${e(title)}</h1><p class="mute">${e(blurb)}</p>
+      <form data-form="login"><label for="lg-p">Username or mobile number</label><div class="field"><input id="lg-p" name="phone" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Username or 98765 43210" required></div>
+      <label for="lg-w">Password</label><div class="field"><input id="lg-w" name="password" type="password" autocomplete="current-password" required><button type="button" class="eye" data-act="pw-eye" aria-label="Show password">Show</button></div><div id="mfa" class="hide"><label>Authenticator code</label><input name="totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code"></div><button class="btn block lg mt" type="submit">Sign in</button></form>
+      <p class="center mt2"><button type="button" class="linkbtn" data-act="adm-forgot">Forgot password?</button></p><p class="small mute mt center">${PL.icon('shield')} Secure admin access. Every action is logged.</p></div></div>`;
+  }
+  // a short brand moment after signing in (about 1.6 s, tap to skip)
+  PL.brandIntro = () => { if (document.querySelector('.adm-intro')) return; const d = document.createElement('div'); d.className = 'adm-intro';
+    d.innerHTML = `<span class="adm-glow g1"></span><span class="adm-glow g2"></span><div class="adm-in">${brandMark()}<p class="adm-kick">Welcome back</p><div class="adm-load"><i></i></div></div>`;
+    const out = () => { d.classList.add('out'); setTimeout(() => d.remove(), 450); }; d.onclick = out; document.body.append(d); setTimeout(out, 1600); };
+
   // Staff login (restaurant / rider / admin): accounts are created by an admin, no sign-up.
   PL.staffLogin = (root, { title, blurb }) => {
     const pts = { restaurant: [['receipt', 'New orders ring instantly'], ['chef', 'Kitchen status in one tap'], ['wallet', 'Daily earnings and payouts']], rider: [['bike', 'Delivery offers near you'], ['nav', 'One-tap navigation'], ['wallet', 'Earnings paid next day']], admin: [['chart', 'Live orders and revenue'], ['users', 'Approve riders and restaurants'], ['shield', 'Every action is logged']] }[PL.portal] || [];
+    if (PL.portal === 'admin') return adminLogin(root, { title, blurb });
     root.innerHTML = `<div class="auth"><aside class="auth-art"><img src="/assets/logo.png" alt=""><h2>${e(title)}</h2><ul>${pts.map(([i, t]) => `<li>${PL.icon(i)}<span>${e(t)}</span></li>`).join('')}</ul></aside>
       <div class="loginbox"><img class="logo" src="/assets/logo.png" alt="Pakka Local"><h1>${e(title)}</h1><p class="mute">${e(blurb)}</p>
       <form data-form="login">${PL.portal === 'admin' ? '<label for="lg-p">Username or mobile number</label><div class="field"><input id="lg-p" name="phone" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Username or 98765 43210" required></div>' : '<label for="lg-p">Mobile number</label><div class="field pre"><span>+91</span><input id="lg-p" name="phone" inputmode="tel" autocomplete="username" placeholder="98765 43210" required></div>'}
@@ -378,7 +405,7 @@
     PL.forms['adm-reset'] = async (f) => { const v = PL.form(f); const r = await PL.run(() => PL.post('/api/auth/admin/reset/verify', { phone: f.dataset.p, code: v.code.trim(), password: f.password.value }), 'Password changed. Sign in with the new one.'); if (r) PL.closeModal(); };
     PL.forms.login = async (f) => { const v = PL.form(f); let phone = v.phone.replace(/[\s-]/g, ''); if (/^\d{10}$/.test(phone)) phone = '+91' + phone;
       const body = { portal: PL.portal, password: v.password }; if (PL.portal === 'admin' && !/^\+?\d{10,15}$/.test(phone)) body.username = v.phone.trim(); else body.phone = phone; if (v.totp) body.totp = v.totp;
-      try { const r = await PL.post('/api/auth/login', body); PL.setSession(r); ss.del('pl.install.asked.' + PL.portal); history.replaceState({ idx: 0 }, '', location.hash || '#'); PL.boot(); }
+      try { const r = await PL.post('/api/auth/login', body); PL.setSession(r); ss.del('pl.install.asked.' + PL.portal); history.replaceState({ idx: 0 }, '', location.hash || '#'); if (PL.portal === 'admin') PL.brandIntro(); PL.boot(); }
       catch (err) { if (err.code === 'MFA_REQUIRED') { PL.$('#mfa').classList.remove('hide'); PL.$('#mfa input').focus(); } PL.toast(err.message, !!v.totp || err.code !== 'MFA_REQUIRED'); } };
   };
 })();

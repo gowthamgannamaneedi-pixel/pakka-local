@@ -38,3 +38,12 @@ test('preview lists only test/demo items; run deletes or switches off, keeps rea
 test('needs the password again', async () => {
   assert.equal((await W.call('POST', '/api/admin/cleanup', {}, W.admin)).status, 401);
 });
+
+test('a login of a real restaurant (renamed from test data) is never removed, even with a test number', async () => {
+  const { cleanupPreview, runCleanup } = await import('../src/services/cleanup.js');
+  const rid = W.db.prepare("INSERT INTO restaurants (name,cuisine,address,phone,commission_bps,markup_paise,admin_visible,approved) VALUES ('Anupama Family Restaurant','Biryani','Road','',1000,0,1,1)").run().lastInsertRowid;
+  const uid = W.db.prepare("INSERT INTO users (role,phone,name,password_hash) VALUES ('restaurant','+915000009101','Owner','x')").run().lastInsertRowid;
+  W.db.prepare('INSERT INTO restaurant_users VALUES (?,?)').run(uid, rid);
+  const p = cleanupPreview(W.db); assert.ok(!p.users.some((u) => u.id === uid), 'not in the removal list'); assert.ok(p.kept.some((u) => u.id === uid && u.restaurant === 'Anupama Family Restaurant'));
+  runCleanup(W.db); assert.equal(W.db.prepare('SELECT active FROM users WHERE id=?').pluck().get(uid), 1, 'still active'); assert.ok(W.db.prepare('SELECT 1 FROM restaurants WHERE id=?').get(rid));
+});

@@ -25,6 +25,7 @@ const small = express.json({ limit: '100kb' }), big = express.json({ limit: '8mb
 const tileSrc = (() => { try { const u = new URL(config.map.tileUrl.replace('{s}.', 'sub.')); return [`${u.protocol}//${config.map.tileUrl.includes('{s}.') ? u.host.replace(/^sub\./, '*.') : u.host}`]; } catch { return []; } })();
 
 import * as PhonePe from './services/phonepe.js';
+import * as Razorpay from './services/razorpay.js';
 export function createApp(db) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -34,12 +35,23 @@ export function createApp(db) {
   // referrer: other sites see only our origin (https://pakkalocal.online), never the page path. OpenStreetMap's tile servers
   // refuse map tiles without it ("Access blocked"), so 'no-referrer' must not be used.
   app.use(helmet({ referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: { directives: {
-    defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-    imgSrc: ["'self'", 'data:', 'blob:', ...tileSrc], mediaSrc: ["'self'"], connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
+    defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://checkout.razorpay.com', 'https://*.razorpay.com'], frameSrc: ['https://api.razorpay.com', 'https://checkout.razorpay.com', 'https://*.razorpay.com'], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+    imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', ...tileSrc], mediaSrc: ["'self'"], connectSrc: ["'self'", 'https://*.razorpay.com'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
   app.use(cors({ origin: (o, cb) => cb(null, !o || config.allowedOrigins.includes(o)), allowedHeaders: ['Authorization', 'Content-Type'], maxAge: 600 }));
   if (!config.isTest) app.use('/api', rateLimit({ windowMs: 60_000, max: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please slow down.' } }));
   // WhatsApp delivery reports for login codes (Meta webhook). Raw body is needed to check Meta's signature, so this sits
   // before the JSON parser. Off (404) until WHATSAPP_WEBHOOK_VERIFY_TOKEN and WHATSAPP_APP_SECRET are set.
+  // Razorpay webhook (Dashboard > Webhooks: URL /api/webhooks/razorpay, events payment.captured + order.paid, a secret =
+  // RAZORPAY_WEBHOOK_SECRET). The signature covers the raw body, so this sits before the JSON parser. It only says
+  // "check this order": the order is marked paid after Razorpay's own order status confirms it.
+  app.post('/api/webhooks/razorpay', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
+    if (!config.onlinePayments || config.paymentProvider !== 'razorpay') return res.sendStatus(404);
+    if (!Razorpay.webhookOk(req.body, req.get('x-razorpay-signature'))) return res.sendStatus(401);
+    let ev = null; try { ev = JSON.parse(req.body.toString('utf8')); } catch { ev = null; }
+    res.json({ ok: true });
+    const rid = ev?.payload?.order?.entity?.id || ev?.payload?.payment?.entity?.order_id, code = rid && Razorpay.orderCodeFor(db, rid);
+    if (code) setImmediate(() => Razorpay.reconcile(db, code).catch((e) => console.error('razorpay webhook:', e.message)));
+  });
   app.get('/api/whatsapp/webhook', (req, res) => { const w = config.whatsapp;
     if (w.verifyToken && req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === w.verifyToken) return res.type('text/plain').send(String(req.query['hub.challenge'] || ''));
     res.sendStatus(w.verifyToken ? 403 : 404); });

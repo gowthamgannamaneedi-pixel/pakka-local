@@ -309,6 +309,8 @@ export function adminRoutes(db) {
       free: riders.filter((x) => x.active && !x.deliveries.length && x.inside_area !== false).length }, riders });
   });
   r.get('/phonepe/check', wrapA(async (req, res) => { const { checkConnection } = await import('../services/phonepe.js'); res.json(await checkConnection()); }));
+  // the payment gateway chosen in the settings (Razorpay or PhonePe): are its keys accepted? (no secret is ever shown)
+  r.get('/payments/check', wrapA(async (req, res) => { const m = await import(config.paymentProvider === 'phonepe' ? '../services/phonepe.js' : '../services/razorpay.js'); res.json(await m.checkConnection()); }));
   r.post('/orders/:id/reoffer', wrap((req, res) => { const out = adminReoffer(db, req.user, Number(req.params.id)); if (!out.error) audit(db, req, 'order.reoffer', 'order', req.params.id, { riders: out.riders }); send(res, out); }));
   r.post('/orders/:id/unassign-rider', fresh, wrap((req, res) => { const out = adminUnassign(db, req.user, Number(req.params.id), req.body?.note); if (!out.error) audit(db, req, 'order.unassign_rider', 'order', req.params.id); send(res, out); }));
   r.get('/restaurants/:id/orders', (req, res) => res.json({ orders: db.prepare('SELECT order_code,status,total_paise,items_base_paise,commission_paise,restaurant_payout_paise,created_at FROM orders WHERE restaurant_id=? AND status NOT IN (\'PAYMENT_PENDING\') ORDER BY id DESC LIMIT 100').all(req.params.id) }));
