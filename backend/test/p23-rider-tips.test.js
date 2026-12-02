@@ -38,3 +38,17 @@ test('customers never get rider messages', () => {
   setWeatherForTest({ condition: 'rain', temp_c: 24 }); sendRiderTips(W.db, at(12) + 3 * 864e5);
   assert.equal(tips(W.custId).length, 0);
 });
+
+test('10 pm: a partner who delivered today gets what he earned (once, even past the daily limit); no deliveries, no message', async () => {
+  setWeatherForTest({ condition: 'clear', temp_c: 26 });
+  const day = at(22, 5) + 6 * 864e5, ids = []; online(true);      // customers can order only while a partner is online
+  for (let i = 0; i < 2; i++) { const r = await W.call('POST', '/api/customer/orders', W.cart(), W.cust); assert.equal(r.status, 201, JSON.stringify(r.body)); ids.push(W.db.prepare('SELECT id FROM orders WHERE order_code=?').pluck().get(r.body.order_code)); }
+  const earn = W.db.prepare('INSERT INTO rider_earnings (rider_id, order_id, amount_paise, created_at) VALUES (?,?,?,?)');
+  sendRiderTips(W.db, day); assert.ok(!tips(W.riderId).some((x) => x.event_id.endsWith(':earnings')), 'nothing delivered yet');
+  earn.run(W.riderId, ids[0], 3000, new Date(day - 3 * 3600_000).toISOString());
+  earn.run(W.riderId, ids[1], 2550, new Date(day - 3600_000).toISOString());
+  sendRiderTips(W.db, day + 60_000); sendRiderTips(W.db, day + 5 * 60_000);
+  const got = tips(W.riderId).filter((x) => x.event_id.endsWith(':earnings'));
+  assert.equal(got.length, 1, 'once');
+  assert.match(got[0].body, /₹55\.50/); assert.match(got[0].body, /2 deliveries/);
+});

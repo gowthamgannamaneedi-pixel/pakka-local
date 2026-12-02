@@ -796,3 +796,90 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:10
 @keyframes brDash{to{stroke-dashoffset:-16}}
 @keyframes admBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media(prefers-reduced-motion:reduce){.adm-hero *,.adm-intro *{animation:none!important}.br-dot{display:none}}
+
+/* ---------- Delivery partner app: Swiggy-style home, full-screen order alert, swipe to accept, step cards, language ---------- */
+body.p-rider{font-family:var(--font),'Noto Sans Telugu','Noto Sans Devanagari',system-ui,sans-serif}
+.lg-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line-2);background:#fff;border-radius:99px;padding:5px 10px;font:700 .8rem var(--font);color:var(--ink);cursor:pointer;margin-left:6px}
+.lg-btn svg{color:var(--brand)}
+.rl-lang{display:flex;justify-content:flex-end;margin:-4px 0 6px}
+.lg-pick h3{margin:0 0 4px}.lg-pick p{margin:0 0 12px}
+.lg-opt{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:14px;border:2px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;font:600 1.05rem var(--font);color:var(--ink);text-align:left;transition:border-color .15s,transform .15s var(--spring)}
+.lg-opt:active{transform:scale(.98)}.lg-opt b{flex:1}.lg-opt svg{color:var(--brand)}
+.lg-opt.on{border-color:var(--brand);background:var(--brand-l)}
+.lg-s{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--tile);font:800 1.05rem var(--head);color:var(--brand)}
+/* greeting + online card + today's numbers */
+.r-hi{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
+.r-hi b{display:block;font:800 1.35rem var(--head);letter-spacing:-.02em}.r-hi small{color:var(--mute);font-weight:600}
+.r-on{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;padding:18px;border-radius:22px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#3a3f4b,#1f232b);box-shadow:0 12px 28px rgba(16,24,40,.22);transition:background .4s var(--ease)}
+.r-on.on{background:linear-gradient(135deg,#12a066,#0b6b45);box-shadow:0 14px 30px rgba(14,127,83,.3)}
+.r-on b{display:block;font:800 1.2rem var(--head)}.r-on small{display:block;opacity:.88;margin-top:2px;font-size:.86rem;line-height:1.35}
+.r-on-btn{margin-top:12px;border:0;border-radius:99px;padding:11px 20px;font:800 .95rem var(--font);cursor:pointer;background:#fff;color:#1f232b;box-shadow:0 4px 12px rgba(0,0,0,.18);transition:transform .15s var(--spring)}
+.r-on-btn:active{transform:scale(.95)}.r-on.on .r-on-btn{color:#0b6b45}
+.r-on-btn.locked{background:rgba(255,255,255,.22);color:#fff;box-shadow:none;cursor:not-allowed}
+.r-on-btn.locked:before{content:'🔒 '}
+.sw.locked{opacity:.75}
+.r-radar{position:relative;flex:none;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14)}
+.r-radar svg{position:relative;z-index:1}
+.r-radar i{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(255,255,255,.55);opacity:0}
+.r-on.on .r-radar i{animation:radar 2s var(--ease) infinite}.r-on.on .r-radar i+i{animation-delay:1s}
+.r-on.on .r-radar svg{animation:bob 1.6s ease-in-out infinite}
+.r-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.r-kpis>div{background:#fff;border:1px solid var(--line);border-radius:18px;padding:12px 10px;text-align:center;animation:rise .4s var(--ease) both}
+.r-kpis>div:nth-child(2){animation-delay:.06s}.r-kpis>div:nth-child(3){animation-delay:.12s}
+.r-kpis span{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--brand-l);color:var(--brand)}
+.r-kpis b{display:block;font:800 1.1rem var(--head);margin-top:6px}.r-kpis small{color:var(--mute);font-size:.76rem;font-weight:600}
+.r-sole{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;margin:8px 0;border-radius:14px;background:var(--info-l);color:#1d3f8f;font-size:.86rem}.r-sole svg{flex:none;margin-top:1px}
+/* offer cards + swipe to accept */
+.r-offer{border-radius:20px;animation:rise .35s var(--ease) both}
+.r-offer-foot{display:flex;gap:8px;align-items:stretch;margin-top:12px}
+.r-swipe{position:relative;flex:1;height:58px;border-radius:99px;background:linear-gradient(90deg,#12a066,#0e7f53);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.r-swipe-t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:52px;color:#fff;font:800 1rem var(--font);letter-spacing:.01em;background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.35) 50%,rgba(255,255,255,0) 100%) -200% 0/50% 100% no-repeat;animation:swShine 2.2s linear infinite}
+.r-knob{position:absolute;left:5px;top:5px;width:48px;height:48px;border-radius:50%;border:0;background:#fff;color:#0e7f53;display:grid;place-items:center;cursor:grab;box-shadow:0 3px 10px rgba(0,0,0,.25);touch-action:none;transition:transform .25s var(--spring)}
+.r-knob svg{width:26px;height:26px;stroke-width:3}
+.r-knob.drag{transition:none;cursor:grabbing}
+.r-swipe.done .r-knob{transform:translateX(calc(var(--sw-w,300px) - 58px))}.r-swipe.done .r-swipe-t{animation:none;opacity:.6}
+.r-al-no{flex:none;border:2px solid var(--line-2);background:#fff;border-radius:99px;padding:0 16px;font:700 .92rem var(--font);color:var(--sub);cursor:pointer}
+@keyframes swShine{to{background-position:300% 0}}
+/* full-screen new-order alert */
+.alerts.rq.full{top:0;bottom:0;padding:0;background:rgba(16,24,40,.55);pointer-events:auto;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+body.r-alerting{overflow:hidden}
+.r-alert{width:100%;max-width:560px;max-height:100dvh;overflow:auto;padding:16px 18px calc(18px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;color:#fff;background:radial-gradient(120% 80% at 50% 0%,#f9813e 0%,#e2560f 45%,#b93f06 100%);animation:alertin .35s var(--spring)}
+.r-al-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.r-al-tag{font:800 1rem var(--head);letter-spacing:.02em;text-transform:uppercase}
+.r-al-nav{width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font:700 1.3rem var(--font);display:grid;place-items:center;cursor:pointer}.r-al-nav[disabled]{opacity:.3}
+.r-al-pulse{position:relative;width:96px;height:96px;margin:14px auto 6px;display:grid;place-items:center}
+.r-al-ring{position:absolute;inset:0;border-radius:50%;border:3px solid rgba(255,255,255,.7);animation:radar 1.6s var(--ease) infinite}.r-al-ring.b{animation-delay:.8s}
+.r-al-ic{position:relative;width:78px;height:78px;border-radius:50%;background:#fff;color:var(--brand);display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.2);animation:bob 1.2s ease-in-out infinite}
+.r-al-amt{text-align:center}.r-al-amt small{opacity:.9;font-weight:700}.r-al-amt b{display:block;font:800 2.8rem var(--head);letter-spacing:-.03em;line-height:1.1;animation:pop .45s var(--spring)}
+.r-al-amt span{display:inline-block;margin-top:4px;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.2);font-weight:700;font-size:.88rem}
+.r-alert .d-onway{margin-top:10px}
+.r-al-route{margin-top:14px;padding:12px;border-radius:18px;background:#fff;color:var(--ink);display:grid;gap:10px}
+.r-al-route>div{display:flex;gap:10px;align-items:flex-start}.r-al-route small{display:block;color:var(--mute);font-weight:700;font-size:.74rem;text-transform:uppercase}
+.r-al-route b{display:block}.r-al-route span:not(.r-al-dot){display:block;color:var(--mute);font-size:.84rem}
+.r-al-dot{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center}.r-al-dot.a{background:var(--brand-l);color:var(--brand)}.r-al-dot.b{background:var(--ok-l);color:var(--ok)}
+.r-al-note{margin-top:10px;text-align:center;font-size:.82rem;opacity:.9}
+.r-al-snd{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px;padding:10px;border:0;border-radius:14px;background:rgba(255,255,255,.2);color:#fff;font:700 .9rem var(--font);cursor:pointer}
+.r-alert .r-sole{margin-top:10px}
+.r-al-foot{display:flex;gap:8px;margin-top:14px}
+.r-alert .r-swipe{background:#fff}.r-alert .r-swipe-t{color:var(--ok);background-image:linear-gradient(90deg,rgba(14,127,83,0) 0%,rgba(14,127,83,.18) 50%,rgba(14,127,83,0) 100%)}
+.r-alert .r-knob{background:var(--ok);color:#fff}
+.r-alert .r-al-no{background:transparent;border-color:rgba(255,255,255,.55);color:#fff}
+@media(min-width:1000px){.alerts.rq.full{left:0;right:0;width:auto;align-items:center}.r-alert{border-radius:26px}}
+/* delivery step card: where to go now, one big action */
+.r-step{border-radius:22px;padding:16px;animation:rise .35s var(--ease) both}
+.r-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}
+.r-steps>div{font-size:.72rem;font-weight:700;color:var(--mute)}
+.r-steps i{display:block;height:5px;border-radius:99px;background:var(--line);margin-bottom:5px;overflow:hidden;position:relative}
+.r-steps .done i{background:var(--ok)}.r-steps .done{color:var(--ok)}
+.r-steps .cur i:after{content:'';position:absolute;inset:0;background:var(--brand);transform-origin:left;animation:grow .8s var(--ease) both}.r-steps .cur{color:var(--brand)}
+.r-stephd{display:flex;align-items:center;gap:12px}
+.r-step-ic{flex:none;width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--brand-l);color:var(--brand)}
+.r-step.s2 .r-step-ic{background:var(--ok-l);color:var(--ok)}
+.r-stephd small{color:var(--mute);font-weight:700;font-size:.78rem}.r-stephd h3{margin:2px 0 0;font:800 1.2rem var(--head)}
+.r-step-fee{font:800 1.1rem var(--head);color:var(--ok);background:var(--ok-l);padding:6px 10px;border-radius:12px}
+.r-where{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--tile)}.r-where b{display:block;font-size:1.05rem}.r-where small{display:block;color:var(--mute);margin-top:2px}
+.r-bigbs{display:flex;gap:10px;margin-top:12px}
+.r-bigb{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;border-radius:16px;border:2px solid var(--line-2);background:#fff;color:var(--ink);font:800 1rem var(--font);text-decoration:none;transition:transform .15s var(--spring)}
+.r-bigb:active{transform:scale(.97)}.r-bigb.go{border-color:transparent;background:var(--info);color:#fff;flex:1.6}
+.r-bigb span{display:grid;place-items:center}
+@media (prefers-reduced-motion:reduce){.r-swipe-t,.r-al-ring,.r-al-ic,.r-radar i,.r-radar svg{animation:none!important}}

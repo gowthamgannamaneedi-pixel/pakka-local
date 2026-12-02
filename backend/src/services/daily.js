@@ -119,6 +119,10 @@ const RIDER = {
   heat: { t: ['Heat alert, {n}', 'Very hot today, {n}'],
     b: ['Drink water, rest in the shade between trips and cover your head.', 'It is {temp}° outside. Keep a water bottle and rest in the shade between trips.'] },
   fog: { t: ['Foggy roads, {n}'], b: ['Headlights on, slow down and keep extra distance. Visibility is low.'] },
+  // 10 pm: what the partner earned today (only when he delivered something). Not counted in the 4-a-day limit.
+  earnings: { from: 22 * 60, to: 22 * 60 + 20,
+    t: ['Great work today, {n}!', 'Your day in numbers, {n}', 'Well done today, {n}!'],
+    b: ['You earned {amt} from {trips} today. Thank you for riding with Pakka Local.', 'Today: {trips}, {amt} earned. Rest well and ride safe tomorrow.', '{amt} earned from {trips} today. See you on the road tomorrow!'] },
 };
 const RFROM = 7 * 60, RTO = 23 * 60, RMAX = 4;
 export function sendRiderTips(db, now = Date.now()) {
@@ -129,16 +133,22 @@ export function sendRiderTips(db, now = Date.now()) {
   const sent = db.prepare('SELECT 1 FROM notifications WHERE user_id=? AND event_id=?');
   const today = db.prepare("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='rider_tip' AND event_id LIKE ?");
   const w = cachedWeather(), cond = w?.condition, temp = Number(w?.temp_c);
+  const earned = db.prepare('SELECT COUNT(*) AS trips, COALESCE(SUM(amount_paise),0) AS paise FROM rider_earnings WHERE rider_id=? AND created_at>=? AND created_at<=?');
+  const dayStart = new Date(Date.parse(day + 'T00:00:00Z') - IST).toISOString();
   const wx = cond === 'storm' ? 'storm' : cond === 'rain' ? 'rain' : cond === 'fog' && m < 10 * 60 ? 'fog' : temp >= 36 && m >= 12 * 60 && m <= 16 * 60 ? 'heat' : null;
   let n = 0;
   for (const r of riders) {
     const online = r.is_online === 1 && r.last_seen_at && now - Date.parse(r.last_seen_at) < ttl;
     const first = String(r.name || '').trim().split(/\s+/)[0] || 'there';
-    const send = (k) => { const key = `rtip:${r.id}:${day}:${k}`; if (sent.get(r.id, key) || today.get(r.id, `rtip:${r.id}:${day}:%`) >= RMAX) return;
-      const c = RIDER[k], seed = `${r.id}:${day}:${k}`, fill = (x) => x.replace('{n}', first).replace('{temp}', Number.isFinite(temp) ? Math.round(temp) : '');
+    const send = (k, extra = {}) => { const key = `rtip:${r.id}:${day}:${k}`; if (sent.get(r.id, key) || (k !== 'earnings' && today.get(r.id, `rtip:${r.id}:${day}:%`) >= RMAX)) return;
+      const c = RIDER[k], seed = `${r.id}:${day}:${k}`, fill = (x) => Object.entries(extra).reduce((s, [a, v]) => s.replace(`{${a}}`, v), x.replace('{n}', first).replace('{temp}', Number.isFinite(temp) ? Math.round(temp) : ''));
       notify(db, r.id, 'transactional', fill(pick(c.t, seed + ':t')), fill(pick(c.b, seed + ':b')), '/rider/', null, key, 'rider_tip'); n++; };
     if (wx) send(wx);
     for (const k of ['lunch_rush', 'dinner_rush', 'night']) { const c = RIDER[k]; if (m < c.from || m > c.to) continue; if (c.offline && online) continue; if (c.online && !online) continue; send(k); }
+    if (m >= RIDER.earnings.from && m <= RIDER.earnings.to) {
+      const e = earned.get(r.id, dayStart, new Date(now).toISOString());
+      if (e.trips > 0) send('earnings', { amt: '₹' + (e.paise % 100 ? (e.paise / 100).toFixed(2) : e.paise / 100), trips: e.trips === 1 ? '1 delivery' : `${e.trips} deliveries` });
+    }
   }
   return n;
 }

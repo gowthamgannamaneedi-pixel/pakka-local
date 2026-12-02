@@ -56,6 +56,10 @@ export function riderRoutes(db) {
     const d = parse(z.object({ online: z.boolean() }), req, res); if (!d) return;
     if (d.online && me(req).verification_status !== 'approved') return res.status(403).json({ error: 'Your account must be approved by Pakka Local before you can go online.' });
     if (d.online) { const a = riderInArea(db, req.user.id); if (!a.ok) return res.status(403).json({ error: a.message, code: a.code }); }
+    // A partner who has accepted an order stays online until every accepted order is delivered.
+    if (!d.online && db.prepare("SELECT 1 FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP') LIMIT 1").get(req.user.id)) {
+      return res.status(409).json({ error: 'You have an order to deliver. You can go offline after you deliver it.', code: 'ACTIVE_DELIVERY' });
+    }
     db.prepare('UPDATE riders SET is_online=?, last_seen_at=? WHERE user_id=?').run(d.online ? 1 : 0, iso(), req.user.id);   // active deliveries are untouched
     res.json({ online: d.online });
   }));
@@ -102,9 +106,11 @@ export function riderRoutes(db) {
   r.post('/orders/:id/dismiss', wrap((req, res) => send(res, dismissOffer(db, req.user.id, Number(req.params.id), req.body || {}))));
   r.post('/orders/:id/pickup', wrap((req, res) => send(res, verifyPickup(db, req.user.id, Number(req.params.id), req.body?.otp))));
   r.post('/orders/:id/deliver', wrap((req, res) => send(res, verifyDelivery(db, req.user.id, Number(req.params.id), req.body?.otp))));
+  // "today" is the India day (midnight IST), not the UTC day that used to start at 5:30 am
+  const istToday = () => { const IST = 330 * 60_000; return new Date(Math.floor((Date.now() + IST) / 864e5) * 864e5 - IST).toISOString(); };
   r.get('/earnings', (req, res) => {
     const since = (d) => new Date(Date.now() - d * 86400_000).toISOString(), sum = (s) => db.prepare('SELECT COALESCE(SUM(amount_paise),0) FROM rider_earnings WHERE rider_id=? AND created_at>=?').pluck().get(req.user.id, s);
-    res.json({ methods: getSetting(db, 'payout_methods').split(','), completed_count: db.prepare('SELECT COUNT(*) FROM rider_earnings WHERE rider_id=?').pluck().get(req.user.id), balance: balances(db, 'rider', req.user.id), today_paise: sum(new Date(new Date().toISOString().slice(0, 10)).toISOString()), week_paise: sum(since(7)),
+    res.json({ methods: getSetting(db, 'payout_methods').split(','), completed_count: db.prepare('SELECT COUNT(*) FROM rider_earnings WHERE rider_id=?').pluck().get(req.user.id), balance: balances(db, 'rider', req.user.id), today_paise: sum(istToday()), today_count: db.prepare('SELECT COUNT(*) FROM rider_earnings WHERE rider_id=? AND created_at>=?').pluck().get(req.user.id, istToday()), week_paise: sum(since(7)),
       deliveries: db.prepare('SELECT o.order_code,e.amount_paise,e.created_at FROM rider_earnings e JOIN orders o ON o.id=e.order_id WHERE e.rider_id=? ORDER BY e.id DESC LIMIT 100').all(req.user.id),
       cashouts: db.prepare('SELECT c.id,c.amount_paise,c.status,c.payout_method,c.reject_reason,c.created_at,p.txn_reference,p.paid_at,p.proof_path IS NOT NULL AS has_proof FROM cashout_requests c LEFT JOIN cashout_proofs p ON p.cashout_id=c.id WHERE c.account_type=\'rider\' AND c.account_id=? ORDER BY c.id DESC').all(req.user.id) });
   });

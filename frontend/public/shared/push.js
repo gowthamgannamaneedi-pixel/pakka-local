@@ -1,6 +1,7 @@
 /* Web Push client. Permission is only ever requested from a user tap. Subscriptions are per device and tied to the signed-in account. */
 (function () {
   const e = PL.esc, S = PL.state; S.push = 'unknown';
+  const tr = (s) => (PL.tr ? PL.tr(s) : s);      // the rider app translates (rider/i18n.js); other portals stay in English
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const u8 = (b64) => { const p = '='.repeat((4 - (b64.length % 4)) % 4), r = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
@@ -28,7 +29,7 @@
     async boot() { try { if (supported && Notification.permission === 'granted' && PL.session()) { const k = await PL.api('/api/push/key'); if (k.enabled) { const r = await reg(); const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.publicKey) })); const j = sub.toJSON(); await PL.post('/api/push/subscribe', { endpoint: j.endpoint, keys: j.keys, label: label() }); } } } catch {} await P.refresh(); PL.rerender && PL.$('#view') && PL.rerender(); },
     // compact status card; `who` tunes the wording
     card(who) {
-      const t = { restaurant: ['New-order alerts when the app is closed', 'Get a notification the moment an order arrives, even if this app is closed.'], rider: ['Delivery offers when the app is closed', 'Get a notification when a delivery is available, even if this app is closed.'], user: ['Order updates', 'Get a notification when your order is accepted, picked up and delivered.'], admin: ['Admin alerts', 'Get notified about rejected orders and cashout requests.'] }[who] || ['Notifications', ''];
+      const t = { restaurant: ['New-order alerts when the app is closed', 'Get a notification the moment an order arrives, even if this app is closed.'], rider: [tr('Delivery offers when the app is closed'), tr('Get a notification when a delivery is available, even if this app is closed.')], user: ['Order updates', 'Get a notification when your order is accepted, picked up and delivered.'], admin: ['Admin alerts', 'Get notified about rejected orders and cashout requests.'] }[who] || ['Notifications', ''];
       const s = S.push; if (s === 'unknown') return '';
       // customer app: notifications are always on (asked automatically on the first tap); no enable/disable buttons
       if (who === 'user') {
@@ -36,11 +37,11 @@
         if (s === 'ios-install') return `<div class="card flat"><b>Order updates on iPhone</b><p class="small mute">On iPhone, notifications work from the installed app (iOS 16.4 or later). In Safari tap Share → “Add to Home Screen”, then open Pakka Local from your home screen.</p></div>`;
         return '';
       }
-      if (s === 'on') return `<div class="card flat row"><span style="color:var(--ok)">${PL.icon('bell')}</span><div class="grow"><b>Notifications are on</b><div class="small mute">This device will be alerted. </div></div><button class="btn ghost sm" data-act="push-test">Test</button><button class="btn ghost sm" data-act="push-off">Turn off</button></div>`;
-      if (s === 'unsupported') return `<div class="card flat small mute">This browser can’t show background notifications. Keep the app open to get alerts.</div>`;
+      if (s === 'on') return `<div class="card flat row"><span style="color:var(--ok)">${PL.icon('bell')}</span><div class="grow"><b>${tr('Notifications are on')}</b><div class="small mute">${tr('This device will be alerted.')}</div></div><button class="btn ghost sm" data-act="push-test">${tr('Test')}</button><button class="btn ghost sm" data-act="push-off">${tr('Turn off')}</button></div>`;
+      if (s === 'unsupported') return `<div class="card flat small mute">${tr('This browser can’t show background notifications. Keep the app open to get alerts.')}</div>`;
       if (s === 'ios-install') return `<div class="card flat"><b>${t[0]}</b><p class="small mute">On iPhone, notifications only work from the installed app (iOS 16.4 or later). Open this page in Safari, tap Share, choose “Add to Home Screen”, then open Pakka Local from your home screen and enable notifications.</p></div>`;
-      if (s === 'denied') return `<div class="card flat"><b>Notifications are blocked</b><p class="small mute">Allow notifications for this site in your browser or phone settings, then come back.</p></div>`;
-      return `<div class="card" style="border-color:var(--brand)"><div class="row"><span style="color:var(--brand)">${PL.icon('bell')}</span><div class="grow"><b>${t[0]}</b><div class="small mute">${t[1]}</div></div></div><button class="btn block mt2" data-act="push-on">Enable notifications</button></div>`;
+      if (s === 'denied') return `<div class="card flat"><b>${tr('Notifications are blocked')}</b><p class="small mute">${tr('Allow notifications for this site in your browser or phone settings, then come back.')}</p></div>`;
+      return `<div class="card" style="border-color:var(--brand)"><div class="row"><span style="color:var(--brand)">${PL.icon('bell')}</span><div class="grow"><b>${t[0]}</b><div class="small mute">${t[1]}</div></div></div><button class="btn block mt2" data-act="push-on">${tr('Enable notifications')}</button></div>`;
     }
   });
   PL.actions['push-on'] = async () => { try { await P.enable(); PL.toast('Notifications enabled'); } catch (x) { PL.toast(x.message, true); } PL.rerender(); };

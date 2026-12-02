@@ -34,11 +34,13 @@
   document.addEventListener('visibilitychange', () => { if (watchId === null) return; if (document.hidden) { hiddenAt = Date.now(); return; }
     if (hiddenAt && Date.now() - hiddenAt > 20000 && !nativeBg()) PL.toast('Location sharing was paused while this screen was off or in the background. Keep the app open during deliveries.', true);      /* never pretend it kept running */
     hiddenAt = 0; wakeOn(); flush(); });
-  T.card = () => ({ off: '', starting: `<div class="banner info">Getting your location…</div>`,
-    sharing: `<div class="card flat row"><span style="color:var(--ok)">${PL.icon('pin')}</span><div class="grow"><b>Sharing live location</b><div class="small mute">${nativeBg() ? 'Only during this delivery. It keeps updating while you use Maps or lock the phone, as long as you stay online in Pakka Rider.' : 'Only during this delivery, and only while this screen is open and switched on. If you lock the phone, switch apps or close Chrome, sharing pauses and the customer sees your last position marked as old.'}</div></div></div>`,
-    nofix: `<div class="banner warn">No GPS signal yet. Move to open sky and keep this screen on.</div>`, retrying: `<div class="banner warn">Can’t reach the server. Your location will resume when the connection is back.</div>`,
-    denied: `<div class="banner bad">Location is blocked, so the customer can’t see where you are. Allow location for this site in Chrome settings, then tap <button class="btn sm" data-act="track-retry">Try again</button></div>`,
-    unsupported: `<div class="banner bad">This browser cannot share location.</div>` }[T.state] || '');
+
+  const tr = (s) => (PL.tr ? PL.tr(s) : s);      // the rider app translates (rider/i18n.js); other portals stay in English
+  T.card = () => ({ off: '', starting: `<div class="banner info">${tr('Getting your location…')}</div>`,
+    sharing: `<div class="card flat row"><span style="color:var(--ok)">${PL.icon('pin')}</span><div class="grow"><b>${tr('Sharing live location')}</b><div class="small mute">${nativeBg() ? tr('Only during this delivery. It keeps updating while you use Maps or lock the phone, as long as you stay online in Pakka Rider.') : tr('Only during this delivery, and only while this screen is open and switched on. If you lock the phone, switch apps or close Chrome, sharing pauses and the customer sees your last position marked as old.')}</div></div></div>`,
+    nofix: `<div class="banner warn">${tr('No GPS signal yet. Move to open sky and keep this screen on.')}</div>`, retrying: `<div class="banner warn">${tr('Can’t reach the server. Your location will resume when the connection is back.')}</div>`,
+    denied: `<div class="banner bad">${tr('Location is blocked, so the customer can’t see where you are. Allow location for this site in Chrome settings, then tap')} <button class="btn sm" data-act="track-retry">${tr('Try again')}</button></div>`,
+    unsupported: `<div class="banner bad">${tr('This browser cannot share location.')}</div>` }[T.state] || '');
   PL.actions['track-retry'] = () => { T.state = 'off'; T.start(); };
 
   // ---------- maps (Leaflet, vendored under /vendor/leaflet; degrades to text when it is not available) ----------
