@@ -20,6 +20,7 @@ import * as Support from '../services/support.js';
 import { freshness } from '../services/tracking.js';
 import { BUSINESS } from './site.js';
 import { currentWeather } from '../services/weather.js';
+import { homeDishes } from '../services/homeDishes.js';
 
 // An order always goes to one of the customer's own saved GPS addresses, and the customer confirms that delivery point.
 const cartSchema = z.object({ restaurant_id: z.number().int(), items: z.array(z.object({ id: z.number().int(), qty: z.number().int() })).max(30),
@@ -58,21 +59,8 @@ export function publicRoutes(db) {
       (SELECT substr(group_concat(f.name, ' | '), 1, 4000) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS dish_names,
       (SELECT COUNT(*) > 0 AND SUM(f.diet = 'veg') = COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS veg_only, (SELECT COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1 AND f.diet='veg') AS veg_count FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id
       WHERE r.approved=1 AND r.admin_visible=1 ORDER BY r.name`).all().map((x) => ({ ...x, ...openInfo(x.id), eta_min: x.avg_prep ? x.avg_prep + x.packing_buffer_min + Number(getSetting(db, 'rider_to_restaurant_min')) + Number(getSetting(db, 'default_delivery_min')) : null })).sort((a, b) => b.is_open - a.is_open) }); });
-  // home rows, from real data only: dishes under Rs 199 at kitchens open now, and the dishes in the most paid orders of the
-  // last 7 days (counted per order; at least 2 orders). Both only list dishes that can be ordered right now.
-  r.get('/home-dishes', (req, res) => {
-    const open = new Set(db.prepare('SELECT r.id FROM restaurants r WHERE r.approved=1 AND r.admin_visible=1').pluck().all().filter((id) => openInfo(id).is_open));
-    const pick = `SELECT f.id, f.restaurant_id, r.name AS restaurant, f.name, f.diet, f.image_path, f.prep_time_min, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price_paise
-      FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1`;
-    const budget = db.prepare(`${pick} AND f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) <= 19900 ORDER BY price_paise, f.name`).all().filter((x) => open.has(x.restaurant_id)).slice(0, 60);
-    const since = new Date(Date.now() - 7 * 864e5).toISOString();
-    const counts = db.prepare(`SELECT oi.food_item_id AS id, COUNT(DISTINCT oi.order_id) AS n FROM order_items oi JOIN orders o ON o.id=oi.order_id
-      WHERE o.created_at >= ? AND o.status IN ('PLACED','ACCEPTED','PREPARING','READY','PICKED_UP','DELIVERED') AND oi.food_item_id IS NOT NULL
-      GROUP BY oi.food_item_id HAVING n >= 2 ORDER BY n DESC LIMIT 40`).all(since);
-    const byId = new Map(db.prepare(pick).all().filter((x) => open.has(x.restaurant_id)).map((x) => [x.id, x]));
-    const popular = counts.filter((c) => byId.has(c.id)).slice(0, 8).map((c) => ({ ...byId.get(c.id), orders_7d: c.n }));
-    res.set('Cache-Control', 'no-store'); res.json({ budget, popular });
-  });
+  // home rows (budget, suggestions for guests): see services/homeDishes.js
+  r.get('/home-dishes', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(homeDishes(db, { veg: req.query.veg === '1' })); });
   r.get('/restaurants/:id/menu', (req, res) => {
     const rest = db.prepare('SELECT r.id,r.name,r.description,r.cuisine,r.logo_path,r.image_path,r.markup_paise,r.operating_info,r.opens_at,r.closes_at,r.min_order_paise,r.free_delivery_above_paise,r.rating,r.rating_count,COALESCE(s.is_open,0) AS is_open FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.id=? AND r.approved=1 AND r.admin_visible=1').get(req.params.id);
     if (!rest) return res.status(404).json({ error: 'Restaurant not found.' });
@@ -88,6 +76,8 @@ export function publicRoutes(db) {
 export function customerRoutes(db) {
   const r = Router(), auth = authenticate(db);
   r.use(auth, requireRole('customer'));
+  // the same home rows, with suggestions from this customer's own orders
+  r.get('/home-dishes', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(homeDishes(db, { customerId: req.user.id, veg: req.query.veg === '1' })); });
   // staging: allow-listed testers, or every customer while admin has test ordering open to everyone (never on production: no test payments there)
   const sandboxTester = (req) => config.appEnv !== 'staging' || getSetting(db, 'test_orders_everyone') === '1' || config.sandboxPhones.includes(req.user.phone);
   r.get('/me', (req, res) => res.json({ user: { id: req.user.id, name: req.user.name, phone: req.user.phone } }));

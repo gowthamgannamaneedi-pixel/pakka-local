@@ -464,7 +464,8 @@
   showIntro();
   async function home() {
     const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null })), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
-    const hd = await PL.api('/api/public/home-dishes').catch(() => ({ budget: [], popular: [] }));
+    // signed-in customers get suggestions from their own orders; guests get popular and well-rated dishes
+    const hd = await PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
     const mood = moodNow(wxr.weather); applyMood(mood);
     const offer = ob.banner && !S.banDone?.has(ob.banner.id) ? ob.banner : null; S.offerNow = offer;
     const all = r.restaurants, open = all.filter((x) => x.is_open), active = my.orders.filter((o) => ACTIVE.includes(o.status));
@@ -482,7 +483,6 @@
     if (S.wordsKey !== wkey) { S.wordsKey = wkey; for (let i = dn.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [dn[i], dn[j]] = [dn[j], dn[i]]; }
       S.words = dn.length ? dn.slice(0, 14) : all.map((x) => x.name).slice(0, 8); }
     const ranked = [...open].sort((p, q) => (q.rating || 0) - (p.rating || 0)), menus = await menusFor(ranked.slice(0, 6).map((x) => x.id));
-    const dishes = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available)[k]; if (i && vegOk(i.diet)) dishes.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
     const picks = [...open].filter((x) => !S.veg || x.veg_count > 0).sort((p, q) => (q.rating || 0) - (p.rating || 0) || (q.rating_count || 0) - (p.rating_count || 0)).slice(0, 10);
     // banners: only true statements (real free-delivery rules from restaurants, real features)
     const fd = open.filter((x) => x.free_delivery_above_paise).sort((p, q) => p.free_delivery_above_paise - q.free_delivery_above_paise)[0];
@@ -507,9 +507,12 @@
     const live = active[0];
     // A: dishes under Rs 99 / 149 / 199 at kitchens open now; D: dishes in the most orders of the last 7 days (server counts)
     const rOf = Object.fromEntries(all.map((x) => [x.id, x])), asCard = (d) => ({ i: d, x: rOf[d.restaurant_id] || { id: d.restaurant_id, name: d.restaurant }, src: d.image_path ? pubImg(d.image_path) : (dishPic(d.name) || catPic(catsOf(d.name)[0] || catsOf(textOf(rOf[d.restaurant_id] || {}))[0] || 'thali')) });
-    const bud = hd.budget.filter((d) => vegOk(d.diet)).map(asCard), tabs = [99, 149, 199].filter((p) => bud.some(({ i }) => i.price_paise <= p * 100));
-    if (!tabs.includes(S.bud)) S.bud = tabs.find((p) => bud.filter(({ i }) => i.price_paise <= p * 100).length >= 3) || tabs[tabs.length - 1];
-    const pop = hd.popular.filter((d) => vegOk(d.diet)).map(asCard);
+    // budget bands do not overlap (Under 99, 100-149, 150-199); in each band: most ordered first, then dishes with a photo,
+    // then fuller dishes, taking one kitchen after another so several kitchens are mixed. The chosen band is applied after
+    // drawing (homeAfter), so the 6-second refresh does not redraw the page when the customer switches tabs.
+    const bandOf = (p) => BANDS.find(([hi]) => p <= hi * 100)?.[0], bands = BANDS.map(([hi, label]) => [hi, label, mixKitchens(hd.budget.filter((d) => vegOk(d.diet) && bandOf(d.price_paise) === hi))]).filter((b) => b[2].length);
+    S.budBands = bands.map(([hi, , l]) => [hi, l.length]);
+    const sug = (hd.suggest || []).filter((d) => vegOk(d.diet)).map(asCard);
     return `<div class="u-head ${S.veg ? 'veg' : ''}" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button><button class="u-vegsw ${S.veg ? 'on' : ''}" data-act="vegmode" role="switch" aria-checked="${S.veg}" aria-label="Veg mode"><span>VEG</span><i></i></button>${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
         <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a>
         ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
@@ -519,14 +522,12 @@
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       ${cats.length ? `<div class="u-sec"><h2>${name ? `${e(name)}, what’s on your mind?` : 'What’s on your mind?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${catPic(k)}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
-      ${bud.length > 1 ? `<div class="u-sec"><h2>Meals on a budget<small>Dishes from kitchens open now</small></h2>${arrows('u-bud')}</div>
-        <div class="u-btabs" role="tablist">${tabs.map((p) => `<button class="${S.bud === p ? 'on' : ''}" data-act="bud" data-p="${p}" role="tab" aria-selected="${S.bud === p}">Under ₹${p}</button>`).join('')}</div>
-        <div class="u-hscroll" id="u-bud">${bud.map((c) => dcard(c, c.i.price_paise > S.bud * 100)).join('')}</div>` : ''}
+      ${sug.length > 1 ? `<div class="u-sec"><h2>${hd.personal ? 'Recommended for you' : 'Popular picks near you'}<small>${hd.personal ? 'Based on what you order' : 'Loved by people near you · tap ADD'}</small></h2>${arrows('u-sug')}</div>
+        <div class="u-hscroll" id="u-sug">${sug.map((c) => dcard(c, false, c.i.reason)).join('')}</div>` : ''}
+      ${bands.length ? `<div class="u-sec"><h2>Meals on a budget<small>From kitchens open now</small></h2>${arrows('u-bud')}</div>
+        <div class="u-btabs" role="tablist">${bands.map(([hi, label, l]) => `<button data-act="bud" data-p="${hi}" role="tab">${label}<small>${l.length}</small></button>`).join('')}</div>
+        <div class="u-hscroll" id="u-bud">${bands.map(([hi, , l]) => l.slice(0, 16).map((d) => dcard(asCard(d), false, '', hi)).join('')).join('')}</div>` : ''}
       ${picks.length > 1 ? `<div class="u-sec"><h2>Top rated near you<small>${greet()}! These kitchens are open now</small></h2>${arrows('u-picks')}</div><div class="u-hscroll" id="u-picks">${picks.map((x) => `<button class="u-pick" data-act="go" data-path="/r/${x.id}"><span class="im" style="display:block">${img(coverOf(x))}${offerOf(x)}</span><h3>${e(x.name)}</h3><span class="mt">${rateBadge(x)}${etaOf(x) ? `<span class="u-dot"></span>${etaOf(x)}` : ''}</span><div class="cu">${e(x.cuisine || 'Local favourites')}</div></button>`).join('')}</div>` : ''}
-      ${pop.length > 1 ? `<div class="u-sec"><h2>Most ordered this week<small>What people near you order the most</small></h2></div>
-        <div class="u-rank">${pop.map(({ i, x, src }, k) => `<div class="u-rk ${k ? '' : 't1'}" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" role="link" tabindex="0"><span class="n">${k + 1}</span><span class="im">${img(src, '', i.name)}</span>
-          <span class="g"><span class="nm">${dietMark(i.diet)}<b>${e(i.name)}</b></span><small>${e(x.name)} · ${rs(i.price_paise)}</small><span class="hot">${I('trend')} ${i.orders_7d} orders this week</span></span>${addCtl(i, x)}</div>`).join('')}</div>` : ''}
-      ${dishes.length > 1 ? `<div class="u-sec"><h2>Order in one tap<small>Dishes from kitchens open now · tap ADD</small></h2>${arrows('u-dsh')}</div><div class="u-hscroll" id="u-dsh">${dishes.slice(0, 12).map((c) => dcard(c)).join('')}</div>` : ''}
       <div class="u-sec"><h2 id="u-count">${all.length} restaurant${all.length === 1 ? '' : 's'} to explore</h2></div>
       ${all.length > 1 ? `<div class="u-chips" id="u-chips"><button class="u-chip" data-act="sort">${I('filter')} Sort${S.sort && S.sort !== 'rel' ? ': ' + { rating: 'Rating', eta: 'Fastest' }[S.sort] : ''} ${I('chev', 'style="transform:rotate(90deg);width:14px;height:14px"')}</button>${[['open', 'Open now'], ['fast', 'Under 35 mins'], ['r4', 'Rating 4.0+'], ['veg', 'Pure veg']].filter(([k]) => k !== 'veg' || all.some((x) => x.veg_only)).map(([k, l]) => `<button class="u-chip ${S.fl?.[k] ? 'on' : ''}" data-act="fl" data-k="${k}" aria-pressed="${!!S.fl?.[k]}">${l}<span class="x">${I('x')}</span></button>`).join('')}</div>` : ''}
       ${all.length ? `<div class="u-list u-in" id="u-list">${all.map(card).join('')}</div><div id="u-none" class="hide">${empty('search', 'No restaurants match', 'Try removing a filter.', '<button class="btn ghost mt" data-act="fl-clear">Clear filters</button>')}</div>` : empty('bowl', 'No restaurants yet', 'Kitchens near you will appear here soon.')}
@@ -538,11 +539,21 @@
   const addCtl = (i, x) => { const q = (S.cart.rid === x.id && S.cart.items[i.id]?.qty) || 0; const d = `data-id="${i.id}" data-rid="${x.id}" data-rn="${e(x.name)}" data-n="${e(i.name)}" data-p="${i.price_paise}" data-dt="${e(i.diet || '')}" data-im="${e(i.image_path || '')}"`;
     return q ? `<span class="u-step sm"><button data-act="dec" data-id="${i.id}" aria-label="Remove one ${e(i.name)}">−</button><span>${q}</span><button data-act="inc" ${d} aria-label="Add one ${e(i.name)}">+</button></span>` : `<button class="u-add sm" data-act="inc" ${d} aria-label="Add ${e(i.name)}">ADD</button>`; };
   // dish card used by the home rows (photo, veg mark, kitchen, price, ADD)
-  const dcard = ({ i, x, src }, hidden) => `<div class="u-dcard u-dc2 ${hidden ? 'hide' : ''}" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" data-pp="${i.price_paise}" role="link" tabindex="0"><span class="im">${img(src, '', i.name)}${i.image_path ? '' : '<i class="rep">Representative image</i>'}</span>
+  const dcard = ({ i, x, src }, hidden, why = '', band = '') => `<div class="u-dcard u-dc2 ${hidden ? 'hide' : ''}" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" ${band ? `data-band="${band}"` : ''} role="link" tabindex="0"><span class="im">${img(src, '', i.name)}${i.image_path ? '' : '<i class="rep">Representative image</i>'}${why ? `<i class="why ${e(i.reason_code || '')}">${e(why)}</i>` : ''}</span>
           <span class="nm">${dietMark(i.diet)}<b>${e(i.name)}</b></span><small>${e(x.name)}${etaOf(x) ? ` · ${etaOf(x)}` : ''}</small>
           <span class="ft"><span class="pr">${rs(i.price_paise)}</span>${addCtl(i, x)}</span></div>`;
-  PL.actions.bud = (el) => { S.bud = Number(el.dataset.p); document.querySelectorAll('.u-btabs button').forEach((b) => { b.classList.toggle('on', b === el); b.setAttribute('aria-selected', b === el); });
-    document.querySelectorAll('#u-bud .u-dcard').forEach((c) => c.classList.toggle('hide', Number(c.dataset.pp) > S.bud * 100)); PL.$('#u-bud')?.scrollTo({ left: 0 }); };
+  const BANDS = [[99, 'Under ₹99'], [149, '₹100–149'], [199, '₹150–199']];
+  // most ordered first, then with a photo, then the fuller (dearer) dish; then one kitchen after another
+  const mixKitchens = (list) => { const by = new Map();
+    for (const d of [...list].sort((a, b) => (b.orders_14d || 0) - (a.orders_14d || 0) || !!b.image_path - !!a.image_path || b.price_paise - a.price_paise)) { if (!by.has(d.restaurant_id)) by.set(d.restaurant_id, []); by.get(d.restaurant_id).push(d); }
+    const qs = [...by.values()], out = []; while (qs.some((q) => q.length)) for (const q of qs) if (q.length) out.push(q.shift()); return out; };
+  // show the chosen band (DOM only: no redraw, no lost scroll)
+  const showBand = (reset) => { const bb = S.budBands || []; if (!bb.length) return;
+    if (!bb.some(([hi]) => hi === S.bud)) S.bud = (bb.find(([, n]) => n >= 3) || bb[0])[0];
+    document.querySelectorAll('.u-btabs button').forEach((b) => { const on = Number(b.dataset.p) === S.bud; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    document.querySelectorAll('#u-bud .u-dcard').forEach((c) => c.classList.toggle('hide', Number(c.dataset.band) !== S.bud));
+    if (reset) PL.$('#u-bud')?.scrollTo({ left: 0, behavior: reduce() ? 'auto' : 'smooth' }); };
+  PL.actions.bud = (el) => { S.bud = Number(el.dataset.p); showBand(true); };
   PL.actions.vegmode = () => { S.veg = !S.veg; try { localStorage.setItem('pl.veg', JSON.stringify(S.veg)); } catch {}
     PL.toast(S.veg ? 'Veg mode on: only veg dishes are shown' : 'Veg mode off', 'ok'); PL.rerender(); };
   // filters and sort work on the cards already on screen (no re-render, no lost scroll)
@@ -589,7 +600,7 @@
       sp = sp.filter((p) => p.a > 0);
       if (!rainStill) requestAnimationFrame(frame); };
     requestAnimationFrame(frame); });
-  const homeAfter = () => { filterHome(); startRain(); startTick(); if (S.offerNow) setTimeout(() => S.offerNow && offerPop(S.offerNow), 600);
+  const homeAfter = () => { filterHome(); showBand(); startRain(); startTick(); if (S.offerNow) setTimeout(() => S.offerNow && offerPop(S.offerNow), 600);
     const w = PL.$('#u-word'), words = S.words?.length ? S.words : ['your favourite food']; let wi = 0;
     if (w && words.length > 1 && !reduce()) { const iv = setInterval(() => { if (!w.isConnected) return clearInterval(iv); wi = (wi + 1) % words.length; w.textContent = words[wi]; w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }, 2600); }
     const b = PL.$('#u-bans'), dots = PL.$('#u-bdots'); if (b && dots) { let touched = false; const sync = () => { const i = Math.round(b.scrollLeft / (b.firstElementChild?.offsetWidth + 12 || 1)); [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); };

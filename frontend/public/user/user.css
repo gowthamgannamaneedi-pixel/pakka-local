@@ -1391,3 +1391,9 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-rk .hot{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 8px;border-radius:8px;background:#fff3ec;color:#c2410c;font:700 .72rem var(--font)}.u-rk .hot svg{width:13px;height:13px}
 .u-rk .u-add,.u-rk .u-step{flex:none}.u-rk .u-add.sm{width:64px;margin-right:2px}.u-rk .im{width:70px;height:70px}
 .u-rank{grid-template-columns:minmax(0,1fr)}.u-rk .nm b{min-width:0}
+/* budget tabs with a count; reason chip on suggested dishes */
+.u-btabs button small{margin-left:6px;padding:1px 6px;border-radius:99px;background:#eef0f3;color:var(--mute,#6f7380);font:700 .7rem var(--font)}
+.u-btabs button.on small{background:rgba(255,255,255,.2);color:#fff}
+.u-dc2 .im .why{position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.94);color:#c2410c;font:800 .68rem var(--font);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.u-dc2 .im .why.again{color:#0e7f53}.u-dc2 .im .why.likes,.u-dc2 .im .why.kitchen{color:#2557c7}
+.u-dc2 .im{position:relative}

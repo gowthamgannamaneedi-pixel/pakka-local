@@ -42,3 +42,34 @@ test('restaurants list says how many veg dishes each kitchen has (for Veg mode)'
   assert.equal(typeof r.veg_count, 'number');
   assert.equal(r.veg_count, W.db.prepare("SELECT COUNT(*) FROM food_items WHERE restaurant_id=? AND deleted=0 AND available=1 AND diet='veg'").pluck().get(W.rest));
 });
+
+// ---- "Recommended for you" ----
+const clone = (table, row, over) => { const r = { ...row, ...over }; delete r.id; const cols = Object.keys(r);
+  return W.db.prepare(`INSERT INTO ${table} (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`).run(...cols.map((c) => r[c])).lastInsertRowid; };
+const dish = (rid, name, rupees, diet = 'veg', extra = {}) => clone('food_items', W.db.prepare('SELECT * FROM food_items WHERE id=?').get(W.item), { restaurant_id: rid, name, base_price_paise: rupees * 100, diet, image_path: null, category_id: null, ...extra });
+const sugg = async (token, q = '') => (await W.call('GET', `/api/${token ? 'customer' : 'public'}/home-dishes${q}`, null, token)).body;
+
+test('suggestions mix several kitchens (2 each first), never repeat a dish name, and give a true reason', async () => {
+  const R2 = clone('restaurants', W.db.prepare('SELECT * FROM restaurants WHERE id=?').get(W.rest), { name: 'Second Kitchen' });
+  const st = W.db.prepare('SELECT * FROM restaurant_operating_status WHERE restaurant_id=?').get(W.rest); if (st) clone('restaurant_operating_status', { ...st, restaurant_id: R2 });
+  const R3 = clone('restaurants', W.db.prepare('SELECT * FROM restaurants WHERE id=?').get(W.rest), { name: 'Third Kitchen' });
+  if (st) clone('restaurant_operating_status', { ...st, restaurant_id: R3 });
+  for (const [rid, pre] of [[W.rest, 'A'], [R2, 'B'], [R3, 'C']]) for (let k = 1; k <= 5; k++) dish(rid, `${pre} dish ${k}`, 60 + k * 10, k % 2 ? 'veg' : 'nonveg');
+  dish(R2, 'Biryani', 150, 'nonveg');      // same name as the first kitchen's dish
+  const s = (await sugg(null)).suggest;
+  const kitchens = new Set(s.map((x) => x.restaurant_id)); assert.equal(kitchens.size, 3, 'all three kitchens appear');
+  const first6 = s.slice(0, 6), per = {}; for (const x of first6) per[x.restaurant_id] = (per[x.restaurant_id] || 0) + 1;
+  assert.ok(Object.values(per).every((n) => n <= 2), 'no kitchen fills the start of the row');
+  const names = s.map((x) => x.name.toLowerCase()); assert.equal(new Set(names).size, names.length, 'no repeated dish name');
+  assert.ok(s.length <= 12); assert.ok(s.every((x) => x.reason && x.reason_code));
+  assert.equal((await sugg(null)).personal, false, 'guest: not personal');
+  const v = (await sugg(null, '?veg=1')); assert.ok(v.suggest.length && v.suggest.every((x) => x.diet === 'veg')); assert.ok(v.budget.every((x) => x.diet === 'veg'));
+});
+
+test('a customer who ordered a dish sees it first with "You ordered this ..."; guests never get personal reasons', async () => {
+  const s = await sugg(W.cust);
+  assert.equal(s.personal, true, 'has paid orders from the earlier test');
+  assert.equal(s.suggest[0].id, W.item); assert.equal(s.suggest[0].reason_code, 'again'); assert.match(s.suggest[0].reason, /You ordered this 2 times/);
+  assert.ok(!(await sugg(null)).suggest.some((x) => x.reason_code === 'again' || x.reason_code === 'kitchen'), 'guest list is not personal');
+  assert.equal((await W.call('GET', '/api/customer/home-dishes')).status, 401, 'personal suggestions need sign-in');
+});
