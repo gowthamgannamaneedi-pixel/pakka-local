@@ -37,16 +37,16 @@ export function signatureOk(orderId, paymentId, signature) {
   return got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
 }
 
-/** Razorpay's view of an order: { status: created | attempted | paid, amount, amountPaid, paymentId } */
+/** Razorpay's view of an order: { status: created | attempted | paid, amount, amountPaid, currency, receipt, paymentId, capturedAmount } */
 export async function orderState(rzpOrderId) {
   const r = await call(`/v1/orders/${encodeURIComponent(rzpOrderId)}`);
   if (r.status !== 200 || !r.body?.id) throw new Error(`Razorpay order check failed (${errText(r)})`);
-  let paymentId = null, method = null;
+  let paymentId = null, method = null, capturedAmount = 0;
   if (r.body.status === 'paid') {
     const p = await call(`/v1/orders/${encodeURIComponent(rzpOrderId)}/payments`);
-    const cap = (p.body?.items || []).find((x) => x.status === 'captured'); paymentId = cap?.id || null; method = cap?.method || null;
+    const cap = (p.body?.items || []).find((x) => x.status === 'captured'); paymentId = cap?.id || null; method = cap?.method || null; capturedAmount = Number(cap?.amount || 0);
   }
-  return { status: r.body.status, amount: Number(r.body.amount), amountPaid: Number(r.body.amount_paid), paymentId, method };
+  return { status: r.body.status, amount: Number(r.body.amount), amountPaid: Number(r.body.amount_paid), currency: r.body.currency, receipt: r.body.receipt, paymentId, method, capturedAmount };
 }
 
 const savedOrderId = (p) => { try { return JSON.parse(p.raw_response || 'null')?.rzpOrderId || null; } catch { return null; } };
@@ -59,7 +59,11 @@ export async function reconcile(db, orderCode, { expire = false } = {}) {
   if (rid) {
     const s = await orderState(rid);
     if (s.status === 'paid') {
-      if (s.amountPaid !== p.amount_paise) { console.error(`Razorpay amount mismatch for ${orderCode}: ${s.amountPaid} != ${p.amount_paise}`); return { status: 'PENDING', mismatch: true }; }
+      // every one of these must hold, or the order stays unpaid and is flagged in the log: the Razorpay order was made by us for
+      // THIS order (receipt), in rupees, paid in full, and a captured payment of the full amount exists
+      const bad = s.amountPaid !== p.amount_paise ? `paid ${s.amountPaid} != ${p.amount_paise}` : s.currency !== 'INR' ? `currency ${s.currency}` : s.receipt !== orderCode ? `receipt ${s.receipt}`
+        : !s.paymentId ? 'no captured payment' : s.capturedAmount !== p.amount_paise ? `captured ${s.capturedAmount} != ${p.amount_paise}` : '';
+      if (bad) { console.error(`Razorpay check failed for ${orderCode}: ${bad}`); return { status: 'PENDING', mismatch: true }; }
       settlePayment(db, orderCode, 'SUCCESS', s.paymentId, { razorpay: true, order: rid, method: s.method }); return { status: 'SUCCESS' };
     }
   }

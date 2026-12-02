@@ -107,6 +107,9 @@
   // Every open offer stays in the queue and in "Available offers" on the Deliveries tab; the queue only changes which one is shown.
   let curId = null, collapsed = false;
   const setAlertSpace = (box) => document.documentElement.style.setProperty('--alert-h', box.classList.contains('hide') ? '0px' : box.offsetHeight + 'px');
+  // the only partner online cannot turn orders down (the server refuses it too); he can take as many as he wants
+  const soleNote = () => (S.last?.sole ? `<div class="small" style="margin:8px 2px 0;color:var(--brand)"><b>You’re the only delivery partner online.</b> Please accept every order. You can take as many as you want at once.</div>` : '');
+  const notNow = (o) => (S.last?.sole ? '' : `<button class="btn ghost grow" data-act="dismiss" data-id="${o.id}">Not now</button>`);
   const onWay = (o) => (o.on_the_way ? `<div class="d-onway">${PL.icon('nav')}<span><b>On your way</b> · restaurant ${o.on_the_way.pickup_km} km and drop-off ${o.on_the_way.drop_km} km from your current delivery</span></div>` : '');
   const brief = (o) => `${offerCard(o)}<div class="small mute mt2">Address, phone and map open after you accept.</div>`;
   async function tick() {
@@ -124,7 +127,7 @@
       <div class="row between"><b>${n > 1 ? `New offer <span class="mute">· ${i + 1} of ${n}</span>` : 'New delivery offer'}</b><div class="row" style="gap:4px">${n > 1 ? `<button class="iconbtn" data-act="rq-prev" aria-label="Previous offer" ${i === 0 ? 'disabled' : ''}>‹</button><button class="iconbtn" data-act="rq-next" aria-label="Next offer" ${i === n - 1 ? 'disabled' : ''}>›</button>` : ''}<button class="iconbtn" data-act="rq-collapse" aria-label="Minimise alert" title="Minimise">${PL.icon('x')}</button></div></div>
       ${n > 1 ? `<div class="rq-list" role="tablist">${offers.map((p, k) => `<button role="tab" aria-selected="${k === i}" class="${k === i ? 'on' : ''}" data-act="rq-pick" data-id="${p.id}">${e(String(p.order_code).slice(-6))} · ${rs(p.fee_paise)}</button>`).join('')}</div>` : ''}
       ${brief(o)}
-      ${PL.sound.unlocked ? '' : '<button class="btn ghost sm block mt2" data-act="sound-on">Tap to enable alert sound</button>'}<div class="row mt2"><button class="btn ghost grow" data-act="dismiss" data-id="${o.id}">Not now</button><button class="btn grow" data-act="claim" data-id="${o.id}">Accept</button></div></div>`;
+      ${PL.sound.unlocked ? '' : '<button class="btn ghost sm block mt2" data-act="sound-on">Tap to enable alert sound</button>'}${soleNote()}<div class="row mt2">${notNow(o)}<button class="btn grow" data-act="claim" data-id="${o.id}">Accept</button></div></div>`;
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
     box.classList.toggle('hide', !n); setAlertSpace(box); ringFor(n > 0);
   }
@@ -244,8 +247,8 @@
     codeForm = (o) => o.status === 'READY' ? `<form data-form="pickup" data-id="${o.id}" class="mt d-code d-code-top"><label>${PL.icon('box')}<span>Ask the restaurant for the <b>pickup code</b></span></label>${digits()}<button class="btn block lg mt2" type="submit">Confirm pickup</button></form>`
       : o.status === 'PICKED_UP' ? `<form data-form="deliver" data-id="${o.id}" class="mt d-code d-code-top green"><label>${PL.icon('check')}<span>Ask the customer for the <b>delivery code</b></span></label>${digits()}<button class="btn green block lg mt2" type="submit">Complete delivery</button></form>` : '';
     return `${gate}${hero}${out}${RN() ? `<div id="bgcheck">${S.bgHtml || ''}</div>` : ''}${act.length ? (PL.track?.card?.() || '') : ''}${S.push === 'on' || RN() ? '' : (PL.push?.card?.('rider') || '')}${act.map((o) => stepCard(o)).join('')}
-      ${act.length && me.is_online && d.can_add ? `<div class="small mute" style="margin:10px 2px 0">You can add another order if it’s on your way (restaurant and drop-off within ${d.batch_radius_km || 2} km of your current delivery).</div>` : ''}
-      ${offers.length ? `<div class="sec">${act.length ? 'Orders on your way' : 'Available offers'}</div>${offers.map((o) => `<div class="card">${offerCard(o)}<div class="row mt2"><button class="btn ghost grow" data-act="dismiss" data-id="${o.id}">Not now</button><button class="btn grow lg" data-act="claim" data-id="${o.id}">Accept ${rs(o.fee_paise)}</button></div></div>`).join('')}` : ''}
+      ${act.length && me.is_online && d.can_add && !d.sole ? `<div class="small mute" style="margin:10px 2px 0">You can add another order if it’s on your way (restaurant and drop-off within ${d.batch_radius_km || 2} km of your current delivery).</div>` : ''}
+      ${offers.length ? `<div class="sec">${act.length ? 'Orders on your way' : 'Available offers'}</div>${soleNote()}${offers.map((o) => `<div class="card">${offerCard(o)}<div class="row mt2">${notNow(o)}<button class="btn grow lg" data-act="claim" data-id="${o.id}">Accept ${rs(o.fee_paise)}</button></div></div>`).join('')}` : ''}
       ${!act.length && !offers.length ? `<div class="empty">${me.is_online ? `<span class="d-radar" aria-hidden="true">${PL.icon('bike')}</span><b>Looking for deliveries…</b><span class="small">Keep this screen open. New offers ring and appear here.</span>` : `${PL.icon('bike', 'width="36" height="36"')}<b>No active deliveries</b>`}</div>` : ''}`;
   }
   // ---------- 4-box code entry (numbers only; paste fills all; 4th digit submits) ----------
@@ -274,7 +277,7 @@
   async function oneJob({ id }) {
     let d; try { d = await PL.api('/api/rider/orders/' + id); } catch { return '<div class="empty">This delivery is no longer available.<br><button class="btn mt" data-act="go" data-path="/jobs">See my deliveries</button></div>'; }
     const o = d.order; if (d.mine) return `<div class="card" style="border-color:var(--brand)"><div class="row between"><b>Your delivery</b>${PL.chip(o.status)}</div>${detail(o)}${d.chat ? chatBtn(o.id, d.chat.unread) : ''}<button class="btn block mt" data-act="go" data-path="/jobs">Open delivery steps</button></div>`;
-    return `<div class="card">${detail(o)}<div class="row mt2"><button class="btn ghost grow" data-act="dismiss" data-id="${o.id}">Not now</button><button class="btn grow" data-act="claim" data-id="${o.id}">Accept</button></div></div>`;
+    return `<div class="card">${detail(o)}${soleNote()}<div class="row mt2">${notNow(o)}<button class="btn grow" data-act="claim" data-id="${o.id}">Accept</button></div></div>`;
   }
 
   // ---------- earnings ----------

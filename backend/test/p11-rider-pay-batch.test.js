@@ -42,6 +42,7 @@ test('own rider rate and minimum; old orders keep their pay', async () => {
 });
 
 test('a rider carrying a delivery is offered and can accept only orders on their way; far ones wait for others', async () => {
+  await W.addRider();                                       // another partner online, so the on-the-way rule applies
   W.db.prepare("UPDATE orders SET status='CANCELLED' WHERE status NOT IN ('DELIVERED','CANCELLED','REJECTED')").run();
   const first = await order(await addr(17.394, 78.4867)); await accept(first);
   assert.equal((await W.call('POST', `/api/rider/orders/${first.id}/accept`, {}, W.rider)).status, 200);

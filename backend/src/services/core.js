@@ -98,6 +98,10 @@ export function saveUpload(base64, { scope, allow = ['png', 'jpg', 'webp'], maxB
 export const eligibleRiderCount = (db) => db.prepare(`SELECT COUNT(*) FROM riders r JOIN users u ON u.id=r.user_id
   WHERE u.active=1 AND r.verification_status='approved' AND r.is_online=1 AND r.last_seen_at > ?`)
   .pluck().get(new Date(Date.now() - Number(getSetting(db, 'rider_online_ttl_sec')) * 1000).toISOString());
+// The only delivery partner online (owner's rule): he cannot turn an order down, every open order is offered to him (also ones
+// he turned down earlier or that are not on his way), and he can take as many at once as he wants. Otherwise orders would wait
+// with nobody to deliver them.
+export const soleRider = (db) => eligibleRiderCount(db) <= 1;
 export const reopenDue = (db) => db.prepare(`UPDATE restaurant_operating_status SET is_open=1, reopen_mode=NULL, reopen_at=NULL, updated_at=?
   WHERE is_open=0 AND reopen_mode='auto' AND reopen_at IS NOT NULL AND reopen_at <= ?`).run(iso(), iso()).changes;
 
@@ -420,9 +424,9 @@ export function claimOrder(db, riderId, orderId) {
     if (db.prepare("SELECT 1 FROM orders WHERE id=? AND rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP')").get(orderId, riderId)) return { ok: true, already: true };
     if (!r || !r.active || r.verification_status !== 'approved' || !r.is_online) return { error: 'You must be online and approved to accept deliveries.', status: 403 };
     const inA = riderInArea(db, riderId); if (!inA.ok) return { error: inA.message, status: 403, code: inA.code };
-    const active = db.prepare("SELECT COUNT(*) FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP')").pluck().get(riderId);
-    if (active >= Number(getSetting(db, 'max_active_per_rider'))) return { error: 'Finish your current deliveries first.', status: 409 };
-    if (active > 0) { const o0 = db.prepare('SELECT id, restaurant_id, dest_lat, dest_lng FROM orders WHERE id=?').get(orderId);
+    const active = db.prepare("SELECT COUNT(*) FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP')").pluck().get(riderId), sole = soleRider(db);
+    if (!sole && active >= Number(getSetting(db, 'max_active_per_rider'))) return { error: 'Finish your current deliveries first.', status: 409 };
+    if (!sole && active > 0) { const o0 = db.prepare('SELECT id, restaurant_id, dest_lat, dest_lng FROM orders WHERE id=?').get(orderId);
       if (o0 && !nearActive(db, riderId, o0).near) return { error: `You can add an order only when its restaurant and drop-off are within ${Number(getSetting(db, 'batch_radius_km')) || 2} km of your current delivery. Finish your current delivery first.`, status: 409, code: 'NOT_NEARBY' }; }
     const gone = { error: 'This order is no longer available.', status: 409 };
     const c = db.prepare("UPDATE orders SET rider_id=?, updated_at=? WHERE id=? AND rider_id IS NULL AND status IN ('ACCEPTED','PREPARING','READY')").run(riderId, iso(), orderId);
@@ -454,6 +458,8 @@ export function dismissOffer(db, riderId, orderId, body = {}) {
   const text = code === 'other' ? `Other: ${note}` : DISMISS_REASONS[code] + (note ? ` (${note})` : '');
   const o = db.prepare('SELECT id, order_code, status, rider_id FROM orders WHERE id=?').get(orderId);
   if (!o) return { error: 'Order not found.', status: 404 };
+  if (o.rider_id == null && ['ACCEPTED', 'PREPARING', 'READY'].includes(o.status) && soleRider(db))
+    return { error: 'You are the only delivery partner online, so this order cannot be turned down. Please accept it.', status: 409, code: 'ONLY_RIDER' };
   db.prepare(`INSERT INTO rider_assignments (order_id,rider_id,status,responded_at,reason) VALUES (?,?,'DISMISSED',?,?)
     ON CONFLICT(order_id,rider_id) DO UPDATE SET status='DISMISSED', responded_at=excluded.responded_at, reason=excluded.reason WHERE rider_assignments.status<>'ACCEPTED'`).run(orderId, riderId, iso(), text);
   try { offerAlerts(db, riderId, o, text); } catch (e) { console.error('offer alerts:', e.message); }

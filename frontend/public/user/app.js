@@ -880,19 +880,40 @@
   let rzpLoad = null;
   const loadRazorpay = () => rzpLoad || (rzpLoad = new Promise((ok, no) => { if (window.Razorpay) return ok(); const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.async = true;
     s.onload = () => ok(); s.onerror = () => { rzpLoad = null; no(new Error('Could not load the payment window. Check your internet and try again.')); }; document.head.appendChild(s); }));
+  // The order counts as paid only when OUR SERVER says so, after it has checked with Razorpay (signature + Razorpay says paid in
+  // full). The app moves on the moment that is true, whichever comes first: Razorpay's own callback, a server check every 2.5 s
+  // while the window is open (on phones Razorpay's callback can get lost, e.g. after a UPI app or bank page), or a check when the
+  // customer comes back to the app. Nothing on this page can mark an order paid by itself.
+  const isPaid = (st) => !!st && !['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'].includes(st);
+  const payStatus = (code) => PL.api(`/api/customer/payments/phonepe/${code}/status`).catch(() => null);
+  const paidDone = async (code, st) => { S.prCode = null; S.cart = { rid: null, rname: '', items: {} }; saveCart(); S.instr = ''; S.notePh = null; S.seen[code] = st;
+    await PL.celebrate({ title: 'Payment successful', sub: 'Order placed. We’ve sent it to the restaurant.' }); PL.go('/orders/' + code, true); };
   PL.actions.rpay = async (el) => { if (el.disabled) return; const code = el.dataset.code, done = () => { el.disabled = false; el.classList.remove('busy'); };
     el.disabled = true; el.classList.add('busy');
     const r = await PL.run(() => PL.post(`/api/customer/payments/razorpay/${code}/start`, {})); if (!r) return done();
     try { await loadRazorpay(); } catch (x) { PL.toast(x.message, true); return done(); }
-    let settled = false;
-    const rz = new window.Razorpay({ key: r.key_id, amount: r.amount, currency: r.currency, name: r.name, description: r.description, order_id: r.order_id, image: location.origin + '/assets/icon-192.png',
+    let over = false, timer = null, rz = null;
+    const stop = () => { over = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
+    const paid = async (st) => { if (over) return; stop(); try { rz.close(); } catch { /* already closed */ } done(); await paidDone(code, st); };
+    const ask = async () => { clearTimeout(timer); if (over) return; const s = await payStatus(code); if (over) return;
+      if (isPaid(s?.order_status)) return paid(s.order_status);
+      if (s?.order_status === 'PAYMENT_FAILED' || s?.order_status === 'EXPIRED') { stop(); try { rz.close(); } catch { /* closed */ } done(); PL.toast('This payment window has expired. Please place the order again.', true); return PL.go('/cart', true); }
+      timer = setTimeout(ask, 2500); };
+    const onVis = () => { if (document.visibilityState === 'visible') ask(); };
+    rz = new window.Razorpay({ key: r.key_id, amount: r.amount, currency: r.currency, name: r.name, description: r.description, order_id: r.order_id, image: location.origin + '/assets/icon-192.png',
       prefill: r.prefill, theme: { color: '#d4500f' }, retry: { enabled: true },
-      handler: async (resp) => { settled = true;
-        const v = await PL.run(() => PL.post(`/api/customer/payments/razorpay/${code}/verify`, { razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }));
-        done(); PL.go('/payreturn/' + code, true); if (!v) PL.toast('We are confirming your payment. It will update in a moment.', 'info'); },
-      modal: { ondismiss: () => { if (!settled) { done(); PL.toast('Payment cancelled. Nothing was charged; you can try again.', true); } }, confirm_close: true } });
+      handler: async (resp) => { if (over) return; clearTimeout(timer);
+        // the server checks the signature AND asks Razorpay; only its answer counts
+        const v = await PL.post(`/api/customer/payments/razorpay/${code}/verify`, { razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }).catch(() => null);
+        if (isPaid(v?.order_status)) return paid(v.order_status);
+        if (over) return; stop(); done(); PL.go('/payreturn/' + code, true); },
+      modal: { confirm_close: true, ondismiss: async () => { if (over) return; clearTimeout(timer);
+        // they may have paid and closed the window before it moved on: ask the server before saying anything
+        const s = await payStatus(code); if (isPaid(s?.order_status)) return paid(s.order_status);
+        if (over) return; stop(); done(); PL.toast('Payment not completed. Nothing was charged; you can try again.', true); } } });
     rz.on('payment.failed', (f) => PL.toast(`Payment failed: ${f?.error?.description || 'please try again or use another method'}.`, true));
-    rz.open(); };
+    document.addEventListener('visibilitychange', onVis);
+    rz.open(); timer = setTimeout(ask, 4000); };
   PL.actions.ppay = async (el) => { if (el.disabled) return; el.disabled = true; el.classList.add('busy');
     const r = await PL.run(() => PL.post(`/api/customer/payments/phonepe/${el.dataset.code}/start`, {}));
     if (r?.redirect_url && /^https:\/\//.test(r.redirect_url)) { location.href = r.redirect_url; return; }
@@ -904,11 +925,10 @@
   const prCheck = async (code) => { if (S.prCode !== code || !document.getElementById('pr-more')) return;
     let r = null; try { r = await PL.api(`/api/customer/payments/phonepe/${code}/status`); } catch { r = null; }
     const st = r?.order_status;
-    if (st && !['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'].includes(st)) { S.prCode = null; S.cart = { rid: null, rname: '', items: {} }; saveCart(); S.instr = ''; S.notePh = null; S.seen[code] = st;
-      await PL.celebrate({ title: 'Payment successful', sub: 'Order placed. We’ve sent it to the restaurant.' }); PL.go('/orders/' + code, true); return; }
+    if (isPaid(st)) return paidDone(code, st);
     if (st === 'PAYMENT_FAILED' || st === 'EXPIRED') { S.prCode = null; await PL.celebrate({ ok: false, title: 'Payment failed', sub: 'No order was placed. Your cart is saved, so you can try again.', ms: 2600 }); PL.go('/cart', true); return; }
-    if (++S.prTries === 5) document.getElementById('pr-more')?.classList.remove('hide');
-    if (S.prTries < 90) setTimeout(() => prCheck(code), 2000); };
+    if (++S.prTries === 6) document.getElementById('pr-more')?.classList.remove('hide');
+    if (S.prTries < 120) setTimeout(() => prCheck(code), 1500); };
   PL.actions.sbx = async (el) => { const ok = el.dataset.ok === 'success'; document.querySelectorAll('[data-act=sbx]').forEach((b) => { b.disabled = true; }); el.classList.add('busy');
     const r = await PL.run(() => PL.post(`/api/customer/payments/sandbox/${el.dataset.code}/complete`, { outcome: ok ? 'success' : 'fail' }));
     if (!r) { document.querySelectorAll('[data-act=sbx]').forEach((b) => { b.disabled = false; b.classList.remove('busy'); }); return; }

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { makeWorld, PW } from './helpers/world.js';
 
 const W = await makeWorld('9527');
+const R2 = await W.addRider();                               // a second partner online: turning down is allowed
 test.after(() => W.close());
 const set = (s) => W.call('PUT', '/api/admin/settings', { settings: s }, W.admin);
 const newOrder = async () => { const r = await W.call('POST', '/api/customer/orders', W.cart(), W.cust); assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -25,9 +26,11 @@ test('Not now: a valid reason is required ("Other" needs words); without one not
   assert.equal((await dismiss(o, { reason: 'too_far', note: 'across the lake' })).status, 200);
   assert.equal(W.db.prepare('SELECT reason FROM rider_assignments WHERE order_id=? AND rider_id=?').pluck().get(o.id, W.riderId), 'Too far (across the lake)');
   assert.ok(!(await offered(o)));
-  // only partner online turned it down: admin is told nobody is left, then offers it again and the partner sees it again
+  // every partner online turned it down: admin is told nobody is left, then offers it again and the partner sees it again
+  assert.equal(adminNotes(`No delivery partner for ${o.order_code}%`).length, 0, 'the other partner can still take it');
+  assert.equal((await W.call('POST', `/api/rider/orders/${o.id}/dismiss`, { reason: 'break' }, R2.token)).status, 200);
   assert.equal(adminNotes(`No delivery partner for ${o.order_code}%`).length, 1);
-  const r = await W.call('POST', `/api/admin/orders/${o.id}/reoffer`, {}, W.admin); assert.equal(r.status, 200); assert.equal(r.body.riders, 1);
+  const r = await W.call('POST', `/api/admin/orders/${o.id}/reoffer`, {}, W.admin); assert.equal(r.status, 200); assert.equal(r.body.riders, 2);
   assert.ok(await offered(o), 'offered again');
   assert.ok(W.db.prepare('SELECT reason FROM rider_assignments WHERE order_id=?').pluck().get(o.id), 'reason kept on record');
   assert.equal(adminNotes('Review %').length, 0, 'one turn-down today: no review alert yet');
@@ -49,6 +52,21 @@ test('from the 2nd turn-down in a day admin is alerted each time and the partner
   assert.equal((await W.call('POST', `/api/admin/riders/${W.riderId}/turndown-review`, { note: 'Spoke to him, warned once' }, W.admin)).status, 200);
   list = (await W.call('GET', '/api/admin/riders?status=review', null, W.admin)).body; assert.equal(list.counts.review, 0, 'reviewed: off the list until new turn-downs');
   assert.equal((await set({ rider_reject_alert: '0' })).status, 400);
+});
+
+test('the only partner online cannot turn an order down, sees every open order, and can take as many as he wants', async () => {
+  W.db.prepare("UPDATE orders SET status='CANCELLED' WHERE status NOT IN ('DELIVERED','CANCELLED','REJECTED')").run();
+  const turned = await newOrder(); assert.equal((await dismiss(turned, { reason: 'too_far' })).status, 200, 'two online: allowed');
+  assert.ok(!(await offered(turned)));
+  await W.call('POST', '/api/rider/online', { online: false }, R2.token);              // now he is the only one online
+  const off = (await W.call('GET', '/api/rider/offers', null, W.rider)).body; assert.equal(off.sole, true);
+  assert.ok(off.offers.some((x) => x.id === turned.id), 'the one he turned down earlier is offered again');
+  const o = await newOrder(), d = await dismiss(o, { reason: 'busy' }); assert.equal(d.status, 409); assert.equal(d.body.code, 'ONLY_RIDER');
+  assert.equal(W.db.prepare("SELECT COUNT(*) FROM rider_assignments WHERE order_id=? AND status='DISMISSED'").pluck().get(o.id), 0, 'nothing recorded');
+  await set({ max_active_per_rider: '1' });
+  for (const x of [turned, o, await newOrder()]) assert.equal((await W.call('POST', `/api/rider/orders/${x.id}/accept`, {}, W.rider)).status, 200, 'more than the usual limit');
+  await set({ max_active_per_rider: '2' }); await W.call('POST', '/api/rider/online', { online: true }, R2.token);
+  W.db.prepare("UPDATE orders SET status='CANCELLED' WHERE status NOT IN ('DELIVERED','CANCELLED','REJECTED')").run();
 });
 
 test('suspend for 2 days: partner goes offline with an end time, cannot take offers, and is restored automatically when it ends', async () => {

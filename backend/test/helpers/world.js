@@ -38,6 +38,11 @@ export async function makeWorld(prefix = '9400', { fixedFees = false } = {}) {
     await call('POST', `/api/customer/payments/sandbox/${r.body.order_code}/complete`, { outcome: 'success' }, token);
     return db.prepare('SELECT * FROM orders WHERE order_code=?').get(r.body.order_code); };
   W.notes = (userId, kindOrTitle) => db.prepare('SELECT * FROM notifications WHERE user_id=? AND (kind=? OR title=?) ORDER BY id').all(userId, kindOrTitle, kindOrTitle);
+  // a second approved partner, online, so W.rider is not the only one online (the only partner online cannot turn orders down)
+  W.addRider = async (n = 202) => { await call('POST', '/api/admin/users', { role: 'rider', name: 'Ravi', phone: ph(n), password: PW }, W.admin);
+    const token = await staff('rider', ph(n)), id = db.prepare('SELECT id FROM users WHERE phone=?').pluck().get(ph(n));
+    await completeApplication(call, token, 7); await call('POST', `/api/admin/riders/${id}/verify`, { action: 'approve', reauth_password: PW }, W.admin);
+    await call('POST', '/api/rider/online', { online: true }, token); return { token, id }; };
   W.close = () => server.close();
   return W;
 }

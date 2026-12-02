@@ -155,10 +155,14 @@ export function customerRoutes(db) {
     if (o.pay_status === 'PENDING') { try { await Razorpay.reconcile(db, o.order_code); } catch (e) { console.error('razorpay verify:', e.message); } }
     const now = myPayment(req); res.json({ order_status: now.status, payment_status: now.pay_status });
   }));
-  // back from PhonePe: ask PhonePe (never the browser) whether the order is paid
+  // is this order paid? Always asks the gateway (never trusts the browser). Used after PhonePe sends the customer back, and by the
+  // app every few seconds while Razorpay's window is open, so at most one Razorpay check per order every 2 seconds.
+  const lastAsk = new Map();
   r.get('/payments/phonepe/:code/status', wrapA(async (req, res) => {
     const o = myPayment(req); if (!o) return res.status(404).json({ error: 'Order not found.' });
-    if (config.onlinePayments && o.pay_status === 'PENDING' && ['phonepe', 'razorpay'].includes(o.provider)) { try { await (o.provider === 'razorpay' ? Razorpay : PhonePe).reconcile(db, o.order_code); } catch (e) { console.error(`${o.provider} status:`, e.message); } }
+    const t = Date.now(), fresh = o.provider === 'razorpay' && t - (lastAsk.get(o.order_code) || 0) < 2000;
+    if (!fresh) { lastAsk.set(o.order_code, t); if (lastAsk.size > 5000) lastAsk.clear(); }
+    if (!fresh && config.onlinePayments && o.pay_status === 'PENDING' && ['phonepe', 'razorpay'].includes(o.provider)) { try { await (o.provider === 'razorpay' ? Razorpay : PhonePe).reconcile(db, o.order_code); } catch (e) { console.error(`${o.provider} status:`, e.message); } }
     const now = myPayment(req); res.json({ order_status: now.status, payment_status: now.pay_status });
   }));
   // SANDBOX ONLY: stands in for the PhonePe checkout page + signed webhook while testing.

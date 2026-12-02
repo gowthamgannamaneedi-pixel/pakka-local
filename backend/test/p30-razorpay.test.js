@@ -14,7 +14,7 @@ const srv = http.createServer((req, res) => { let b = ''; req.on('data', (c) => 
   if (req.headers.authorization !== 'Basic ' + Buffer.from(`rzp_test_FAKEKEY:${SECRET}`).toString('base64')) return out(401, { error: { code: 'BAD_REQUEST_ERROR', description: 'Authentication failed' } });
   if (req.method === 'GET' && req.url.startsWith('/v1/orders?')) return out(200, { count: 0, items: [] });
   if (req.method === 'POST' && req.url === '/v1/orders') { const j = JSON.parse(b); assert.equal(j.currency, 'INR'); const id = 'order_FAKE' + (++fake.n);
-    fake.orders[id] = { id, amount: j.amount, amount_paid: 0, status: 'created', receipt: j.receipt, payments: [] }; return out(200, { id, amount: j.amount, currency: 'INR', receipt: j.receipt, status: 'created' }); }
+    fake.orders[id] = { id, amount: j.amount, amount_paid: 0, currency: 'INR', status: 'created', receipt: j.receipt, payments: [] }; return out(200, { id, amount: j.amount, currency: 'INR', receipt: j.receipt, status: 'created' }); }
   let m = req.url.match(/^\/v1\/orders\/([^/?]+)\/payments$/); if (m) return out(200, { items: fake.orders[m[1]]?.payments || [] });
   m = req.url.match(/^\/v1\/orders\/([^/?]+)$/); if (m) { const o = fake.orders[m[1]]; return o ? out(200, o) : out(400, { error: { code: 'BAD_REQUEST_ERROR', description: 'not found' } }); }
   out(404, {}); }); });
@@ -54,6 +54,22 @@ test('a right signature is not enough: Razorpay must say the order is paid in fu
   assert.equal((await verify(code, { razorpay_order_id: rid, razorpay_payment_id: pid, razorpay_signature: sign(rid, pid) })).body.order_status, 'PAYMENT_PENDING');
   pay(rid, o.total_paise - 100);
   assert.equal((await W.call('GET', `/api/customer/payments/phonepe/${code}/status`, null, W.cust)).body.order_status, 'PAYMENT_PENDING', 'short amount is never accepted');
+});
+
+test('right signature + paid is still refused unless Razorpay confirms it is THIS order, in rupees, with a captured payment of the full amount', async () => {
+  const status = (code) => W.call('GET', `/api/customer/payments/phonepe/${code}/status`, null, W.cust);
+  const wait = () => new Promise((r) => setTimeout(r, 2100));            // Razorpay is asked at most once every 2 s per order
+  const o = await newOrder(), code = o.order_code, rid = (await start(code)).body.order_id, pid = pay(rid);
+  fake.orders[rid].receipt = 'PL_SOMEONE_ELSE';
+  assert.equal((await verify(code, { razorpay_order_id: rid, razorpay_payment_id: pid, razorpay_signature: sign(rid, pid) })).body.order_status, 'PAYMENT_PENDING', 'Razorpay order made for another order');
+  fake.orders[rid].receipt = code; fake.orders[rid].currency = 'USD';
+  assert.equal((await status(code)).body.order_status, 'PAYMENT_PENDING', 'not rupees'); await wait();
+  fake.orders[rid].currency = 'INR'; fake.orders[rid].payments = [{ id: pid, status: 'authorized', amount: o.total_paise }];
+  assert.equal((await status(code)).body.order_status, 'PAYMENT_PENDING', 'no captured payment'); await wait();
+  fake.orders[rid].payments = [{ id: pid, status: 'captured', amount: o.total_paise - 100 }];
+  assert.equal((await status(code)).body.order_status, 'PAYMENT_PENDING', 'captured less than the order'); await wait();
+  fake.orders[rid].payments = [{ id: pid, status: 'captured', amount: o.total_paise }];
+  assert.equal((await status(code)).body.order_status, 'PLACED', 'all checks pass: placed');
 });
 
 test('webhook: needs Razorpay signature; a paid order is caught even if the customer closed the window', async () => {
