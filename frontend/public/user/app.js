@@ -364,12 +364,49 @@
       <g class="col"><rect class="b1" x="472" y="52" width="80" height="68" rx="4"/><path class="roof" d="M466 54 L512 32 L558 54z"/><rect class="b2" x="510" y="16" width="2" height="18"/><path class="flag" d="M512 16h14l-4 4 4 4h-14z"/>${wins(480, 64, 4, 3, 18, 15, 10, 10, 30)}<text x="512" y="49" class="lb">COLLEGE</text></g>
       <rect class="road" x="-900" y="120" width="2400" height="60"/><line class="lane" x1="-900" y1="136" x2="1500" y2="136"/><rect class="kerb" x="-900" y="118" width="2400" height="3"/>
       <g class="pin"><g class="pi"><path d="M415 0c-8 0-14 6-14 14 0 10 14 22 14 22s14-12 14-22c0-8-6-14-14-14z"/><circle cx="415" cy="14" r="5" class="pd"/></g><g class="tag"><rect x="380" y="-22" width="70" height="18" rx="9"/><text x="415" y="-9.5">Delivered ✓</text></g></g>
-      <g class="ride"><g class="bob"><path class="spd" d="M-14 0h-14M-12 6h-20M-14 12h-12"/>
-        <rect class="box" x="-6" y="-14" width="20" height="18" rx="3"/><circle cx="4" cy="-5" r="3.5" class="boxdot"/>
-        <path class="body" d="M-4 6h30l6-10h-8l-4 6H-4z"/><circle cx="24" cy="-18" r="6" class="helm"/><path class="man" d="M20-12l-4 12h8l6-8z"/>
-        <g class="wh" transform="translate(0 12)"><circle r="6.5"/><path d="M-6 0h12M0-6v12"/></g><g class="wh" transform="translate(30 12)"><circle r="6.5"/><path d="M-6 0h12M0-6v12"/></g>
-        <circle class="lamp" cx="34" cy="0" r="2.5"/></g></g>
+      <g class="ride"><g class="bob"><path class="spd" d="M-12 -6h-16M-10 0h-22M-12 6h-14"/><g transform="translate(0 -1) scale(.42)">${BIKE}</g></g></g>
     </svg>`; };
+  // the Pakka Local rider: a delivery motorbike drawn in SVG with 3D shading (gradients), a glowing headlight beam, glowing
+  // wheels and a 3D Pakka Local box on the rider's back. Origin = rear wheel centre (tyres touch the road 28 units below).
+  const BIKE = `<defs>
+    <linearGradient id="pkTank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a4a"/><stop offset=".45" stop-color="#ff6a1a"/><stop offset="1" stop-color="#b83d0a"/></linearGradient>
+    <linearGradient id="pkJack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#c2410c"/></linearGradient>
+    <linearGradient id="pkBoxF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ffe9dc"/></linearGradient>
+    <linearGradient id="pkBoxT" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff7a2e"/><stop offset="1" stop-color="#e2550f"/></linearGradient>
+    <linearGradient id="pkBoxS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c2410c"/><stop offset="1" stop-color="#9a3412"/></linearGradient>
+    <linearGradient id="pkBeam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff6c4" stop-opacity=".95"/><stop offset=".35" stop-color="#fff3b0" stop-opacity=".45"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></linearGradient>
+    <linearGradient id="pkMetal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f4f7"/><stop offset=".5" stop-color="#a7adb8"/><stop offset="1" stop-color="#5b616c"/></linearGradient>
+    <linearGradient id="pkVisor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5dff"/><stop offset=".5" stop-color="#151a3a"/><stop offset="1" stop-color="#050714"/></linearGradient>
+    <radialGradient id="pkHelm" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffb27a"/><stop offset=".5" stop-color="#ff6a1a"/><stop offset="1" stop-color="#a83707"/></radialGradient>
+    <radialGradient id="pkGlow"><stop offset="0" stop-color="#fffbe0"/><stop offset=".4" stop-color="#ffe680" stop-opacity=".8"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient>
+    <filter id="pkBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="pkSoft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter></defs>
+    <path class="beam" d="M138 -62 L330 -96 L330 22 Z" fill="url(#pkBeam)"/>
+    <ellipse cx="62" cy="30" rx="96" ry="7" fill="#000" opacity=".28" filter="url(#pkSoft)"/>
+    ${[0, 118].map((x) => `<g transform="translate(${x} 0)"><circle class="wglow" r="31" fill="none" stroke="#ff8a3d" stroke-width="6" filter="url(#pkBlur)"/>
+      <circle r="28" fill="#141018"/><circle r="28" fill="none" stroke="#2a2430" stroke-width="2"/><circle r="20" fill="none" stroke="#ffb347" stroke-width="3"/><circle r="20" fill="none" stroke="#fff3c4" stroke-width="1" opacity=".9"/>
+      <g class="spk" stroke="#cfd3da" stroke-width="2.4" stroke-linecap="round"><circle r="19" fill="none" stroke="none"/>${[0, 60, 120].map((a) => `<line x1="0" y1="-19" x2="0" y2="19" transform="rotate(${a})"/>`).join('')}</g>
+      <circle r="6" fill="url(#pkMetal)"/><circle r="2.2" fill="#ff6a1a"/></g>`).join('')}
+    <path d="M0 0 L52 -14" stroke="url(#pkMetal)" stroke-width="7" stroke-linecap="round"/><path d="M20 -10 Q50 -6 76 -18" stroke="url(#pkMetal)" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M-6 -14 L28 -8" stroke="#3a3f48" stroke-width="9" stroke-linecap="round"/>
+    <rect x="46" y="-36" width="34" height="26" rx="6" fill="#3a3f48"/><rect x="50" y="-32" width="26" height="4" rx="2" fill="#6b717c"/><rect x="50" y="-24" width="26" height="4" rx="2" fill="#6b717c"/>
+    <path d="M118 0 L104 -58" stroke="url(#pkMetal)" stroke-width="6" stroke-linecap="round"/><path d="M92 -30 A30 30 0 0 1 144 -22" stroke="#ff6a1a" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M-14 -40 L30 -46 L40 -38 L-8 -30 Z" fill="url(#pkTank)"/>
+    <path d="M-18 -38 h7 v6 h-7z" fill="#ff2a3d"/><circle class="tail" cx="-16" cy="-35" r="6" fill="#ff2a3d" filter="url(#pkBlur)"/>
+    <path d="M14 -50 Q40 -56 58 -50 L54 -42 Q34 -46 16 -42 Z" fill="#1d1a22"/>
+    <path d="M54 -52 Q66 -66 90 -62 Q102 -58 100 -46 L60 -38 Z" fill="url(#pkTank)"/><path d="M62 -56 Q74 -62 88 -60" stroke="#ffd2b0" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".8"/>
+    <path d="M96 -66 L120 -70 L124 -52 L104 -46 Z" fill="url(#pkTank)"/>
+    <circle class="hlg" cx="124" cy="-60" r="16" fill="url(#pkGlow)"/><circle cx="122" cy="-60" r="6" fill="#fffdf0"/><circle cx="122" cy="-60" r="6" fill="none" stroke="#cfd3da" stroke-width="2"/>
+    <path d="M98 -70 L106 -82 L116 -80" stroke="#2a2430" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M34 -50 Q40 -34 66 -32 L78 -12 L70 -8 L58 -24 Q36 -24 26 -44 Z" fill="#26303f"/><path d="M76 -12 l12 0 l0 6 l-16 0 z" fill="#111"/>
+    <path d="M30 -52 Q36 -92 70 -96 Q82 -94 84 -84 L66 -60 Q54 -50 36 -46 Z" fill="url(#pkJack)"/><path d="M44 -88 Q62 -94 76 -90" stroke="#ffd2b0" stroke-width="2" fill="none" opacity=".6"/>
+    <path d="M72 -84 Q92 -78 104 -80" stroke="url(#pkJack)" stroke-width="9" stroke-linecap="round" fill="none"/><circle cx="106" cy="-80" r="4.5" fill="#1d1a22"/>
+    <circle cx="80" cy="-110" r="17" fill="url(#pkHelm)"/><path d="M82 -116 Q98 -116 97 -102 Q90 -98 80 -102 Z" fill="url(#pkVisor)"/>
+    <path d="M86 -113 Q92 -113 94 -108" stroke="#fff" stroke-width="1.8" fill="none" opacity=".75" stroke-linecap="round"/><path d="M66 -118 Q76 -128 90 -124" stroke="#fff" stroke-width="2.5" fill="none" opacity=".35" stroke-linecap="round"/>
+    <g transform="translate(-6 -142)"><path d="M8 0 L56 0 L66 -10 L18 -10 Z" fill="url(#pkBoxT)"/><path d="M56 0 L66 -10 L66 42 L56 52 Z" fill="url(#pkBoxS)"/>
+      <rect x="8" y="0" width="48" height="52" rx="3" fill="url(#pkBoxF)"/><rect x="8" y="40" width="48" height="12" fill="#ff6a1a"/>
+      <image href="/assets/logo.png" x="11" y="4" width="42" height="34" preserveAspectRatio="xMidYMid meet"/><path d="M10 2 L54 2" stroke="#fff" stroke-width="1.5" opacity=".9"/></g>
+    <path d="M38 -92 L50 -60" stroke="#1d1a22" stroke-width="3"/>`;
   const moodCard = (m, all = []) => { const picks = livePicks(m, all), shut = !picks.length, openN = all.filter((x) => x.is_open).length;
     const next = shut ? all.map((x) => x.next_open_at).filter(Boolean).sort()[0] : null;
     const [hk, hl, hq] = picks[0] || [m.picks[0][0], 'Hot food', ''], title = m.title.replace('{dish}', hl), cond = WXWORD[m.wx] || '';
