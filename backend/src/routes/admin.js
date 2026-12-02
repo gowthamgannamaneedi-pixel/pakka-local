@@ -305,8 +305,9 @@ export function adminRoutes(db) {
         accepted_today: one("SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND status='ACCEPTED' AND responded_at>=?", x.id, today),
         turned_down_today: one('SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND reason IS NOT NULL AND responded_at>=?', x.id, today) };
     });
-    res.json({ area: area ? { name: area.name, km: area.km } : null, ttl_sec: ttl, counts: { online: riders.length, active: riders.filter((x) => x.active).length, on_delivery: riders.filter((x) => x.deliveries.length).length,
-      free: riders.filter((x) => x.active && !x.deliveries.length && x.inside_area !== false).length }, riders });
+    const areaOn = getSetting(db, 'rider_area_required') === '1';
+    res.json({ area: area ? { name: area.name, km: area.km, required: areaOn } : null, ttl_sec: ttl, counts: { online: riders.length, active: riders.filter((x) => x.active).length, on_delivery: riders.filter((x) => x.deliveries.length).length,
+      free: riders.filter((x) => x.active && !x.deliveries.length && (!areaOn || x.inside_area !== false)).length }, riders });
   });
   r.get('/phonepe/check', wrapA(async (req, res) => { const { checkConnection } = await import('../services/phonepe.js'); res.json(await checkConnection()); }));
   // the payment gateway chosen in the settings (Razorpay or PhonePe): are its keys accepted? (no secret is ever shown)

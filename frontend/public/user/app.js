@@ -341,20 +341,62 @@
       if (out.length >= 4 || seen.has(k)) continue; seen.add(k); const re = reOf(k), hit = re && txt.match(re); if (!hit) continue;
       const w = hit[0].trim(); out.push([k, l, w.charAt(0).toUpperCase() + w.slice(1)]); }
     return out; };
-  // always shown (weather + time of day). With no open kitchen it says when the first one opens instead of offering dishes.
-  const moodCard = (m, all = []) => { const picks = livePicks(m, all), shut = !picks.length;
+  // ---------- "Pakka Street": the home hero. A small living neighbourhood drawn in SVG that follows the real time of day and
+  // weather: the sun or moon sits where it really is in the sky, windows light up at night, the kitchen chimney steams, and a
+  // Pakka Local rider rides from the kitchen to a hostel where a pin drops ("Delivered"). Only true content: dishes on today's
+  // menus, real open-kitchen count. CSS/SVG only, no images to download; everything stops for reduced motion.
+  const STREET_WORD = { morning: 'Good morning', noon: 'Good afternoon', evening: 'Good evening', night: 'Good evening', late: 'Up late' };
+  const street = (m) => { const night = m.part === 'night' || m.part === 'late', wet = m.wx === 'rain' || m.wx === 'storm';
+    const win = (x, y, w, h, k) => `<rect class="win" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" style="--d:${(k * 0.73) % 4}s"/>`;
+    const wins = (x0, y0, cols, rows, dx, dy, w = 9, h = 10, k0 = 0) => { let o = ''; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) o += win(x0 + c * dx, y0 + r * dy, w, h, k0 + r * cols + c); return o; };
+    return `<svg class="sc-st" viewBox="56 0 474 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <g class="far">${[[40, 70], [100, 52], [150, 78], [210, 60], [300, 74], [350, 48], [420, 66], [480, 56], [540, 72]].map(([x, h]) => `<rect x="${x}" y="${118 - h}" width="${46}" height="${h}" rx="3"/>`).join('')}</g>
+      ${night || wet ? '' : `<g class="cld"><path d="M30 34a10 10 0 0 1 19-4 8 8 0 0 1 12 7H30z"/><path class="c2" d="M380 22a12 12 0 0 1 23-5 9 9 0 0 1 14 8h-37z"/></g>`}
+      ${m.part === 'morning' && !wet ? '<g class="birds"><path d="M0 0q4-4 8 0q4-4 8 0"/><path d="M14 8q3-3 6 0q3-3 6 0"/></g>' : ''}
+      <g class="kit"><rect class="b1" x="66" y="58" width="104" height="62" rx="6"/><path class="roof" d="M60 60 L118 34 L176 60z"/>
+        <rect class="b2" x="142" y="30" width="12" height="22"/><g class="smoke"><circle cx="148" cy="24" r="5"/><circle cx="148" cy="24" r="6"/><circle cx="148" cy="24" r="4"/></g>
+        <rect class="sign" x="86" y="64" width="64" height="15" rx="7"/><text x="118" y="75" class="st">KITCHEN</text>
+        <rect class="fire" x="80" y="86" width="30" height="24" rx="3"/><rect class="b2" x="124" y="86" width="26" height="34" rx="2"/>${win(84, 90, 22, 16, 1)}</g>
+      <g class="pg"><rect class="b1" x="192" y="44" width="70" height="76" rx="4"/><rect class="b2" x="192" y="44" width="70" height="8" rx="3"/>${wins(200, 58, 4, 4, 15, 14, 9, 9, 3)}<text x="227" y="50.5" class="lb">PG</text></g>
+      <g class="tree t1"><rect x="282" y="96" width="4" height="24" class="trunk"/><circle cx="284" cy="90" r="13" class="leaf"/></g>
+      <g class="tree t2"><rect x="340" y="100" width="4" height="20" class="trunk"/><circle cx="342" cy="94" r="10" class="leaf"/></g>
+      <g class="hos"><rect class="b1" x="372" y="30" width="86" height="90" rx="4"/><rect class="b2" x="372" y="30" width="86" height="9" rx="3"/>${wins(380, 46, 5, 5, 16, 14, 9, 9, 9)}<text x="415" y="37.5" class="lb">HOSTEL</text><rect class="b2" x="405" y="104" width="20" height="16" rx="2"/></g>
+      <g class="col"><rect class="b1" x="472" y="52" width="80" height="68" rx="4"/><path class="roof" d="M466 54 L512 32 L558 54z"/><rect class="b2" x="510" y="16" width="2" height="18"/><path class="flag" d="M512 16h14l-4 4 4 4h-14z"/>${wins(480, 64, 4, 3, 18, 15, 10, 10, 30)}<text x="512" y="49" class="lb">COLLEGE</text></g>
+      <rect class="road" x="-900" y="120" width="2400" height="60"/><line class="lane" x1="-900" y1="136" x2="1500" y2="136"/><rect class="kerb" x="-900" y="118" width="2400" height="3"/>
+      <g class="pin"><g class="pi"><path d="M415 0c-8 0-14 6-14 14 0 10 14 22 14 22s14-12 14-22c0-8-6-14-14-14z"/><circle cx="415" cy="14" r="5" class="pd"/></g><g class="tag"><rect x="380" y="-22" width="70" height="18" rx="9"/><text x="415" y="-9.5">Delivered ✓</text></g></g>
+      <g class="ride"><g class="bob"><path class="spd" d="M-14 0h-14M-12 6h-20M-14 12h-12"/>
+        <rect class="box" x="-6" y="-14" width="20" height="18" rx="3"/><circle cx="4" cy="-5" r="3.5" class="boxdot"/>
+        <path class="body" d="M-4 6h30l6-10h-8l-4 6H-4z"/><circle cx="24" cy="-18" r="6" class="helm"/><path class="man" d="M20-12l-4 12h8l6-8z"/>
+        <g class="wh" transform="translate(0 12)"><circle r="6.5"/><path d="M-6 0h12M0-6v12"/></g><g class="wh" transform="translate(30 12)"><circle r="6.5"/><path d="M-6 0h12M0-6v12"/></g>
+        <circle class="lamp" cx="34" cy="0" r="2.5"/></g></g>
+    </svg>`; };
+  const moodCard = (m, all = []) => { const picks = livePicks(m, all), shut = !picks.length, openN = all.filter((x) => x.is_open).length;
     const next = shut ? all.map((x) => x.next_open_at).filter(Boolean).sort()[0] : null;
-    const [hk, hl, hq] = picks[0] || [m.picks[0][0], 'Hot food', ''], title = m.title.replace('{dish}', hl), cond = WXWORD[m.wx] || '', warm = m.wx === 'rain' || m.wx === 'storm' || m.wx === 'fog' || m.part === 'morning' || m.part === 'evening';
+    const [hk, hl, hq] = picks[0] || [m.picks[0][0], 'Hot food', ''], title = m.title.replace('{dish}', hl), cond = WXWORD[m.wx] || '';
     const line = shut ? `Kitchens are closed right now.${next ? ` ${opensTxt(next)}.` : ''}` : m.line;
-    return `<section class="u-mood" aria-label="${e(title.replace('\n', ' '))}">
-      <div class="ph" style="background-image:url('${catPic(hk)}')" aria-hidden="true">${warm ? '<span class="steam"><i></i><i></i><i></i></span>' : ''}</div>
-      ${sky(m)}
-      <div class="body">
-        <span class="wx">${WXI[m.icon] || WXI.sun}${Number.isFinite(m.temp) ? `<b>${Math.round(m.temp)}°</b>` : ''}${cond ? `<span>${cond}</span>` : ''}</span>
-        <h2>${e(title).replace('\n', '<br>')}</h2><p>${e(line)}</p>
-        ${shut ? '' : `<div class="acts"><button class="cta" data-act="mood-q" data-q="${e(hq)}">Order ${e(hl.toLowerCase())} ${I('chev')}</button>
-          ${picks.slice(1, 4).map(([k, l, q], i) => `<button class="mini" data-act="mood-q" data-q="${e(q)}" style="--i:${i}" title="${e(l)}" aria-label="${e(l)}"><img src="${catPic(k)}" alt=""></button>`).join('')}</div>`}
-      </div></section>`; };
+    const h = new Date().getHours() + new Date().getMinutes() / 60, night = m.part === 'night' || m.part === 'late';
+    const t = night ? ((h + 24 - 19) % 24) / 11 : Math.min(1, Math.max(0, (h - 6) / 13));                    // where the sun / moon is on its arc
+    const orb = `left:${(8 + t * 78).toFixed(1)}%;top:${(58 - Math.sin(Math.PI * t) * 46).toFixed(1)}%`;
+    const who = (PL.session()?.user?.name || '').trim().split(/\s+/)[0];
+    seed = 11; const stars = night ? Array.from({ length: 22 }, () => `<i style="left:${R(0, 100)}%;top:${R(2, 55)}%;animation-delay:-${R(0, 4)}s"></i>`).join('') : '';
+    return `<section class="u-scene" data-part="${m.part}" data-wx="${m.wx || 'clear'}" aria-label="${e(title.replace('\n', ' '))}">
+      <div class="sc-sky" aria-hidden="true"><b class="orb ${night ? 'moon' : 'sun'}" style="${orb}"></b>${stars ? `<span class="stars">${stars}</span>` : ''}</div>
+      ${m.wx === 'rain' || m.wx === 'storm' || m.wx === 'fog' ? sky(m) : ''}
+      ${street(m)}
+      <div class="sc-top">
+        <div class="sc-meta"><span class="wx">${WXI[m.icon] || WXI.sun}${Number.isFinite(m.temp) ? `<b>${Math.round(m.temp)}°</b>` : ''}${cond ? `<span>${cond}</span>` : ''}</span>
+          ${openN ? `<span class="live"><i></i>${openN} kitchen${openN > 1 ? 's' : ''} open</span>` : ''}</div>
+        <p class="hi">${e(STREET_WORD[m.part] || 'Hello')}${who ? `, ${e(who)}` : ''}</p>
+        <h2>${e(title).replace('\n', '<br>')}</h2><p class="ln">${e(line)}</p>
+        ${shut ? '' : `<div class="sc-picks">${picks.slice(0, 4).map(([k, l, q], i) => `<button class="pk${i ? '' : ' main'}" data-act="mood-q" data-q="${e(q)}" style="--i:${i}"><img src="${catPic(k)}" alt="">${i ? e(l) : `Order ${e(l.toLowerCase())}`}${i ? '' : I('chev')}</button>`).join('')}</div>`}
+      </div>
+      ${shut ? '' : `<button class="sc-plate" data-act="mood-q" data-q="${e(hq)}" aria-label="Order ${e(hl)}"><span class="ring"></span><img src="${catPic(hk)}" alt=""><span class="steam"><i></i><i></i><i></i></span><span class="hot">Hot now</span></button>`}
+    </section>`; };
+  // the strip under the hero: true promises, gliding past (duplicated once so the loop is seamless)
+  const liveStrip = (all) => { const n = all.filter((x) => x.is_open).length;
+    const items = [['💸', '₹0 platform fee'], ['📦', '₹0 packaging'], ['🛵', 'Live rider tracking'], n ? ['🍳', `${n} kitchen${n > 1 ? 's' : ''} cooking now`] : null, ['🔒', 'Secure online payment'], ['🧾', 'Every rupee shown before you pay']].filter(Boolean);
+    const row = items.map(([i, t]) => `<span class="it"><b>${i}</b>${e(t)}</span>`).join('<span class="sep"></span>');
+    return `<div class="u-prom" aria-label="${e(items.map(([, t]) => t).join(', '))}"><div class="tr" aria-hidden="true">${row}<span class="sep"></span>${row}<span class="sep"></span></div></div>`; };
   // 3D depth: cards and banners tilt slightly toward the pointer (mouse / trackpad only; phones get a soft press instead)
   if (false) {      // 3D tilt switched off: cards and the weather card stay still
     let tEl = null;
@@ -424,7 +466,7 @@
     return `<div class="u-head" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button>${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
         <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a></div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
-      <div class="u-tick" aria-hidden="true"><span class="sp" id="u-tick-i">💸</span><span id="u-tick-t" class="tx">Zero platform fee.</span></div>
+      ${liveStrip(all)}
       ${notes}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
