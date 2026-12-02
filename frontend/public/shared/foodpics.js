@@ -9,7 +9,7 @@
     ['chai', 'Chai & Coffee', /chai|\btea\b|coffee|cafe/i], ['shakes', 'Shakes & Juice', /shake|cold coffee|juice|smoothie|lassi|beverage/i]];
   const catPic = (k) => `/assets/food/${k}.jpg`;
   // a dish without its own photo: the closest photo of that kind of dish (most specific first), else its cuisine photo
-  const DISH = [['lollipop', /lollipop/i], ['biryani', /biry?ani|pulao|mandi|\bdum\b/i], ['fried_rice', /fried rice/i], ['curd_rice', /curd rice/i], ['jeera_rice', /jeera rice|plain rice|tomato rice|ghee rice|steamed rice/i],
+  const DISH = [['lollipop', /lollipop/i], ['dosa', /dosa|uttapam|pesarattu/i], ['idli', /idli|\bvada\b/i], ['rolls', /\broll|wrap|shawarma|kathi|frankie/i], ['momos', /momo|dumpling/i], ['thali', /thali/i], ['noodles', /noodle|chow ?mein|hakka/i], ['biryani', /biry?ani|pulao|mandi|\bdum\b/i], ['fried_rice', /fried rice/i], ['curd_rice', /curd rice/i], ['jeera_rice', /jeera rice|plain rice|tomato rice|ghee rice|steamed rice/i],
     ['paratha', /paratha|parotta/i], ['naan', /naan|roti|kulcha|chapat|phulka/i], ['chicken_fry', /chicken (fry|pakod|65)/i], ['chilli_chicken', /chilli chicken|chicken (manchuria|majestic|555)|pepper chicken|dragon chicken/i],
     ['chicken_leg', /leg piece|drumstick|extra piece|kodi roast|tandoori chicken|roast chicken/i], ['omelette', /omelet|bhurji/i], ['boiled_egg', /boiled egg/i], ['pakoda', /pakod|pakora|bajji|bhaji/i], ['egg_curry', /\begg\b/i],
     ['paneer_starter', /chilli paneer|paneer (65|majestic|555|manchuria)/i], ['paneer_curry', /paneer/i], ['mushroom', /mushroom/i], ['corn', /corn/i], ['dal', /\bdal\b|tadka/i], ['chicken_curry', /chicken/i],

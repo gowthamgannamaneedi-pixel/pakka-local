@@ -6,6 +6,10 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   S.cart = load('pl.cart', { rid: null, rname: '', items: {} }); S.addrId = load('pl.addr', null); S.instr = ''; try { localStorage.removeItem('pl.dest'); } catch {}      // the server is the source of truth for addresses
   const saveCart = () => localStorage.setItem('pl.cart', JSON.stringify(S.cart));
+  // Veg mode (like Zomato's): one switch at the top; home, search and menus then show only veg dishes and kitchens with veg dishes.
+  // Kept on this phone.
+  S.veg = load('pl.veg', false) === true;
+  const vegOk = (diet) => !S.veg || diet === 'veg';
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };      // only small preferences (e.g. which saved address is chosen); never coordinates
   const cartCount = () => Object.values(S.cart.items).reduce((a, i) => a + i.qty, 0);
   const cartTotal = () => Object.values(S.cart.items).reduce((a, i) => a + i.qty * i.price, 0);
@@ -182,7 +186,7 @@
   const kmAway = (x) => { const p = S.curPt; if (!p || x.lat == null || x.lng == null) return ''; const r = Math.PI / 180, h = Math.sin((x.lat - p.lat) * r / 2) ** 2 + Math.cos(p.lat * r) * Math.cos(x.lat * r) * Math.sin((x.lng - p.lng) * r / 2) ** 2, km = 12742 * Math.asin(Math.sqrt(h));
     return km < 1 ? `${Math.max(100, Math.round(km * 10) * 100)} m away` : `${km.toFixed(1)} km away`; };
   const card = (x, i) => { const cats = catsOf(textOf(x)), eta = etaOf(x), km = kmAway(x);
-    return `<button class="u-rrow u-rc ${x.is_open ? '' : 'u-closed'}" style="--i:${Math.min(i, 8)}" data-act="go" data-path="/r/${x.id}" data-s="${e(textOf(x).toLowerCase())}" data-cats="${cats.join(' ')}" data-open="${x.is_open ? 1 : 0}" data-r="${x.rating || 0}" data-eta="${x.eta_min || 999}" data-veg="${x.veg_only ? 1 : 0}" data-o="${i}">
+    return `<button class="u-rrow u-rc ${x.is_open ? '' : 'u-closed'}" style="--i:${Math.min(i, 8)}" data-act="go" data-path="/r/${x.id}" data-s="${e(textOf(x).toLowerCase())}" data-cats="${cats.join(' ')}" data-open="${x.is_open ? 1 : 0}" data-r="${x.rating || 0}" data-eta="${x.eta_min || 999}" data-veg="${x.veg_only ? 1 : 0}" data-vc="${x.veg_count ?? 1}" data-o="${i}">
       <span class="im">${img(coverOf(x), '', '')}
         ${x.free_delivery_above_paise && x.is_open ? `<span class="rib">FREE DELIVERY<small>above ${rs(x.free_delivery_above_paise)}</small></span>` : ''}
         ${x.veg_only ? `<span class="vegpill">${dietMark('veg')}Pure veg</span>` : ''}
@@ -460,9 +464,10 @@
   showIntro();
   async function home() {
     const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null })), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
+    const hd = await PL.api('/api/public/home-dishes').catch(() => ({ budget: [], popular: [] }));
     const mood = moodNow(wxr.weather); applyMood(mood);
     const offer = ob.banner && !S.banDone?.has(ob.banner.id) ? ob.banner : null; S.offerNow = offer;
-    const all = r.restaurants, open = all.filter((x) => x.is_open), active = my.orders.filter((o) => ACTIVE.includes(o.status)), recent = my.orders.filter((o) => o.status === 'DELIVERED').slice(0, 8);
+    const all = r.restaurants, open = all.filter((x) => x.is_open), active = my.orders.filter((o) => ACTIVE.includes(o.status));
     if (c.maintenance) return maintPage(c, active);
     const ad = adr.addresses, cur = ad.find((x) => x.id === S.addrId) || ad.find((x) => x.is_default) || ad[0];
     S.curPt = cur && cur.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
@@ -477,15 +482,15 @@
     if (S.wordsKey !== wkey) { S.wordsKey = wkey; for (let i = dn.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [dn[i], dn[j]] = [dn[j], dn[i]]; }
       S.words = dn.length ? dn.slice(0, 14) : all.map((x) => x.name).slice(0, 8); }
     const ranked = [...open].sort((p, q) => (q.rating || 0) - (p.rating || 0)), menus = await menusFor(ranked.slice(0, 6).map((x) => x.id));
-    const dishes = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available)[k]; if (i) dishes.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
-    const picks = [...open].sort((p, q) => (q.rating || 0) - (p.rating || 0) || (q.rating_count || 0) - (p.rating_count || 0)).slice(0, 10);
+    const dishes = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available)[k]; if (i && vegOk(i.diet)) dishes.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
+    const picks = [...open].filter((x) => !S.veg || x.veg_count > 0).sort((p, q) => (q.rating || 0) - (p.rating || 0) || (q.rating_count || 0) - (p.rating_count || 0)).slice(0, 10);
     // banners: only true statements (real free-delivery rules from restaurants, real features)
     const fd = open.filter((x) => x.free_delivery_above_paise).sort((p, q) => p.free_delivery_above_paise - q.free_delivery_above_paise)[0];
     const top = cats[0];
     const plates = [...new Set([...cats.map(([k]) => k), 'biryani', 'dosa', 'thali', 'momos', 'noodles'])].slice(0, 4).map(catPic);
     // photo slides: real dishes (with photos) from open kitchens, one per restaurant first, then more; plus real offers
     // any available dish of an open kitchen; its own photo, or the matching food photo when the restaurant has not uploaded one
-    const pool = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available)[k]; if (i) pool.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
+    const pool = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available)[k]; if (i && vegOk(i.diet)) pool.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
     const used = new Set(), feat = [...pool.filter(({ x }) => !used.has(x.id) && used.add(x.id)), ...pool].filter((v, k, a) => a.indexOf(v) === k).slice(0, 4);
     const photoSlide = ({ i, x, src }, k) => `<button class="u-ban u-pban" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" aria-label="${e(i.name)} from ${e(x.name)}">
         <img class="bg" src="${e(src)}" alt="" ${k ? 'loading="lazy"' : ''}><span class="shade"></span>
@@ -500,20 +505,28 @@
       fxSlide(3, `data-act="go" data-path="/search"`, 'Easy checkout', 'Pay online. No cash needed.', 'Every charge shown before you pay', 'Order now', plates.slice(2, 3), 'card')].filter(Boolean);
     const notes = [c.paymentsAvailable === false ? `<div class="u-pill-note">${I('info')}<span>Ordering opens soon. You can browse menus now.</span></div>` : '', !c.ridersAvailable ? `<div class="u-pill-note warn">${I('bike')}<span>${e(c.noRiderMessage)}</span></div>` : ''].join('');
     const live = active[0];
-    return `<div class="u-head" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button>${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
-        <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a></div>
+    // A: dishes under Rs 99 / 149 / 199 at kitchens open now; D: dishes in the most orders of the last 7 days (server counts)
+    const rOf = Object.fromEntries(all.map((x) => [x.id, x])), asCard = (d) => ({ i: d, x: rOf[d.restaurant_id] || { id: d.restaurant_id, name: d.restaurant }, src: d.image_path ? pubImg(d.image_path) : (dishPic(d.name) || catPic(catsOf(d.name)[0] || catsOf(textOf(rOf[d.restaurant_id] || {}))[0] || 'thali')) });
+    const bud = hd.budget.filter((d) => vegOk(d.diet)).map(asCard), tabs = [99, 149, 199].filter((p) => bud.some(({ i }) => i.price_paise <= p * 100));
+    if (!tabs.includes(S.bud)) S.bud = tabs.find((p) => bud.filter(({ i }) => i.price_paise <= p * 100).length >= 3) || tabs[tabs.length - 1];
+    const pop = hd.popular.filter((d) => vegOk(d.diet)).map(asCard);
+    return `<div class="u-head ${S.veg ? 'veg' : ''}" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button><button class="u-vegsw ${S.veg ? 'on' : ''}" data-act="vegmode" role="switch" aria-checked="${S.veg}" aria-label="Veg mode"><span>VEG</span><i></i></button>${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
+        <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a>
+        ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
       ${liveStrip(all)}
       ${notes}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       ${cats.length ? `<div class="u-sec"><h2>${name ? `${e(name)}, what’s on your mind?` : 'What’s on your mind?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${catPic(k)}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
-      ${recent.length ? `<div class="u-sec"><h2>Order again<small>Your recent orders, one tap away</small></h2>${arrows('u-oa')}</div><div class="u-hscroll" id="u-oa">${recent.map((o) => oaCard(o)).join('')}</div>` : ''}
+      ${bud.length > 1 ? `<div class="u-sec"><h2>Meals on a budget<small>Dishes from kitchens open now</small></h2>${arrows('u-bud')}</div>
+        <div class="u-btabs" role="tablist">${tabs.map((p) => `<button class="${S.bud === p ? 'on' : ''}" data-act="bud" data-p="${p}" role="tab" aria-selected="${S.bud === p}">Under ₹${p}</button>`).join('')}</div>
+        <div class="u-hscroll" id="u-bud">${bud.map((c) => dcard(c, c.i.price_paise > S.bud * 100)).join('')}</div>` : ''}
       ${picks.length > 1 ? `<div class="u-sec"><h2>Top rated near you<small>${greet()}! These kitchens are open now</small></h2>${arrows('u-picks')}</div><div class="u-hscroll" id="u-picks">${picks.map((x) => `<button class="u-pick" data-act="go" data-path="/r/${x.id}"><span class="im" style="display:block">${img(coverOf(x))}${offerOf(x)}</span><h3>${e(x.name)}</h3><span class="mt">${rateBadge(x)}${etaOf(x) ? `<span class="u-dot"></span>${etaOf(x)}` : ''}</span><div class="cu">${e(x.cuisine || 'Local favourites')}</div></button>`).join('')}</div>` : ''}
-      ${dishes.length > 1 ? `<div class="u-sec"><h2>Order in one tap<small>Dishes from kitchens open now · tap ADD</small></h2>${arrows('u-dsh')}</div><div class="u-hscroll" id="u-dsh">${dishes.slice(0, 12).map(({ i, x, src }) => { const q = (S.cart.rid === x.id && S.cart.items[i.id]?.qty) || 0;
-        return `<div class="u-dcard u-dc2" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" role="link" tabindex="0"><span class="im">${img(src, '', i.name)}${i.image_path ? '' : '<i class="rep">Representative image</i>'}</span>
-          <span class="nm">${dietMark(i.diet)}<b>${e(i.name)}</b></span><small>${e(x.name)}${etaOf(x) ? ` · ${etaOf(x)}` : ''}</small>
-          <span class="ft"><span class="pr">${rs(i.price_paise)}</span>${q ? `<span class="u-step sm"><button data-act="dec" data-id="${i.id}" aria-label="Remove one ${e(i.name)}">−</button><span>${q}</span><button data-act="inc" data-id="${i.id}" data-rid="${x.id}" data-rn="${e(x.name)}" data-n="${e(i.name)}" data-p="${i.price_paise}" data-dt="${e(i.diet || '')}" data-im="${e(i.image_path || '')}" aria-label="Add one ${e(i.name)}">+</button></span>` : `<button class="u-add sm" data-act="inc" data-id="${i.id}" data-rid="${x.id}" data-rn="${e(x.name)}" data-n="${e(i.name)}" data-p="${i.price_paise}" data-dt="${e(i.diet || '')}" data-im="${e(i.image_path || '')}" aria-label="Add ${e(i.name)}">ADD</button>`}</span></div>`; }).join('')}</div>` : ''}
+      ${pop.length > 1 ? `<div class="u-sec"><h2>Most ordered this week<small>What people near you order the most</small></h2></div>
+        <div class="u-rank">${pop.map(({ i, x, src }, k) => `<div class="u-rk ${k ? '' : 't1'}" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" role="link" tabindex="0"><span class="n">${k + 1}</span><span class="im">${img(src, '', i.name)}</span>
+          <span class="g"><span class="nm">${dietMark(i.diet)}<b>${e(i.name)}</b></span><small>${e(x.name)} · ${rs(i.price_paise)}</small><span class="hot">${I('trend')} ${i.orders_7d} orders this week</span></span>${addCtl(i, x)}</div>`).join('')}</div>` : ''}
+      ${dishes.length > 1 ? `<div class="u-sec"><h2>Order in one tap<small>Dishes from kitchens open now · tap ADD</small></h2>${arrows('u-dsh')}</div><div class="u-hscroll" id="u-dsh">${dishes.slice(0, 12).map((c) => dcard(c)).join('')}</div>` : ''}
       <div class="u-sec"><h2 id="u-count">${all.length} restaurant${all.length === 1 ? '' : 's'} to explore</h2></div>
       ${all.length > 1 ? `<div class="u-chips" id="u-chips"><button class="u-chip" data-act="sort">${I('filter')} Sort${S.sort && S.sort !== 'rel' ? ': ' + { rating: 'Rating', eta: 'Fastest' }[S.sort] : ''} ${I('chev', 'style="transform:rotate(90deg);width:14px;height:14px"')}</button>${[['open', 'Open now'], ['fast', 'Under 35 mins'], ['r4', 'Rating 4.0+'], ['veg', 'Pure veg']].filter(([k]) => k !== 'veg' || all.some((x) => x.veg_only)).map(([k, l]) => `<button class="u-chip ${S.fl?.[k] ? 'on' : ''}" data-act="fl" data-k="${k}" aria-pressed="${!!S.fl?.[k]}">${l}<span class="x">${I('x')}</span></button>`).join('')}</div>` : ''}
       ${all.length ? `<div class="u-list u-in" id="u-list">${all.map(card).join('')}</div><div id="u-none" class="hide">${empty('search', 'No restaurants match', 'Try removing a filter.', '<button class="btn ghost mt" data-act="fl-clear">Clear filters</button>')}</div>` : empty('bowl', 'No restaurants yet', 'Kitchens near you will appear here soon.')}
@@ -521,10 +534,21 @@
       ${live && !cartCount() ? `<button class="u-live" data-act="go" data-path="/orders/${e(live.order_code)}"><span class="ic">${I(live.status === 'PICKED_UP' ? 'bike' : live.status === 'READY' ? 'box' : 'chef')}</span><span class="txt"><b>${e(SAY[live.status]?.[0] || live.status)}</b><small>${e(live.restaurant)}${live.eta_at ? ` · ${etaText(live)}` : ''}${active.length > 1 ? ` · +${active.length - 1} more` : ''}</small></span><span class="go">Track ${I('chev')}</span></button>` : ''}
       ${bizFoot(c.business)}`;
   }
+  // ADD button, or - n + once the dish is in the cart
+  const addCtl = (i, x) => { const q = (S.cart.rid === x.id && S.cart.items[i.id]?.qty) || 0; const d = `data-id="${i.id}" data-rid="${x.id}" data-rn="${e(x.name)}" data-n="${e(i.name)}" data-p="${i.price_paise}" data-dt="${e(i.diet || '')}" data-im="${e(i.image_path || '')}"`;
+    return q ? `<span class="u-step sm"><button data-act="dec" data-id="${i.id}" aria-label="Remove one ${e(i.name)}">−</button><span>${q}</span><button data-act="inc" ${d} aria-label="Add one ${e(i.name)}">+</button></span>` : `<button class="u-add sm" data-act="inc" ${d} aria-label="Add ${e(i.name)}">ADD</button>`; };
+  // dish card used by the home rows (photo, veg mark, kitchen, price, ADD)
+  const dcard = ({ i, x, src }, hidden) => `<div class="u-dcard u-dc2 ${hidden ? 'hide' : ''}" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" data-pp="${i.price_paise}" role="link" tabindex="0"><span class="im">${img(src, '', i.name)}${i.image_path ? '' : '<i class="rep">Representative image</i>'}</span>
+          <span class="nm">${dietMark(i.diet)}<b>${e(i.name)}</b></span><small>${e(x.name)}${etaOf(x) ? ` · ${etaOf(x)}` : ''}</small>
+          <span class="ft"><span class="pr">${rs(i.price_paise)}</span>${addCtl(i, x)}</span></div>`;
+  PL.actions.bud = (el) => { S.bud = Number(el.dataset.p); document.querySelectorAll('.u-btabs button').forEach((b) => { b.classList.toggle('on', b === el); b.setAttribute('aria-selected', b === el); });
+    document.querySelectorAll('#u-bud .u-dcard').forEach((c) => c.classList.toggle('hide', Number(c.dataset.pp) > S.bud * 100)); PL.$('#u-bud')?.scrollTo({ left: 0 }); };
+  PL.actions.vegmode = () => { S.veg = !S.veg; try { localStorage.setItem('pl.veg', JSON.stringify(S.veg)); } catch {}
+    PL.toast(S.veg ? 'Veg mode on: only veg dishes are shown' : 'Veg mode off', 'ok'); PL.rerender(); };
   // filters and sort work on the cards already on screen (no re-render, no lost scroll)
   const filterHome = () => { const f = S.fl || {}, k = S.cat || ''; let n = 0, all = 0; const list = PL.$('#u-list'); if (!list) return;
     const cards = [...list.children];
-    cards.forEach((c) => { all++; const d = c.dataset; const ok = (!k || d.cats.split(' ').includes(k)) && (!f.open || d.open === '1') && (!f.r4 || Number(d.r) >= 4) && (!f.fast || Number(d.eta) <= 35) && (!f.veg || d.veg === '1'); c.classList.toggle('hide', !ok); n += ok; });
+    cards.forEach((c) => { all++; const d = c.dataset; const ok = (!k || d.cats.split(' ').includes(k)) && (!f.open || d.open === '1') && (!f.r4 || Number(d.r) >= 4) && (!f.fast || Number(d.eta) <= 35) && (!f.veg || d.veg === '1') && (!S.veg || Number(d.vc) > 0); c.classList.toggle('hide', !ok); n += ok; });
     const by = { rating: (a, b) => b.dataset.r - a.dataset.r, eta: (a, b) => a.dataset.eta - b.dataset.eta, rel: (a, b) => a.dataset.o - b.dataset.o }[S.sort || 'rel'];
     cards.sort((a, b) => (b.dataset.open - a.dataset.open) || by(a, b)).forEach((c) => list.appendChild(c));
     PL.$('#u-none')?.classList.toggle('hide', n > 0);
@@ -589,8 +613,8 @@
         ${open.length ? `<div class="u-sec"><h2 style="font-size:1rem">Open now</h2></div><div class="u-slist">${open.map((x) => `<button class="u-sres" data-act="go" data-path="/r/${x.id}">${img(coverOf(x))}<span class="txt"><b>${e(x.name)}</b><small>${x.rating ? `★ ${Number(x.rating).toFixed(1)} · ` : ''}${e(x.cuisine || 'Local favourites')}${etaOf(x) ? ` · ${etaOf(x)}` : ''}</small></span><span class="ty">${I('chev')}</span></button>`).join('')}</div>` : ''}</div>`; }
   const runSearch = () => { const out = PL.$('#s-out'), idle = PL.$('#s-idle'); if (!out) return; const q = (S.sq || '').trim().toLowerCase(); PL.$('#s-q')?.nextElementSibling?.classList.toggle('hide', !q);
     idle?.classList.toggle('hide', !!q); if (!q) { out.innerHTML = ''; return; }
-    const rest = (S.allR || []).filter((x) => textOf(x).toLowerCase().includes(q) || catsOf(textOf(x)).some((k) => CATS.find((c) => c[0] === k)[1].toLowerCase().includes(q)));
-    const dishes = (S.allR || []).flatMap((x) => (x.dish_names || '').split(' | ').filter((d) => d && d.toLowerCase().includes(q)).map((d) => ({ d, x, i: S.menus?.[x.id]?.find((m) => m.name === d) }))).slice(0, 20);
+    const rest = (S.allR || []).filter((x) => !S.veg || x.veg_count > 0).filter((x) => textOf(x).toLowerCase().includes(q) || catsOf(textOf(x)).some((k) => CATS.find((c) => c[0] === k)[1].toLowerCase().includes(q)));
+    const dishes = (S.allR || []).flatMap((x) => (x.dish_names || '').split(' | ').filter((d) => d && d.toLowerCase().includes(q)).map((d) => ({ d, x, i: S.menus?.[x.id]?.find((m) => m.name === d) }))).filter(({ i }) => !S.veg || !i || i.diet === 'veg').slice(0, 20);
     const need = [...new Set(dishes.filter((r) => !S.menus?.[r.x.id]).map((r) => r.x.id))];      // load those menus once for real dish photos and prices
     if (need.length) Promise.all(need.map((id) => PL.api(`/api/public/restaurants/${id}/menu`).then((m) => { (S.menus ||= {})[id] = m.items; }).catch(() => { (S.menus ||= {})[id] = []; }))).then(() => { if ((S.sq || '').trim().toLowerCase() === q) runSearch(); });
     out.innerHTML = !rest.length && !dishes.length ? empty('search', `No results for “${e(S.sq.trim())}”`, 'Check the spelling or try a cuisine like biryani or dosa.')
@@ -660,7 +684,7 @@
       const sec = g.closest('.u-msec'); sec?.classList.toggle('hide', !k); if (q && k) sec?.classList.remove('shut'); n += k; });
     let none = PL.$('#m-none'); if ((!q && !S.veg) || n) none?.remove(); else if (!none) { none = document.createElement('div'); none.id = 'm-none'; none.innerHTML = empty('search', 'No dish matches', S.veg ? 'Turn off “veg only” or try another name.' : 'Try another name.'); PL.$('.u-mbar')?.after(none); } };
   document.addEventListener('input', (ev) => { if (ev.target.id === 'm-q') { S.mq = ev.target.value; filterMenu(); } });
-  PL.actions.veg = (el) => { S.veg = !S.veg; el.classList.toggle('on', S.veg); el.setAttribute('aria-pressed', S.veg); filterMenu(); };
+  PL.actions.veg = (el) => { S.veg = !S.veg; try { localStorage.setItem('pl.veg', JSON.stringify(S.veg)); } catch {} el.classList.toggle('on', S.veg); el.setAttribute('aria-pressed', S.veg); filterMenu(); };
   PL.actions['focus-mq'] = () => { const i = PL.$('#m-q'); if (!i) return; scrollTo({ top: i.getBoundingClientRect().top + scrollY - 90, behavior: reduce() ? 'auto' : 'smooth' }); setTimeout(() => i.focus(), 250); };
   PL.actions.col = (el) => { const c = S.col[el.dataset.r]; c[el.dataset.i] = !c[el.dataset.i]; const s = el.closest('.u-msec'); s.classList.toggle('shut', c[el.dataset.i]); el.setAttribute('aria-expanded', !c[el.dataset.i]); };
   const jump = (i) => { const t = PL.$('#cat-' + i); if (!t) return; t.classList.remove('shut'); const c = S.col?.[S.menuR?.id]; if (c) c[i] = false; scrollTo({ top: t.getBoundingClientRect().top + scrollY - (innerWidth >= 1000 ? 150 : 70), behavior: reduce() ? 'auto' : 'smooth' }); };
