@@ -49,6 +49,12 @@ const clone = (table, row, over) => { const r = { ...row, ...over }; delete r.id
 const dish = (rid, name, rupees, diet = 'veg', extra = {}) => clone('food_items', W.db.prepare('SELECT * FROM food_items WHERE id=?').get(W.item), { restaurant_id: rid, name, base_price_paise: rupees * 100, diet, image_path: null, category_id: null, ...extra });
 const sugg = async (token, q = '') => (await W.call('GET', `/api/${token ? 'customer' : 'public'}/home-dishes${q}`, null, token)).body;
 
+test('with only one kitchen open the row is still filled (up to 12 dishes)', async () => {
+  for (let k = 1; k <= 14; k++) dish(W.rest, `Solo dish ${k}`, 50 + k * 5);
+  const s = (await sugg(null)).suggest;
+  assert.equal(new Set(s.map((x) => x.restaurant_id)).size, 1); assert.equal(s.length, 12);
+});
+
 test('suggestions mix several kitchens (2 each first), never repeat a dish name, and give a true reason', async () => {
   const R2 = clone('restaurants', W.db.prepare('SELECT * FROM restaurants WHERE id=?').get(W.rest), { name: 'Second Kitchen' });
   const st = W.db.prepare('SELECT * FROM restaurant_operating_status WHERE restaurant_id=?').get(W.rest); if (st) clone('restaurant_operating_status', { ...st, restaurant_id: R2 });

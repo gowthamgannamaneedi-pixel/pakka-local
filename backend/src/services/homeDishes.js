@@ -4,8 +4,9 @@
 //  - suggest: "Recommended for you". Every orderable dish gets a score from what is true about it:
 //      the customer ordered this dish before (strongest), ordered from this kitchen before, likes this kind of dish
 //      (menu category of dishes they ordered), how many paid orders it had in the last 14 days, the kitchen's rating.
-//    Guests (and new customers) get the popular / well-rated part only. At most 2 dishes per kitchen first, so with
-//    several kitchens the row mixes them; each dish carries the true reason it is shown.
+//    Guests (and new customers) get the popular / well-rated part only. At most 2 dishes per kitchen first, then 4, so with
+//    several kitchens the row mixes them; with few kitchens open the row is still filled (up to 12). Each dish carries the
+//    true reason it is shown.
 //  - popular: dishes in 2+ paid orders of the last 7 days (kept for older app versions).
 import { availability } from './hours.js';
 
@@ -49,9 +50,10 @@ export function homeDishes(db, { customerId = null, veg = false } = {}) {
       : { code: 'fresh', text: 'Fresh from a kitchen near you' };
     return { x, score, reason, pop };
   }).sort((a, b) => b.score - a.score);
-  // mix the kitchens: up to 2 per kitchen first, then up to 4; never the same dish name twice
+  // mix the kitchens: up to 2 per kitchen first, then up to 4, then fill the row (so one open kitchen still gives a full row);
+  // never the same dish name twice
   const out = [], per = new Map(), names = new Set();
-  for (const cap of [2, 4]) for (const s of scored) {
+  for (const cap of [2, 4, 12]) for (const s of scored) {
     if (out.length >= 12) break; const k = s.x.name.trim().toLowerCase();
     if (out.includes(s) || names.has(k) || (per.get(s.x.restaurant_id) || 0) >= cap) continue;
     out.push(s); names.add(k); per.set(s.x.restaurant_id, (per.get(s.x.restaurant_id) || 0) + 1);
