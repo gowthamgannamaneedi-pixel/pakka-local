@@ -16,6 +16,9 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   max_active_per_rider: '2', rider_online_ttl_sec: '120', payment_timeout_min: '15', promo_daily_cap: '2', payout_methods: 'upi,bank', offer_expiry_min: '15',
   // Restaurant response timer shown on new orders. Empty = not set (no countdown). Informational only: nothing is auto-rejected.
   restaurant_accept_timeout_min: '',
+  // Paid orders nobody takes are cancelled and refunded automatically after this many minutes: a restaurant that has not
+  // accepted (counted from payment), or no delivery partner accepted (counted from the restaurant accepting). Empty = off.
+  auto_cancel_min: '60',
   // Customer GPS capture. gps_accuracy_warn_m empty = no limit set: accuracy is always shown, never called exact; when set, a
   // reading worse than it needs an explicit "use anyway". Timeout is how long the phone may take; max age is how old a reading may be when saved.
   gps_accuracy_warn_m: '', gps_capture_timeout_sec: '20', gps_fix_max_age_min: '10',
@@ -594,6 +597,38 @@ export function adminCashout(db, admin, id, action, b = {}) {
     }
     return { error: 'Unknown action.', status: 400 };
   })();
+}
+
+// ---------- automatic cancel: nobody took the order in time ----------
+// Same steps as an admin cancel (status, refund, messages to customer and restaurant), recorded as the system.
+const AUTO_WHY = { restaurant: 'the restaurant did not accept it within {m} minutes', rider: 'no delivery partner accepted it within {m} minutes' };
+export function autoCancelStale(db, now = Date.now()) {
+  const m = Number(getSetting(db, 'auto_cancel_min'));
+  if (!(m > 0)) return 0;
+  const cutoff = new Date(now - m * 60_000).toISOString();
+  const evAt = (types) => `(SELECT MIN(created_at) FROM order_events e WHERE e.order_id=o.id AND e.event_type IN (${types}))`;
+  const due = [
+    ...db.prepare(`SELECT o.id, 'restaurant' AS who FROM orders o WHERE o.status='PLACED' AND COALESCE(${evAt("'PAYMENT_SUCCESS'")}, o.created_at) < ?`).all(cutoff),
+    ...db.prepare(`SELECT o.id, 'rider' AS who FROM orders o WHERE o.status IN ('ACCEPTED','PREPARING','READY') AND o.rider_id IS NULL
+        AND COALESCE(${evAt("'RESTAURANT_ACCEPTED','ACCEPTED'")}, o.updated_at) < ?`).all(cutoff)];
+  let n = 0;
+  for (const d of due) {
+    const done = db.transaction(() => {
+      const o = db.prepare('SELECT * FROM orders WHERE id=?').get(d.id);
+      if (!o || (d.who === 'rider' && o.rider_id)) return false;
+      const why = AUTO_WHY[d.who].replace('{m}', m);
+      if (!move(db, o.id, d.who === 'restaurant' ? ['PLACED'] : ['ACCEPTED', 'PREPARING', 'READY'], 'CANCELLED', ', rejection_reason=?', [`Cancelled automatically: ${why}`])) return false;
+      logEvent(db, o.id, 'AUTO_CANCELLED', null, { reason: d.who === 'restaurant' ? 'restaurant_timeout' : 'no_rider_timeout', minutes: m, was: o.status });
+      db.prepare("UPDATE rider_assignments SET status='EXPIRED', responded_at=? WHERE order_id=? AND status='OFFERED'").run(iso(), o.id);
+      startRefund(db, o, `Cancelled automatically: ${why}`);
+      notify(db, o.customer_id, 'transactional', 'Order cancelled', `${o.order_code} was cancelled because ${why}. Your refund has been started.`, `/user/orders/${o.order_code}`, o.id, `st:${o.id}:CANCELLED`);
+      for (const u of db.prepare('SELECT user_id FROM restaurant_users WHERE restaurant_id=?').pluck().all(o.restaurant_id))
+        notify(db, u, 'transactional', 'Order cancelled', `${o.order_code} was cancelled automatically: ${why}.`, `/restaurant/#/order/${o.id}`, o.id, `cx:${o.id}:r${u}`);
+      return true;
+    })();
+    if (done) n++;
+  }
+  return n;
 }
 
 // ---------- admin intervention ----------

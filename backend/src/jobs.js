@@ -4,7 +4,7 @@ import { backupDb } from './db/index.js';
 import { purgeLocations } from './services/tracking.js';
 import { pruneRoutes } from './services/liveRoute.js';
 import { purgeRouteCache } from './services/routing.js';
-import { expireStalePayments, endSuspensions } from './services/core.js';
+import { expireStalePayments, endSuspensions, autoCancelStale } from './services/core.js';
 import { dispatchPush, processCampaigns } from './services/push.js';
 import { sendDaily, sendRiderTips } from './services/daily.js';
 import { reconcileDue } from './services/phonepe.js';
@@ -35,6 +35,7 @@ export async function runJobsOnce(db, backupDir, { backupEveryHours = 24, backup
   await run('reopened', () => reopenDueRestaurants(db));
   await run('suspensions_ended', () => endSuspensions(db));
   await run('payments_expired', () => expireStalePayments(db));
+  await run('auto_cancelled', () => autoCancelStale(db));
   await run('phonepe_checked', () => reconcileDue(db));
   await run('razorpay_checked', () => razorpayDue(db));
   await run('campaigns', () => processCampaigns(db));
@@ -52,6 +53,7 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     setInterval(() => { try { reopenDueRestaurants(db); } catch (e) { console.error('reopen job:', e.message); } }, 15_000),
     setInterval(() => { try { endSuspensions(db); } catch (e) { console.error('suspension job:', e.message); } }, 60_000),
     setInterval(() => { try { expireStalePayments(db); } catch (e) { console.error('payment expiry:', e.message); } }, 60_000),
+    setInterval(() => { try { autoCancelStale(db); } catch (e) { console.error('auto cancel:', e.message); } }, 60_000),
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await reconcileDue(db); await razorpayDue(db); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 30_000); })(),
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { processCampaigns(db); await dispatchPush(db); } catch (e) { console.error('push job:', e.message); } finally { busy = false; } }, 2000); })(),
     setInterval(() => { try { purgeLocations(db); pruneRoutes(new Set(db.prepare("SELECT id FROM orders WHERE status='PICKED_UP'").pluck().all())); } catch (e) { console.error('location cleanup:', e.message); } }, 60_000),      // backstop; the database trigger does the immediate cleanup
