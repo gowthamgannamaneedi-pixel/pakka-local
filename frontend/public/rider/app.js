@@ -58,7 +58,7 @@
   let bgAt = 0;
   const bgCheck = async (force) => { const p = RN(); if (!p || (!force && Date.now() - bgAt < 5000)) return; bgAt = Date.now();
     let s; try { s = await p.getStatus(); } catch { return; }
-    if (s.notifications === undefined) { const h = `<div class="card flat small"><b>${t('Update Pakka Rider')}</b><div class="mute mt2">${t('Install the latest Pakka Rider app (1.3 or newer) for the background check and more reliable background alerts.')}</div></div>`; S.bgHtml = h; const el = PL.$('#bgcheck'); if (el && el.innerHTML !== h) el.innerHTML = h; return; }
+    if (s.notifications === undefined) { S.bgBad = true; const h = `<div class="card flat small"><b>${t('Update Pakka Rider')}</b><div class="mute mt2">${t('Install the latest Pakka Rider app (1.3 or newer) for the background check and more reliable background alerts.')}</div></div>`; S.bgHtml = h; const el = PL.$('#bgcheck'); if (el && el.innerHTML !== h) el.innerHTML = h; return; }
     const online = !!S.me?.is_online, active = S.last?.active?.length || 0;
     const rows = [[s.locationOn && s.locationPermission, 'Location', s.locationOn ? 'Allow location for Pakka Rider' : 'Turn on your phone’s Location', 'location'],
       [s.notifications, 'Notifications', 'Needed to ring for new offers', 'notifications'],
@@ -66,7 +66,7 @@
       [s.fullScreen !== false, 'Ring on lock screen', 'Allow “Full screen notifications” so offers ring and show over the lock screen like a call', 'fullscreen'],
       [s.overlay, 'Floating icon', s.sdk >= 33 ? 'If Android says “App was denied access”: App info → ⋮ → Allow restricted settings, then allow again' : 'Allow “Display over other apps”', 'overlay'],
       [!(online || active) || s.running, 'Running in background', 'Not running. Tap Restart.', 'restart']].map(([ok, a, b, w]) => [ok, t(a), t(b), w]);
-    const bad = rows.filter((r) => !r[0]); const maker = Object.keys(MAKERS).find((k) => (s.maker || '').includes(k));
+    const bad = rows.filter((r) => !r[0]); S.bgBad = bad.length > 0; const maker = Object.keys(MAKERS).find((k) => (s.maker || '').includes(k));
     const tip = maker ? `<div class="small mute mt2">${t('{x} phones can also stop apps on their own: open App info → Battery and turn on Allow background activity / Auto-launch for Pakka Rider.', { x: MAKERS[maker] })}</div><button class="btn ghost sm mt2" data-act="bg-fix" data-w="app">${t('Open App info')}</button>` : '';
     const html = !bad.length
       ? `<div class="card flat row" style="gap:10px"><span style="color:var(--ok)">${PL.icon('check')}</span><div class="grow"><b>${t('Background alerts ready')}</b><div class="small mute">${online ? t('Offers ring and your location updates even when you switch apps or lock the phone.') : t('Go online to start receiving offers in the background.')}</div>${tip ? `<details class="small mt2"><summary>${t('{x} phone tips', { x: MAKERS[maker] })}</summary>${tip}</details>` : ''}</div></div>`
@@ -147,6 +147,7 @@
   const move = (dlt) => { const offers = (S.last?.offers || []).filter((o) => !S.dismissed.has(o.id)); const i = offers.findIndex((o) => o.id === curId); const nx = offers[Math.min(offers.length - 1, Math.max(0, i + dlt))]; if (nx) curId = nx.id; tick(); };
   PL.actions['rq-prev'] = () => move(-1);
   PL.actions['rq-next'] = () => move(1);
+  PL.actions['act-pick'] = (el) => { S.actSel = Number(el.dataset.id); PL.rerender(); window.scrollTo(0, 0); };
   PL.actions['rq-pick'] = (el) => { curId = Number(el.dataset.id); tick(); };
   PL.actions['rq-collapse'] = () => { collapsed = true; tick(); };
   PL.actions['rq-expand'] = () => { collapsed = false; tick(); };
@@ -233,7 +234,7 @@
     if (top > 0) rows.push([t('Short-trip guarantee'), top]);
     return rows; };
   const rp = (v) => PL.rs(v);
-  const offerCard = (o) => { const km = kmOf(o), l = legs(o);
+  const offerCard = (o, short) => { const km = kmOf(o), l = short ? null : legs(o);
     return `<div class="ro">${onWay(o)}<div class="ro-top"><div><span class="ro-fee">${rs(o.fee_paise)}</span><span class="ro-pay">${payNote(o) || t('you earn')}</span></div>${km != null ? `<span class="ro-km">${km} km</span>` : ''}</div>
       ${l ? `<div class="ro-legs">${l.map(([nm, v]) => `<div><span>${nm}</span><b>${rp(v)}</b></div>`).join('')}<div class="tot"><span>${t('Total you earn')}</span><b>${rs(o.fee_paise)}</b></div></div>` : ''}
       <div class="ro-route"><div class="ro-pt"><i class="a"></i><div><b>${e(o.restaurant.name)}</b><small>${e(o.restaurant.address || '')}</small></div></div>
@@ -245,11 +246,10 @@
     const where = n < 2 ? { name: o.restaurant.name, sub: o.restaurant.address || '', nav: o.restaurant.maps_link, tel: o.restaurant.phone }
       : { name: d.place_name || d.building || d.text || t('Customer'), sub: [d.block && t('Block') + ' ' + d.block, d.floor && t('Floor') + ' ' + d.floor, d.room && t('Room') + ' ' + d.room].filter(Boolean).join(' · ') || d.landmark || '', nav: d.nav_url, tel: o.customer.phone };
     const wait = (st === 'ACCEPTED' || st === 'PREPARING') ? `<div class="rs-wait">${t('The kitchen is preparing. Enter the pickup code here when it’s ready.')}</div>` : '';
-    const items = o.items.map((i) => `<div class="kv"><span>${i.qty} × ${e(i.name)}</span></div>`).join('');
     const total = o.items.reduce((k, i) => k + i.qty, 0);
     // the items, always visible: before pickup to cross-check with the restaurant, after pickup to hand over
     const check = `<div class="rs-items"><div class="rs-items-h"><b>${n < 2 ? t('Items to collect') : t('Hand over these items')}</b><span>${t('{n} total', { n: total })}</span></div>
-        ${o.items.map((i) => `<div class="rs-it plain"><span><b>${i.qty} ×</b> ${e(i.name)}</span></div>`).join('')}${n < 2 ? `<small>${t('Cross-check these with the restaurant before entering the pickup code.')}</small>` : ''}</div>`;
+        <div class="rs-chips">${o.items.map((i) => `<span><b>${i.qty}×</b> ${e(i.name)}</span>`).join('')}</div></div>`;
     return `<div class="card rs r-step s${n}">
       <div class="r-steps">${STEP_NAMES().map((l, k) => `<div class="${k < n ? 'done' : k === n ? 'cur' : ''}"><i></i><span>${l}</span></div>`).join('')}</div>
       <div class="r-stephd"><span class="r-step-ic">${PL.icon(icons[n], 'width="30" height="30"')}</span><div class="grow"><small>${t('Step {i} of 3', { i: n + 1 })}</small><h3>${titles[n]}</h3></div><span class="r-step-fee">${rs(o.fee_paise)}</span></div>
@@ -258,7 +258,7 @@
       ${wait}${codeForm(o)}${check}
       ${chatBtn(o.id, o.unread_messages)}
       <details class="rs-more"><summary>${t('Order details')} · ${PL.code(o.order_code)}</summary>
-        <div class="sec">${t('Items')}</div>${items}${o.instructions ? `<div class="sec">${t('Instructions')}</div><div class="small">${e(o.instructions)}</div>` : ''}
+        ${o.instructions ? `<div class="sec">${t('Instructions')}</div><div class="small">${e(o.instructions)}</div>` : ''}
         ${n < 2 && !d.area_only ? `<div class="sec">${t('Drop-off')}</div>${destCard(o)}` : n === 2 ? `<div class="sec">${t('Address details')}</div>${destCard(o)}` : ''}
         ${payNote(o) ? `<div class="sec">${t('Your payout')}</div><div class="small">${rs(o.fee_paise)} · ${payNote(o)}${kmOf(o) != null ? ` · ${kmOf(o)} km` : ''}</div>` : ''}
       </details></div>`; };
@@ -272,7 +272,9 @@
     const out = d.out_of_area && me.is_online ? `<div class="banner warn">${PL.icon('pin')} <b>${t('No orders here.')}</b> ${e(d.out_of_area.message)}</div>` : '';
     const today = await earnToday(), can = me.can_take_orders !== false && vs === 'approved', first = (PL.session()?.user?.name || '').trim().split(/\s+/)[0];
     // Swiggy-style: greeting, a big online card (pulsing radar while waiting), today's numbers; during a delivery the step card comes first
-    const hero = can ? `<div class="r-hi"><div><b>${first ? t('Hi {n}', { n: e(first) }) : t('Pakka Local partner')}</b><small>${t('Pakka Local partner')}</small></div></div>
+    // during a delivery: one slim line instead of the big card, so the delivery steps fit on one screen
+    const strip = `<div class="r-strip"><i></i><b>${t('Online')}</b><span>${act.length > 1 ? t('{n} deliveries', { n: act.length }) : t('1 delivery')}</span><small>🔒 ${t('until delivered')}</small></div>`;
+    const hero = can && act.length && me.is_online ? strip : can ? `<div class="r-hi"><div><b>${first ? t('Hi {n}', { n: e(first) }) : t('Pakka Local partner')}</b>${first ? `<small>${t('Pakka Local partner')}</small>` : ''}</div></div>
       <div class="r-on ${me.is_online ? 'on' : ''}"><div class="grow"><b>${me.is_online ? t('You’re online') : t('You’re offline')}</b><small>${me.is_online ? (act.length ? t('Finish your delivery. Orders on your way still arrive.') : t('Looking for orders near you…')) : t('Go online to start receiving orders.')}</small>
         ${me.is_online && act.length ? `<button class="r-on-btn locked" data-act="online" aria-disabled="true">${t('Online until delivered')}</button>`
           : `<button class="r-on-btn" data-act="online" aria-pressed="${!!me.is_online}">${me.is_online ? t('Go offline') : t('Go online')}</button>`}</div>
@@ -281,9 +283,16 @@
     // the code box comes first (right under the place), as 4 big boxes; typing the 4th digit submits it
     codeForm = (o) => o.status === 'READY' ? `<form data-form="pickup" data-id="${o.id}" class="mt d-code d-code-top"><label>${PL.icon('box')}<span>${t('Ask the restaurant for the pickup code')}</span></label>${digits()}<button class="btn block lg mt2" type="submit">${t('Confirm pickup')}</button></form>`
       : o.status === 'PICKED_UP' ? `<form data-form="deliver" data-id="${o.id}" class="mt d-code d-code-top green"><label>${PL.icon('check')}<span>${t('Ask the customer for the delivery code')}</span></label>${digits()}<button class="btn green block lg mt2" type="submit">${t('Complete delivery')}</button></form>` : '';
-    return `${gate}${hero}${out}${RN() ? `<div id="bgcheck">${S.bgHtml || ''}</div>` : ''}${act.length ? (PL.track?.card?.() || '') : ''}${S.push === 'on' || RN() ? '' : (PL.push?.card?.('rider') || '')}${act.map((o) => stepCard(o)).join('')}
-      ${act.length && me.is_online && d.can_add && !d.sole ? `<div class="small mute" style="margin:10px 2px 0">${t('You can add another order if it’s on your way (restaurant and drop-off within {x} km of your current delivery).', { x: d.batch_radius_km || 2 })}</div>` : ''}
-      ${offers.length ? `<div class="sec">${act.length ? t('Orders on your way') : t('Available orders')}</div>${soleNote()}${offers.map((o) => `<div class="card r-offer">${offerCard(o)}<div class="r-offer-foot">${swipe(o)}${notNow(o, 'r-al-no')}</div></div>`).join('')}` : ''}
+    // several orders: one tab per order, only the chosen one is shown (the one that needs you now is picked first)
+    const need = (o) => ({ READY: 0, PICKED_UP: 1 }[o.status] ?? 2);
+    const sel = act.find((o) => o.id === S.actSel) || [...act].sort((a, b) => need(a) - need(b))[0]; S.actSel = sel?.id;
+    const short = (o) => o.status === 'PICKED_UP' ? t('Deliver now') : o.status === 'READY' ? t('Ready to collect') : t('Cooking');
+    const tabs = act.length > 1 ? `<div class="r-otabs" role="tablist">${act.map((o, k) => `<button role="tab" aria-selected="${o === sel}" class="${o === sel ? 'on' : ''} n${need(o)}" data-act="act-pick" data-id="${o.id}"><b>${t('Order {n}', { n: k + 1 })} · ${rs(o.fee_paise)}</b><small>${short(o)}</small>${o.unread_messages ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>` : '';
+    // while delivering, the "all fine" cards are hidden; only a problem (blocked location, app not running...) is shown
+    const trk = act.length && PL.track?.state !== 'sharing' ? (PL.track?.card?.() || '') : '';
+    const bg = RN() && (!act.length || S.bgBad) ? `<div id="bgcheck">${S.bgHtml || ''}</div>` : '';
+    return `${gate}${hero}${out}${bg}${trk}${S.push === 'on' || RN() || act.length ? '' : (PL.push?.card?.('rider') || '')}${tabs}${sel ? stepCard(sel) : ''}
+      ${offers.length ? `<div class="sec">${act.length ? t('Orders on your way') : t('Available orders')}</div>${soleNote()}${offers.map((o) => `<div class="card r-offer">${offerCard(o, act.length > 0)}<div class="r-offer-foot">${swipe(o)}${notNow(o, 'r-al-no')}</div></div>`).join('')}` : ''}
       ${!act.length && !offers.length && can ? `<div class="empty r-empty">${me.is_online ? `<span class="d-radar" aria-hidden="true">${PL.icon('bike')}</span><b>${t('Looking for orders near you…')}</b><span class="small">${t('Keep this screen open. New orders ring and appear here.')}</span>` : `${PL.icon('bike', 'width="36" height="36"')}<b>${t('No active deliveries')}</b>`}</div>` : ''}`;
   }
   // ---------- 4-box code entry (numbers only; paste fills all; 4th digit submits) ----------
