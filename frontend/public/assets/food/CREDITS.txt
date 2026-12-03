@@ -11,9 +11,3 @@ Restaurant cover photo, Anupama (uploaded as the restaurant photo)
   https://commons.wikimedia.org/wiki/File:Chicken_Hyderabadi_Biryani.JPG
   Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
   Changes: cropped to 16:10, resized and sharpened.
-
-Restaurant cover photo, Tarumel (uploaded as the restaurant photo)
-  "Masala Tea 2" by Gaurav Dhwaj Khadka, Wikimedia Commons,
-  https://commons.wikimedia.org/wiki/File:Masala_Tea_2.jpg
-  Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
-  Changes: cropped to 16:10, resized and sharpened.
