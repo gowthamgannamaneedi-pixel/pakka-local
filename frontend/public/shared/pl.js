@@ -25,10 +25,21 @@
   // ---------- sessions: one independent slot per portal ----------
   PL.portal = null;
   const key = () => `pl.session.${PL.portal}`;
-  PL.session = () => { try { return JSON.parse(localStorage.getItem(key())); } catch { return null; } };
+  // The sign-in is kept in localStorage AND in a same-site backup cookie (read only by this page, never used by the server for
+  // sign-in), so a phone that clears or evicts site storage under low space does not sign a rider or kitchen out.
+  const ck = () => `pl_s_${PL.portal}`;
+  const ckGet = () => { try { const m = document.cookie.match(new RegExp('(?:^|; )' + ck() + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : null; } catch { return null; } };
+  const ckSet = (v) => { try { document.cookie = `${ck()}=${v ? encodeURIComponent(v) : ''}; path=/; max-age=${v ? 90 * 864e2 : 0}; SameSite=Strict${location.protocol === 'https:' ? '; Secure' : ''}`; } catch {} };
+  PL.session = () => { let raw = null; try { raw = localStorage.getItem(key()); } catch {}
+    if (!raw) { raw = ckGet(); if (raw) try { localStorage.setItem(key(), raw); } catch {} }
+    try { return JSON.parse(raw); } catch { return null; } };
   // a new sign-in (new token) shows the "Install the app" sheet again
-  PL.setSession = (s) => { const old = PL.session(); localStorage.setItem(key(), JSON.stringify(s)); if (!old || old.token !== s?.token) { try { sessionStorage.removeItem('pl.install.asked.' + PL.portal); } catch {} } };
-  PL.clearSession = () => localStorage.removeItem(key());
+  PL.setSession = (s) => { const old = PL.session(); const v = JSON.stringify(s); try { localStorage.setItem(key(), v); } catch {} ckSet(v); if (!old || old.token !== s?.token) { try { sessionStorage.removeItem('pl.install.asked.' + PL.portal); } catch {} } };
+  PL.clearSession = () => { try { localStorage.removeItem(key()); } catch {} ckSet(null); };
+  // A 401 signs out only when the sign-in is really over: the same token is checked once more on /api/auth/me. A newer token
+  // saved meanwhile (renewal), a network hiccup or a server restart never signs anyone out.
+  const reallyEnded = async (s) => { if (PL.session()?.token !== s.token) return false;
+    try { const r = await fetch(API + '/api/auth/me', { headers: { Authorization: 'Bearer ' + s.token } }); return r.status === 401 && PL.session()?.token === s.token; } catch { return false; } };
 
   PL.api = async (path, opts = {}) => {
     const s = PL.session();
@@ -42,7 +53,9 @@
     if (!isJson && !res.ok && !opts.retried && [403, 429, 502, 503, 504].includes(res.status)) { await new Promise((r) => setTimeout(r, 2500)); return PL.api(path, { ...opts, retried: true }); }
     const data = await res.json().catch(() => ({}));
     if (!isJson && !res.ok) throw Object.assign(new Error('The server is busy for a moment. Please try again in a few seconds.'), { status: res.status });
-    if (res.status === 401 && s && !path.startsWith('/api/auth/') && !/^REAUTH/.test(data.code || ''))   /* a wrong confirmation password is not a lost session */ { PL.clearSession(); PL.stopAll(); PL.boot(); throw new Error('Your session has expired. Please sign in again.'); }
+    if (res.status === 401 && s && !path.startsWith('/api/auth/') && !/^REAUTH/.test(data.code || '')) {   /* a wrong confirmation password is not a lost session */
+      if (!(await reallyEnded(s))) { if (!opts.retried401 && PL.session()) return PL.api(path, { ...opts, retried401: true }); throw new Error('Could not load right now. Please try again.'); }
+      PL.clearSession(); PL.stopAll(); PL.boot(); throw new Error(data.error || 'Your session has expired. Please sign in again.'); }
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, code: data.code, retryAfterSec: data.retryAfterSec });
     return data;
   };
@@ -305,7 +318,7 @@
   // no zooming (iPhone Safari ignores user-scalable=no): block pinch gestures and two-finger zoom; ctrl+wheel stays for desktop accessibility
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
   document.addEventListener('touchmove', (ev) => { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
-  PL.start = (c) => { cfg = c; PL.portal = c.portal; document.body.classList.add("p-" + c.portal); if ('serviceWorker' in navigator) { swReload(); navigator.serviceWorker.register('/sw.js').then((r) => { setInterval(() => r.update().catch(() => {}), 10 * 60_000); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); } PL.boot(); };
+  PL.start = (c) => { cfg = c; PL.portal = c.portal; document.body.classList.add("p-" + c.portal); try { navigator.storage?.persist?.().catch(() => {}); } catch {} { const s0 = PL.session(); if (s0 && !ckGet()) ckSet(JSON.stringify(s0)); } if ('serviceWorker' in navigator) { swReload(); navigator.serviceWorker.register('/sw.js').then((r) => { setInterval(() => r.update().catch(() => {}), 10 * 60_000); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); } PL.boot(); };
   // ---------- "Install the app" sheet (customer, restaurant and admin portals) ----------
   // Shown after every sign-in and once on every new visit, unless the app is already installed. Chrome/Edge give a real install
   // prompt (beforeinstallprompt, which only fires when the app is NOT installed); iPhone Safari and others get the exact manual steps.

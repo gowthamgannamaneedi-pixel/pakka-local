@@ -1234,7 +1234,7 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 
 /* =================== Pakka Street: the living home hero (time of day + real weather) =================== */
 .u-scene{--s1:#ff9a5c;--s2:#e8607a;--s3:#a8417f;--far:#8f3a74;--b1:#6e2a5e;--b2:#4f1d45;--rd:#3a1838;--kerb:#9b4b86;--ln:#ffcf8a;--lf:#3f7d5a;--win:#ffd77a;--lbl:#ffd9ec;--ac:#a8417f;
-  position:relative;overflow:hidden;isolation:isolate;margin:14px 0 6px;height:318px;border-radius:24px;color:#fff;
+  position:relative;overflow:hidden;isolation:isolate;margin:12px 0 6px;height:276px;border-radius:24px;color:#fff;
   background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 55%,var(--s3) 100%);box-shadow:0 16px 32px -14px color-mix(in srgb,var(--s3) 85%,transparent)}
 .u-scene[data-part=morning]{--s1:#ff9f5a;--s2:#ff8a6b;--s3:#e8607a;--far:#d96a6a;--b1:#b8475a;--b2:#8f3248;--rd:#5a2236;--kerb:#d77a86;--ac:#c2410c;--win:rgba(255,255,255,.6)}
 .u-scene[data-part=noon]{--s1:#3d9df5;--s2:#69bdf7;--s3:#f7c77e;--far:#7fb2e6;--b1:#3a63a8;--b2:#2a4a82;--rd:#26385a;--kerb:#6f8fc4;--lbl:#dbeafe;--ac:#1d4ed8;--win:rgba(255,255,255,.65)}
@@ -1290,7 +1290,7 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-scene .pk:active{transform:scale(.95)}
 @media (max-width:420px){.u-scene .pk:nth-child(n+3){display:none}}
 /* the dish of the moment */
-.u-scene .sc-plate{position:absolute;right:14px;top:56px;z-index:3;width:78px;height:78px;padding:0;border:0;background:none;cursor:pointer}
+.u-scene .sc-plate{position:absolute;right:14px;top:48px;z-index:3;width:78px;height:78px;padding:0;border:0;background:none;cursor:pointer}
 .u-scene .sc-plate img{position:relative;width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,.92);box-shadow:0 10px 24px rgba(0,0,0,.28)}
 .u-scene .sc-plate .ring{position:absolute;inset:-8px;border-radius:50%;border:1.5px dashed rgba(255,255,255,.55)}
 .u-scene .sc-plate .hot{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);background:#fff;color:var(--ac);font:800 .66rem var(--font);padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,.18)}
@@ -1299,11 +1299,11 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-scene .sc-plate .steam i:nth-child(1){left:4px}.u-scene .sc-plate .steam i:nth-child(2){left:17px}.u-scene .sc-plate .steam i:nth-child(3){left:30px}
 .u-scene .u-sky{z-index:2}
 @media (min-width:700px){
-  .u-scene{height:300px}
-  .u-scene .sc-st{left:auto;right:0;width:780px;height:195px}
-  .u-scene .sc-top{padding:22px 26px 0;max-width:52%}.u-scene .sc-picks{width:auto}
-  .u-scene h2{font-size:2.1rem}.u-scene .ln{font-size:.9rem}
-  .u-scene .sc-plate{right:auto;left:50%;top:40px;width:96px;height:96px}
+  .u-scene{height:212px}
+  .u-scene .sc-st{left:auto;right:0;width:560px;height:140px}
+  .u-scene .sc-top{padding:16px 24px 0;max-width:50%}.u-scene .sc-picks{width:auto}
+  .u-scene .hi{margin-top:8px}.u-scene h2{font-size:1.75rem}.u-scene .ln{font-size:.86rem}
+  .u-scene .sc-plate{right:auto;left:50%;top:26px;width:76px;height:76px}
   .u-scene .orb{transform:scale(1.2)}
 }
 @media (max-width:360px){.u-scene .sc-plate{width:66px;height:66px;right:10px}.u-scene h2{font-size:1.42rem}.u-scene .sc-top{max-width:calc(100% - 82px)}}

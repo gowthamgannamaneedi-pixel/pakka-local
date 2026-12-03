@@ -66,7 +66,7 @@ export const config = {
   jwtSecret: required('JWT_SECRET') || (isTest ? 'test-secret-test-secret-test-secret!' : (() => { throw new Error('JWT_SECRET required'); })()),
   allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
   // renewed daily while in use (auth.js), so these are the limits for an app left unopened
-  staffTokenTtl: '30d',
+  staffTokenTtl: '90d',      // riders / kitchens: renewed daily while used, so only 90 days without opening the app signs out
   adminTokenTtl: '7d',
   customerTokenTtl: '90d',
   // customer LOGIN codes (WhatsApp). All configurable; defaults are safe for production.

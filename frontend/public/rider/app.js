@@ -340,7 +340,8 @@
   const docRow = (kind, opt) => { const have = A.docs[kind], label = t((S.docLabels || {})[kind] || kind);
     return `<div class="doc ${fixes().has(kind) ? 'fix' : ''}"><div class="grow"><b class="small">${e(label)}${opt ? ` <span class="mute">${t('(optional)')}</span>` : ''}</b><div class="small ${have ? 'ok-t' : 'mute'}">${have ? t('Uploaded') : t('Not uploaded yet')}${fixes().has(kind) ? ' · ' + t('needs correction') : ''}</div></div>
       ${have ? `<button type="button" class="btn ghost sm" data-act="doc-view" data-kind="${kind}">${t('View')}</button>` : ''}
-      ${A.editable ? `<label class="btn sm ${have ? 'ghost' : ''}" style="margin:0">${have ? t('Replace') : t('Upload')}<input type="file" hidden data-doc="${kind}" accept="${kind === 'photo' || kind === 'vehicle_photo' ? 'image/*' : 'image/*,application/pdf'}"></label>` : ''}</div>`; };
+      ${A.editable ? `<label class="btn sm" style="margin:0" title="${t('Take a photo with the camera')}">${PL.icon('camera')} ${t('Camera')}<input type="file" hidden data-doc="${kind}" accept="image/*" capture="${kind === 'photo' ? 'user' : 'environment'}"></label>
+        <label class="btn sm ghost" style="margin:0">${have ? t('Replace') : t('Upload')}<input type="file" hidden data-doc="${kind}" accept="${kind === 'photo' || kind === 'vehicle_photo' ? 'image/*' : 'image/*,application/pdf'}"></label>` : ''}</div>`; };
   const stepDone = (key) => !A.missing.some((m) => m.section === key);
   async function profile({ step } = {}) {
     const d = await PL.api('/api/rider/application'); A = d.application; S.docLabels = d.doc_labels; S.idTypes = d.id_types; S.vehicles = d.vehicles;
@@ -366,7 +367,7 @@
         <p class="small mute">We store only the last 4 characters, never the full number. For Aadhaar, upload a <b>masked</b> copy (first 8 digits hidden); you can download one from the UIDAI website.</p></form>
         <div class="mt">${docRow('id_front')}${two ? docRow('id_back') : ''}</div>`,
       vehicle: `<form data-form="app" class="autosave"><h3>${t('Vehicle and licence')}</h3>${lbl('vehicle_category', t('Vehicle type'))}<select id="f-vehicle_category" name="vehicle_category" ${A.editable ? '' : 'disabled'}><option value="">${t('Choose')}</option>${S.vehicles.map((v) => `<option value="${e(v)}" ${A.vehicle_category === v ? 'selected' : ''}>${e(t(v))}</option>`).join('')}</select>
-        ${motor ? `<div class="grid g2"><div>${inp('vehicle_make', t('Manufacturer'), A.vehicle_make, 'maxlength="40"')}</div><div>${inp('vehicle_model', t('Model'), A.vehicle_model, 'maxlength="40"')}</div></div>
+        ${motor ? `<div class="grid g2"><div>${inp('vehicle_make', t('Vehicle company name'), A.vehicle_make, 'maxlength="40" placeholder="' + t('e.g. Hero, Honda, TVS') + '"')}</div><div>${inp('vehicle_model', t('Model'), A.vehicle_model, 'maxlength="40"')}</div></div>
         ${inp('vehicle_reg_no', t('Registration number'), A.vehicle_reg_no, 'maxlength="16" style="text-transform:uppercase" placeholder="TS 09 AB 1234"')}
         <div class="grid g2"><div>${inp('licence_no', t('Driving licence number'), A.licence_no, 'maxlength="20" style="text-transform:uppercase"')}</div><div>${inp('licence_expiry', t('Licence valid until'), A.licence_expiry, 'type="date"')}</div></div>
         ${inp('insurance_no', t('Insurance policy number (optional)'), A.insurance_no, 'maxlength="30"')}` : A.vehicle_category === 'Bicycle' ? `<p class="small mute">${t('No driving licence or registration is needed for a bicycle.')}</p>` : ''}</form>

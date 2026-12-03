@@ -18,8 +18,11 @@ export const authenticate = (db) => (req, res, next) => {
   try {
     const p = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
     const user = db.prepare('SELECT id, role, name, phone, active, token_version FROM users WHERE id = ?').get(p.sub);
-    if (!user || !user.active || user.token_version !== p.tv || user.role !== p.role)
-      return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    // each reason is logged (account number and reason only, never the token) so a sign-out can always be explained
+    const why = !user ? 'NO_ACCOUNT' : !user.active ? 'ACCOUNT_OFF' : user.role !== p.role ? 'ROLE_CHANGED' : user.token_version !== p.tv ? 'SIGNED_OUT_BY_CHANGE' : null;
+    if (why) { console.warn(`sign-in ended: user ${p.sub} (${p.role}) ${why}`);
+      return res.status(401).json({ error: why === 'SIGNED_OUT_BY_CHANGE' ? 'You were signed out because your password, mobile number or account was changed. Please sign in again.'
+        : why === 'ACCOUNT_OFF' ? 'This account has been switched off. Contact Pakka Local.' : 'Your session has expired. Please sign in again.', code: 'SESSION_' + why }); }
     req.user = user;
     // Sliding sign-in: while someone keeps using the app, a fresh token is handed back once a day (header
     // X-Renew-Token), so a busy restaurant, rider or customer is never signed out in the middle of work.
@@ -27,7 +30,8 @@ export const authenticate = (db) => (req, res, next) => {
     // deactivation, or after a long time without opening the app.
     if (p.iat && Date.now() / 1000 - p.iat > RENEW_AFTER_SEC) res.set('X-Renew-Token', signToken(user));
     next();
-  } catch { res.status(401).json({ error: 'Your session has expired. Please sign in again.' }); }
+  } catch (e) { const why = e?.name === 'TokenExpiredError' ? 'EXPIRED' : 'BAD_TOKEN'; console.warn(`sign-in ended: ${why}`);
+    res.status(401).json({ error: 'Your session has expired. Please sign in again.', code: 'SESSION_' + why }); }
 };
 
 export const requireRole = (...roles) => (req, res, next) =>
