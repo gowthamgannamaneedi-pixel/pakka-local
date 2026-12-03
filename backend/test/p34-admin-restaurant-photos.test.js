@@ -50,3 +50,14 @@ test('a full-size dish photo (over 100 KB) can be uploaded by an admin, like in 
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await W.call('PUT', `/api/admin/restaurants/${id}`, { name: 'Photo Cafe', logo: big }, W.admin)).status, 200, 'large logo too');
 });
+
+test('restaurant list shows the markup customers really pay: dish markups count, not only the restaurant default', async () => {
+  const id = W.db.prepare('SELECT id FROM restaurants ORDER BY id DESC LIMIT 1').pluck().get();
+  W.db.prepare('UPDATE restaurants SET markup_paise=0 WHERE id=?').run(id);
+  W.db.prepare('UPDATE food_items SET markup_paise=1000 WHERE restaurant_id=?').run(id);
+  let r = (await W.call('GET', '/api/admin/restaurants', null, W.admin)).body.restaurants.find((x) => x.id === id);
+  assert.equal(r.markup_paise, 0); assert.equal(r.markup_min_paise, 1000); assert.equal(r.markup_max_paise, 1000);
+  W.db.prepare('UPDATE food_items SET markup_paise=NULL WHERE id=(SELECT MIN(id) FROM food_items WHERE restaurant_id=?)').run(id);
+  r = (await W.call('GET', '/api/admin/restaurants', null, W.admin)).body.restaurants.find((x) => x.id === id);
+  assert.equal(r.markup_min_paise, 0, 'a dish on the default'); assert.equal(r.markup_max_paise, 1000);
+});

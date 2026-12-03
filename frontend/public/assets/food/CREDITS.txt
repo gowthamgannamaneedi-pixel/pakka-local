@@ -5,3 +5,15 @@ dish/mushroom-biryani-single.jpg, -handi.jpg, -family.jpg, -jumbo.jpg
   https://commons.wikimedia.org/wiki/File:Dished_out_Mushroom_Biryani.jpg
   Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
   Changes: cropped to 4:3, resized, brightened and sharpened.
+
+import/covers/anupama.jpg (restaurant cover, Anupama)
+  "Chicken Hyderabadi Biryani" by Dheerajk88, Wikimedia Commons,
+  https://commons.wikimedia.org/wiki/File:Chicken_Hyderabadi_Biryani.JPG
+  Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  Changes: cropped to 16:10, resized and sharpened.
+
+import/covers/tarumel.jpg (restaurant cover, Tarumel)
+  "Masala Tea 2" by Gaurav Dhwaj Khadka, Wikimedia Commons,
+  https://commons.wikimedia.org/wiki/File:Masala_Tea_2.jpg
+  Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  Changes: cropped to 16:10, resized and sharpened.
