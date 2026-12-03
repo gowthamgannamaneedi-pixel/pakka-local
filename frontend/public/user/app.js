@@ -413,7 +413,7 @@
     <path d="M38 -92 L50 -60" stroke="#1d1a22" stroke-width="3"/>`;
   const moodCard = (m, all = []) => { const picks = livePicks(m, all), shut = !picks.length, openN = all.filter((x) => x.is_open).length;
     const next = shut ? all.map((x) => x.next_open_at).filter(Boolean).sort()[0] : null;
-    const [hk, hl, hq] = picks[0] || [m.picks[0][0], 'Hot food', ''], title = m.title.replace('{dish}', hl), cond = WXWORD[m.wx] || '';
+    const [, hl] = picks[0] || [m.picks[0][0], 'Hot food', ''], title = m.title.replace('{dish}', hl), cond = WXWORD[m.wx] || '';
     const line = shut ? `Kitchens are closed right now.${next ? ` ${opensTxt(next)}.` : ''}` : m.line;
     const h = new Date().getHours() + new Date().getMinutes() / 60, night = m.part === 'night' || m.part === 'late';
     const t = night ? ((h + 24 - 19) % 24) / 11 : Math.min(1, Math.max(0, (h - 6) / 13));                    // where the sun / moon is on its arc
@@ -429,9 +429,8 @@
           ${openN ? `<span class="live"><i></i>${openN} kitchen${openN > 1 ? 's' : ''} open</span>` : ''}</div>
         <p class="hi">${e(STREET_WORD[m.part] || 'Hello')}${who ? `, ${e(who)}` : ''}</p>
         <h2>${e(title).replace('\n', '<br>')}</h2><p class="ln">${e(line)}</p>
-        ${shut ? '' : `<div class="sc-picks">${picks.slice(0, 4).map(([k, l, q], i) => `<button class="pk${i ? '' : ' main'}" data-act="mood-q" data-q="${e(q)}" style="--i:${i}"><img src="${catPic(k)}" alt="">${i ? e(l) : `Order ${e(l.toLowerCase())}`}${i ? '' : I('chev')}</button>`).join('')}</div>`}
+        ${shut ? '' : `<div class="sc-picks">${picks.slice(0, 4).map(([k, l, q], i) => `<button class="pk${i ? '' : ' main'}" data-act="mood-q" data-q="${e(q)}" style="--i:${i}">${i ? e(l) : `Order ${e(l.toLowerCase())}`}${i ? '' : I('chev')}</button>`).join('')}</div>`}
       </div>
-      ${shut ? '' : `<button class="sc-plate" data-act="mood-q" data-q="${e(hq)}" aria-label="Order ${e(hl)}"><span class="ring"></span><img src="${catPic(hk)}" alt=""><span class="steam"><i></i><i></i><i></i></span><span class="hot">Hot now</span></button>`}
     </section>`; };
   // the strip under the hero: true promises, gliding past (duplicated once so the loop is seamless)
   const liveStrip = (all) => { const n = all.filter((x) => x.is_open).length;
