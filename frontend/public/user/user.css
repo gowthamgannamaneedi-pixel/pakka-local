@@ -1381,3 +1381,8 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-dc2 .im .why{position:absolute;left:8px;top:8px;max-width:calc(100% - 16px);padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.94);color:#c2410c;font:800 .68rem var(--font);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .u-dc2 .im .why.again{color:#0e7f53}.u-dc2 .im .why.likes,.u-dc2 .im .why.kitchen{color:#2557c7}
 .u-dc2 .im{position:relative}
+/* restaurant logo badge */
+.u-rlogo{display:block;flex:none;width:46px;height:46px;border-radius:50%;object-fit:cover;background:#fff;border:2px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.28)}
+.u-rc .im .nm img.u-rlogo,.u-pick .im img.u-rlogo{position:static!important;inset:auto!important;width:46px!important;height:46px!important;min-height:0!important;border-radius:50%!important;object-fit:cover;transform:none!important;filter:none!important;margin-bottom:6px}
+.u-pick .im img.u-rlogo.pk{position:absolute!important;margin:0;width:40px!important;height:40px!important;left:10px;bottom:10px;z-index:2;width:40px;height:40px}
+.u-rinfo .u-rlogo.hd{width:54px;height:54px;box-shadow:0 2px 10px rgba(17,19,24,.18);border-color:#f1f1f3}
