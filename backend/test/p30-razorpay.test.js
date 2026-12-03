@@ -91,3 +91,17 @@ test('background check: unpaid past the time limit expires; admin connection che
   assert.equal(c.ok, true); assert.equal(c.gateway, 'razorpay'); assert.equal(c.mode, 'sandbox'); assert.ok(!JSON.stringify(c).includes(SECRET));
   assert.equal((await W.call('POST', `/api/customer/payments/sandbox/${a.order_code}/complete`, { outcome: 'success' }, W.cust)).status, 404, 'simulated payments off');
 });
+
+test('10-minute pay window: start and the order show the time left; once it is over start is refused and the order expires, but a payment that went through still counts', async () => {
+  const ago = (code, min) => W.db.prepare('UPDATE payments SET created_at=? WHERE merchant_order_id=?').run(new Date(Date.now() - min * 60_000).toISOString(), code);
+  const a = await newOrder(), s = await start(a.order_code);
+  assert.ok(s.body.timeout_sec > 9 * 60 && s.body.timeout_sec <= 600, `timeout ${s.body.timeout_sec}`); assert.ok(s.body.expires_at);
+  const o = (await W.call('GET', `/api/customer/orders/${a.order_code}`, null, W.cust)).body; assert.ok(o.pay_left_sec > 9 * 60 && o.pay_left_sec <= 600); assert.ok(o.pay_expires_at);
+  ago(a.order_code, 11);
+  const r = await start(a.order_code); assert.equal(r.status, 409); assert.equal(r.body.code, 'PAYMENT_EXPIRED');
+  assert.equal(st(a.order_code).status, 'EXPIRED', 'unpaid order expires');
+  assert.equal((await W.call('GET', `/api/customer/orders/${a.order_code}`, null, W.cust)).body.pay_left_sec, undefined, 'no timer once expired');
+  // paid at the last second: the status check after the time is over asks Razorpay first, so the order is placed, not expired
+  const b = await newOrder(), rid = (await start(b.order_code)).body.order_id; pay(rid); ago(b.order_code, 11);
+  assert.equal((await W.call('GET', `/api/customer/payments/phonepe/${b.order_code}/status`, null, W.cust)).body.order_status, 'PLACED');
+});

@@ -893,12 +893,25 @@
     if (!r) return; const back = F.back; S.addrId = r.address.id; S.method = listed ? 'list' : 'gps'; save('pl.addr', S.addrId); S.confirmed = false; F = null; PL.go(back === 'cart' ? '/cart' : '/addresses', true); };
 
   // ---------- sandbox payment (stands in for the PhonePe checkout page) ----------
+  const mmss = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  // pay page countdown: at zero the pay buttons stop, the server is asked once (a payment that just went through still counts),
+  // otherwise the order has expired and the customer goes back to the cart, which is still saved
+  setInterval(async () => { const t = document.getElementById('pay-timer'); if (!t || t.dataset.over) return;
+    const left = Math.max(0, Math.round((Number(t.dataset.end) - Date.now()) / 1000)), b = t.querySelector('b'); if (b) b.textContent = mmss(left);
+    t.classList.toggle('low', left <= 60); if (left > 0) return;
+    t.dataset.over = '1'; t.classList.add('over'); if (b) b.textContent = '00:00';
+    document.querySelectorAll('[data-act=rpay],[data-act=ppay],[data-act=sbx]').forEach((x) => { x.disabled = true; });
+    const code = t.dataset.code, s = await payStatus(code);
+    if (isPaid(s?.order_status)) return paidDone(code, s.order_status);
+    if (!document.body.contains(t)) return;
+    PL.toast('The payment time is over, so this order expired. Nothing was charged. Your cart is saved.', true); PL.go('/cart', true); }, 1000);
   async function pay({ code }) {
     const o = await PL.api('/api/customer/orders/' + code); const c = await PL.api('/api/public/config');
     if (o.status !== 'PAYMENT_PENDING') return `<div class="u-pg">${empty('bag', `This order is already ${e(o.status.toLowerCase().replace('_', ' '))}`, '', `<button class="btn mt" data-act="go" data-path="/orders/${e(code)}">View order</button>`)}</div>`;
     const nItems = o.items.reduce((s, i) => s + i.qty, 0), rname = o.restaurant || 'Restaurant';
     // simple, like the big delivery apps: one line with the restaurant and the amount, the bill folded underneath, then how to pay
     return `<div class="u-pg"><div class="u-sw-head"><span class="av">${e(rname.trim()[0] || 'P')}</span><div class="grow"><b>${e(rname)}</b><small>${nItems} item${nItems > 1 ? 's' : ''} · Order ${e(code)}</small></div><div class="amt"><small>To pay</small><b>${rs(o.total_paise)}</b></div></div>
+      ${o.pay_left_sec != null ? `<div class="u-paytimer" id="pay-timer" data-code="${e(code)}" data-end="${Date.now() + o.pay_left_sec * 1000}">${I('clock')}<span>Complete payment within <b>${mmss(o.pay_left_sec)}</b><small>Unpaid orders expire when the timer ends.</small></span></div>` : ''}
       <details class="u-sw-bill"><summary><span>${I('receipt')} Bill details</span><span class="tot">${rs(o.total_paise)} ${I('chev')}</span></summary><div class="in">${o.items.map((i) => `<div class="kv"><span>${i.qty} × ${e(i.name)}</span><span>${rs(i.price_paise * i.qty)}</span></div>`).join('')}
         <div class="kv"><span class="mute">Delivery</span><span>${rs(o.delivery_paise)}</span></div>${o.surge_paise ? `<div class="kv"><span class="mute">Surge</span><span>${rs(o.surge_paise)}</span></div>` : ''}${o.tax_paise ? `<div class="kv"><span class="mute">Taxes</span><span>${rs(o.tax_paise)}</span></div>` : ''}${o.discount_paise ? `<div class="kv save"><span>Coupon</span><span>− ${rs(o.discount_paise)}</span></div>` : ''}
         <div class="kv"><span class="mute">Platform &amp; packaging fee</span><span class="free">FREE</span></div><div class="kv tot"><span>To pay</span><span>${rs(o.total_paise)}</span></div></div></details>
@@ -937,7 +950,7 @@
       timer = setTimeout(ask, 2500); };
     const onVis = () => { if (document.visibilityState === 'visible') ask(); };
     rz = new window.Razorpay({ key: r.key_id, amount: r.amount, currency: r.currency, name: r.name, description: r.description, order_id: r.order_id, image: location.origin + '/assets/icon-192.png',
-      prefill: r.prefill, theme: { color: '#d4500f' }, retry: { enabled: true },
+      prefill: r.prefill, theme: { color: '#d4500f' }, retry: { enabled: true }, ...(r.timeout_sec > 0 ? { timeout: r.timeout_sec } : {}),   // Razorpay closes its window when the pay time runs out
       handler: async (resp) => { if (over) return; clearTimeout(timer);
         // the server checks the signature AND asks Razorpay; only its answer counts
         const v = await PL.post(`/api/customer/payments/razorpay/${code}/verify`, { razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature }).catch(() => null);

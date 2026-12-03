@@ -117,10 +117,14 @@ export function customerRoutes(db) {
   }));
   // PhonePe: start (or resume) the checkout for an unpaid order; the browser is sent to PhonePe's payment page
   const myPayment = (req) => db.prepare("SELECT o.id, o.order_code, o.status, o.total_paise, p.status AS pay_status, p.provider, p.raw_response, p.created_at AS pay_at FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.order_code=? AND o.customer_id=?").get(req.params.code, req.user.id);
+  // the pay window: a pending payment expires payment_timeout_min (10) minutes after the order was placed
+  const payWindow = (o) => { const ms = Number(getSetting(db, 'payment_timeout_min')) * 60_000, end = Date.parse(o.pay_at) + ms; return { expires_at: new Date(end).toISOString(), left_sec: Math.max(0, Math.floor((end - Date.now()) / 1000)) }; };
+  const EXPIRED = { error: 'The time to pay for this order is over, so it has expired. Please order again from your cart.', code: 'PAYMENT_EXPIRED' };
   r.post('/payments/phonepe/:code/start', wrapA(async (req, res) => {
     if (!config.onlinePayments) return res.status(404).json({ error: 'Not found.' });
     const o = myPayment(req); if (!o || o.provider !== 'phonepe') return res.status(404).json({ error: 'Order not found.' });
     if (o.status !== 'PAYMENT_PENDING' || o.pay_status !== 'PENDING') return res.status(409).json({ error: 'This order is no longer waiting for payment.', code: 'NOT_PAYABLE', status: o.status });
+    if (payWindow(o).left_sec < 15) { try { await PhonePe.reconcile(db, o.order_code, { expire: true }); } catch (e) { console.error('phonepe expiry:', e.message); } return res.status(409).json(EXPIRED); }
     let saved = null; try { saved = JSON.parse(o.raw_response || 'null'); } catch { saved = null; }
     if (saved?.redirectUrl && Date.now() - Number(saved.at || 0) < 12 * 60_000) return res.json({ redirect_url: saved.redirectUrl });      // same checkout, still valid
     const site = config.publicSiteUrl || `https://${req.get('host')}`;
@@ -136,6 +140,9 @@ export function customerRoutes(db) {
     if (!config.onlinePayments || config.paymentProvider !== 'razorpay') return res.status(404).json({ error: 'Not found.' });
     const o = myPayment(req); if (!o || o.provider !== 'razorpay') return res.status(404).json({ error: 'Order not found.' });
     if (o.status !== 'PAYMENT_PENDING' || o.pay_status !== 'PENDING') return res.status(409).json({ error: 'This order is no longer waiting for payment.', code: 'NOT_PAYABLE', status: o.status });
+    const win = payWindow(o);
+    // too little time left to pay: check Razorpay once (a payment may have just gone through), otherwise the order expires now
+    if (win.left_sec < 15) { try { await Razorpay.reconcile(db, o.order_code, { expire: win.left_sec === 0 }); } catch (e) { console.error('razorpay expiry:', e.message); } return res.status(409).json(EXPIRED); }
     let saved = null; try { saved = JSON.parse(o.raw_response || 'null'); } catch { saved = null; }
     let rid = saved?.rzpOrderId;
     if (!rid) {
@@ -146,7 +153,7 @@ export function customerRoutes(db) {
       db.prepare("UPDATE payments SET raw_response=?, updated_at=? WHERE merchant_order_id=? AND status='PENDING'").run(JSON.stringify({ rzpOrderId: rid, at: Date.now() }), new Date().toISOString(), o.order_code);
     }
     res.json({ key_id: config.razorpay.keyId, order_id: rid, amount: o.total_paise, currency: 'INR', name: 'Pakka Local', description: `Order ${o.order_code}`,
-      prefill: { contact: req.user.phone || '', name: req.user.name || '' }, test: config.gatewayTest });
+      prefill: { contact: req.user.phone || '', name: req.user.name || '' }, test: config.gatewayTest, expires_at: win.expires_at, timeout_sec: win.left_sec });
   }));
   // Razorpay step 2: the browser hands back the three values; the signature must match AND Razorpay must say the order is paid.
   r.post('/payments/razorpay/:code/verify', wrapA(async (req, res) => {
@@ -167,7 +174,7 @@ export function customerRoutes(db) {
     const o = myPayment(req); if (!o) return res.status(404).json({ error: 'Order not found.' });
     const t = Date.now(), fresh = o.provider === 'razorpay' && t - (lastAsk.get(o.order_code) || 0) < 2000;
     if (!fresh) { lastAsk.set(o.order_code, t); if (lastAsk.size > 5000) lastAsk.clear(); }
-    if (!fresh && config.onlinePayments && o.pay_status === 'PENDING' && ['phonepe', 'razorpay'].includes(o.provider)) { try { await (o.provider === 'razorpay' ? Razorpay : PhonePe).reconcile(db, o.order_code); } catch (e) { console.error(`${o.provider} status:`, e.message); } }
+    if (!fresh && config.onlinePayments && o.pay_status === 'PENDING' && ['phonepe', 'razorpay'].includes(o.provider)) { try { await (o.provider === 'razorpay' ? Razorpay : PhonePe).reconcile(db, o.order_code, { expire: true }); } catch (e) { console.error(`${o.provider} status:`, e.message); } }
     const now = myPayment(req); res.json({ order_status: now.status, payment_status: now.pay_status });
   }));
   // SANDBOX ONLY: stands in for the PhonePe checkout page + signed webhook while testing.
@@ -195,7 +202,9 @@ export function customerRoutes(db) {
       items_paise: o.items_base_paise + o.markup_paise, delivery_paise: o.delivery_paise, surge_paise: o.surge_paise, tax_paise: o.tax_paise, discount_paise: o.discount_paise, coupon_code: o.coupon_code, total_paise: o.total_paise, rejection_reason: o.rejection_reason };
     out.items = db.prepare('SELECT name,qty,customer_price_paise AS price_paise FROM order_items WHERE order_id=?').all(o.id);
     out.events = db.prepare("SELECT event_type,created_at FROM order_events WHERE order_id=? AND event_type IN ('PAYMENT_SUCCESS','RESTAURANT_ACCEPTED','PREPARING_STARTED','FOOD_READY','PICKED_UP','DELIVERED','RESTAURANT_REJECTED','RIDER_ACCEPTED') ORDER BY id").all(o.id);
-    out.payment = db.prepare('SELECT status FROM payments WHERE order_id=?').pluck().get(o.id);
+    const pay = db.prepare('SELECT status, created_at AS pay_at FROM payments WHERE order_id=?').get(o.id);
+    out.payment = pay?.status;
+    if (o.status === 'PAYMENT_PENDING' && pay?.status === 'PENDING') { const w = payWindow(pay); out.pay_expires_at = w.expires_at; out.pay_left_sec = w.left_sec; }   // the pay page counts down
     out.refund = db.prepare('SELECT status FROM refunds WHERE order_id=?').pluck().get(o.id) || null;
     out.refund_detail = customerRefund(db, o.id);
     // true while the arrival time is being recalculated from the delivery partner's live position

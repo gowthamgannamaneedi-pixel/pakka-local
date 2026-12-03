@@ -71,6 +71,7 @@ body.p-user .bottom button.on:before{content:'';position:absolute;top:0;left:30%
 .u-note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:#fff7ed;color:#7a3d00;font-size:.86rem;margin:12px 0}
 .u-note svg{width:18px;height:18px;flex:none;margin-top:1px}
 .u-note.info{background:#eef3ff;color:#1d4aa8}.u-note.bad{background:#fdecea;color:#a3221b}.u-note.ok{background:var(--u-green-l);color:var(--u-green-d)}
+.u-paytimer{display:flex;gap:10px;align-items:center;padding:11px 14px;border-radius:14px;background:#eef3ff;color:#1d4aa8;font-size:.88rem;margin:12px 0}.u-paytimer svg{width:20px;height:20px;flex:none}.u-paytimer b{font-variant-numeric:tabular-nums;font-size:1.02rem}.u-paytimer small{display:block;opacity:.8;font-size:.76rem;margin-top:1px}.u-paytimer.low{background:#fff7ed;color:#9a4300}.u-paytimer.over{background:#fdecea;color:#a3221b}
 
 /* ---------- home header ---------- */
 .u-head{position:sticky;top:0;z-index:20;background:#fff;margin:0 -16px;padding:10px 16px 10px;transition:box-shadow .2s}
