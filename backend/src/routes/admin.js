@@ -323,17 +323,21 @@ export function adminRoutes(db) {
   r.get('/restaurants', (req, res) => res.json({ restaurants: db.prepare(`SELECT r.*, COALESCE(s.is_open,0) AS is_open, (SELECT u.phone FROM restaurant_users ru JOIN users u ON u.id=ru.user_id WHERE ru.restaurant_id=r.id LIMIT 1) AS owner_phone FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id ORDER BY r.id`).all().map((x) => ({ ...x, location_status: x.pickup_lat == null ? 'missing' : x.location_confirmed_at ? 'confirmed' : 'unconfirmed', availability: Hours.availability(db, x.id), hours: Hours.weekOut(Hours.getHours(db, x.id)) }))
     .map(x => ({ ...x, balance: balances(db, 'restaurant', x.id) })) }));
   const rest = z.object({ name: z.string().trim().min(1).max(80), description: z.string().max(300).optional(), address: z.string().max(200).optional(), phone: z.string().max(20).optional(), cuisine: z.string().max(60).optional(),
-    commission_bps: z.number().int().min(0).max(5000), markup_paise: money.max(100000), packing_buffer_min: z.number().int().min(0).max(60).optional(), min_order_paise: money.optional(), free_delivery_above_paise: money.nullish(), admin_visible: z.boolean().optional(), approved: z.boolean().optional() });
+    commission_bps: z.number().int().min(0).max(5000), markup_paise: money.max(100000), packing_buffer_min: z.number().int().min(0).max(60).optional(), min_order_paise: money.optional(), free_delivery_above_paise: money.nullish(), admin_visible: z.boolean().optional(), image: z.string().max(5_000_000).optional(), logo: z.string().max(5_000_000).optional(), approved: z.boolean().optional() });
+  // restaurant photo (cover) and logo, uploaded by an admin (the owner can also change them in the restaurant portal)
+  const restPics = (id, d) => { if (d.image) db.prepare('UPDATE restaurants SET image_path=? WHERE id=?').run(saveUpload(d.image, { scope: 'public' }), id);
+    if (d.logo) db.prepare('UPDATE restaurants SET logo_path=? WHERE id=?').run(saveUpload(d.logo, { scope: 'public' }), id); };
   r.post('/restaurants', wrap((req, res) => { const d = parse(rest, req, res); if (!d) return;
     const id = db.prepare('INSERT INTO restaurants (name,description,address,phone,cuisine,commission_bps,markup_paise,packing_buffer_min,min_order_paise,free_delivery_above_paise,admin_visible,approved) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
       .run(d.name, d.description ?? null, d.address ?? null, d.phone ?? null, d.cuisine ?? null, d.commission_bps, d.markup_paise, d.packing_buffer_min ?? 5, d.min_order_paise ?? 0, d.free_delivery_above_paise || null, d.admin_visible ? 1 : 0, d.approved ? 1 : 0).lastInsertRowid;
+    restPics(id, d);
     audit(db, req, 'restaurant.create', 'restaurant', id); res.status(201).json({ id }); }));
   r.put('/restaurants/:id', wrap((req, res) => { const d = parse(rest.partial().extend({ name: z.string().trim().min(1).max(80) }), req, res); if (!d) return;
     const c = db.prepare('SELECT * FROM restaurants WHERE id=?').get(req.params.id); if (!c) return res.status(404).json({ error: 'Restaurant not found.' });
     const m = { ...c, ...d, free_delivery_above_paise: d.free_delivery_above_paise === undefined ? c.free_delivery_above_paise : (d.free_delivery_above_paise || null), admin_visible: d.admin_visible === undefined ? c.admin_visible : d.admin_visible ? 1 : 0, approved: d.approved === undefined ? c.approved : d.approved ? 1 : 0 };
     db.prepare('UPDATE restaurants SET name=?,description=?,address=?,phone=?,cuisine=?,commission_bps=?,markup_paise=?,packing_buffer_min=?,min_order_paise=?,free_delivery_above_paise=?,admin_visible=?,approved=? WHERE id=?')
       .run(m.name, m.description, m.address, m.phone, m.cuisine, m.commission_bps, m.markup_paise, m.packing_buffer_min, m.min_order_paise ?? 0, m.free_delivery_above_paise, m.admin_visible, m.approved, c.id);
-    audit(db, req, 'restaurant.update', 'restaurant', c.id, d); res.json({ ok: true }); }));
+    restPics(c.id, d); const { image, logo, ...logged } = d; audit(db, req, 'restaurant.update', 'restaurant', c.id, { ...logged, ...(image && { image: 'new photo' }), ...(logo && { logo: 'new logo' }) }); res.json({ ok: true }); }));
   // restaurant pickup point (start of the road-distance calculation). Entered by an admin; audited with old/new values.
   r.put('/restaurants/:id(\\d+)/pickup', wrap((req, res) => { const d = parse(z.object({ lat: z.number().min(-90).max(90).nullable(), lng: z.number().min(-180).max(180).nullable(), address: ADDR.optional() }).strict()
       .refine((x) => (x.lat == null) === (x.lng == null), 'Enter both latitude and longitude, or neither.').refine((x) => !(x.lat === 0 && x.lng === 0), 'That map point is not valid.'), req, res); if (!d) return;
