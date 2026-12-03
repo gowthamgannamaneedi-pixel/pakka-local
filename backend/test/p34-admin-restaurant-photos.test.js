@@ -41,3 +41,12 @@ test('"no picture" dishes: customers get the flag, home picture rows leave them 
   assert.equal((await W.call('PUT', `/api/admin/restaurants/${W.rest}/no-photo`, { item_ids: [W.item], on: true }, W.cust)).status, 403, 'admins only');
   assert.equal((await set(true, [999999])).body.updated, 0, 'other dishes untouched');
 });
+
+test('a full-size dish photo (over 100 KB) can be uploaded by an admin, like in the restaurant portal', async () => {
+  const id = W.db.prepare('SELECT id FROM restaurants ORDER BY id DESC LIMIT 1').pluck().get();
+  const it = W.db.prepare('SELECT id, name FROM food_items WHERE restaurant_id=? AND deleted=0 LIMIT 1').get(id);
+  const big = Buffer.concat([Buffer.from(PNG, 'base64'), Buffer.alloc(400_000)]).toString('base64');      // ~530 KB as JSON
+  const r = await W.call('PUT', `/api/admin/restaurants/${id}/menu/${it.id}`, { name: it.name, image: 'data:image/png;base64,' + big }, W.admin);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await W.call('PUT', `/api/admin/restaurants/${id}`, { name: 'Photo Cafe', logo: big }, W.admin)).status, 200, 'large logo too');
+});
