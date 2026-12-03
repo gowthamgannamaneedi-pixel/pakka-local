@@ -17,10 +17,11 @@ const jitter = (id) => { const d = Math.floor(Date.now() / DAY); let h = (id * 2
 
 export function homeDishes(db, { customerId = null, veg = false } = {}) {
   const open = new Set(db.prepare('SELECT id FROM restaurants WHERE approved=1 AND admin_visible=1').pluck().all().filter((id) => availability(db, id).open));
+  // home rows are picture cards: a dish set to show without a picture (and with no photo of its own) is left out of them
   const items = db.prepare(`SELECT f.id, f.restaurant_id, r.name AS restaurant, r.rating, f.name, f.diet, f.image_path, f.prep_time_min, c.name AS category,
       f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price_paise
     FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id LEFT JOIN food_categories c ON c.id=f.category_id
-    WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1 ORDER BY price_paise, f.name`).all()
+    WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1 AND NOT (f.no_photo=1 AND f.image_path IS NULL) ORDER BY price_paise, f.name`).all()
     .filter((x) => open.has(x.restaurant_id) && (!veg || x.diet === 'veg'));
   const since = (days) => new Date(Date.now() - days * DAY).toISOString();
   const countSince = (days) => new Map(db.prepare(`SELECT oi.food_item_id AS id, COUNT(DISTINCT oi.order_id) AS n FROM order_items oi JOIN orders o ON o.id=oi.order_id

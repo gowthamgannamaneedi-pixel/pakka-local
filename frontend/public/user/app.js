@@ -490,7 +490,7 @@
     const plates = [...new Set([...cats.map(([k]) => k), 'biryani', 'dosa', 'thali', 'momos', 'noodles'])].slice(0, 4).map(catPic);
     // photo slides: real dishes (with photos) from open kitchens, one per restaurant first, then more; plus real offers
     // any available dish of an open kitchen; its own photo, or the matching food photo when the restaurant has not uploaded one
-    const pool = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available)[k]; if (i && vegOk(i.diet)) pool.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
+    const pool = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available && (d.image_path || !d.no_photo))[k]; if (i && vegOk(i.diet)) pool.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
     const used = new Set(), feat = [...pool.filter(({ x }) => !used.has(x.id) && used.add(x.id)), ...pool].filter((v, k, a) => a.indexOf(v) === k).slice(0, 4);
     const photoSlide = ({ i, x, src }, k) => `<button class="u-ban u-pban" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(i.name)}" aria-label="${e(i.name)} from ${e(x.name)}">
         <img class="bg" src="${e(src)}" alt="" ${k ? 'loading="lazy"' : ''}><span class="shade"></span>
@@ -630,7 +630,7 @@
     if (need.length) Promise.all(need.map((id) => PL.api(`/api/public/restaurants/${id}/menu`).then((m) => { (S.menus ||= {})[id] = m.items; }).catch(() => { (S.menus ||= {})[id] = []; }))).then(() => { if ((S.sq || '').trim().toLowerCase() === q) runSearch(); });
     out.innerHTML = !rest.length && !dishes.length ? empty('search', `No results for “${e(S.sq.trim())}”`, 'Check the spelling or try a cuisine like biryani or dosa.')
       : `${rest.length ? `<div class="u-sec" style="margin-top:14px"><h2 style="font-size:1rem">Restaurants</h2></div>${rest.map((x) => `<button class="u-sres" data-act="sgo" data-path="/r/${x.id}">${img(coverOf(x))}<span class="txt"><b>${e(x.name)}</b><small>${x.rating ? `★ ${Number(x.rating).toFixed(1)} · ` : ''}${e(x.cuisine || '')}${x.is_open ? '' : ' · Closed'}</small></span><span class="ty">Restaurant</span></button>`).join('')}` : ''}
-         ${dishes.length ? `<div class="u-sec"><h2 style="font-size:1rem">Dishes</h2></div>${dishes.map(({ d, x, i }) => `<button class="u-sres" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(d)}">${i?.image_path ? img(pubImg(i.image_path)) : dishPic(d) ? img(dishPic(d)) : '<span class="ph"></span>'}<span class="txt"><b>${i ? dietMark(i.diet) + ' ' : ''}${e(d)}</b><small>${i ? `${rs(i.price_paise)} · ` : ''}in ${e(x.name)}${x.is_open ? '' : ' · Closed'}</small></span><span class="ty">Dish</span></button>`).join('')}` : ''}`; };
+         ${dishes.length ? `<div class="u-sec"><h2 style="font-size:1rem">Dishes</h2></div>${dishes.map(({ d, x, i }) => `<button class="u-sres" data-act="sgo" data-path="/r/${x.id}" data-mq="${e(d)}">${i?.image_path ? img(pubImg(i.image_path)) : !i?.no_photo && dishPic(d) ? img(dishPic(d)) : '<span class="ph"></span>'}<span class="txt"><b>${i ? dietMark(i.diet) + ' ' : ''}${e(d)}</b><small>${i ? `${rs(i.price_paise)} · ` : ''}in ${e(x.name)}${x.is_open ? '' : ' · Closed'}</small></span><span class="ty">Dish</span></button>`).join('')}` : ''}`; };
   document.addEventListener('input', (ev) => { if (ev.target.id === 's-q') { S.sq = ev.target.value; runSearch(); } });
   PL.actions['mood-q'] = (el) => { S.sq = el.dataset.q; PL.go('/search'); };      // mood card pick: open Search with that dish
   PL.actions.sq = (el) => { S.sq = el.dataset.q; const i = PL.$('#s-q'); if (i) i.value = S.sq; runSearch(); };
@@ -665,7 +665,7 @@
       ${groups.length > 1 ? `<button class="u-fab ${inThis ? 'up' : ''}" data-act="menu-sheet">${I('menu')} MENU</button>` : ''}
       ${inThis ? `<button class="u-cartbar" data-act="go" data-path="/cart"><span class="l"><b>${cartCount()} item${cartCount() > 1 ? 's' : ''} added</b><small>${rs(cartTotal())} · delivery charge shown in cart</small></span><span class="r">View cart ${I('chev')}</span></button>` : ''}`;
   }
-  const repPic = (i) => dishPic(i.name);
+  const repPic = (i) => (i.no_photo ? '' : dishPic(i.name));      // a dish set to "no picture" shows text only
   // friendly bill lines: fees other apps add that Pakka Local doesn't (a different line each day, our own words)
   // Only fees Pakka Local really never charges (no platform, packaging, convenience or small-cart fee exists in the app).
   const QUIPS = {

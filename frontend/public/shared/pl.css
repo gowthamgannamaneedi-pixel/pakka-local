@@ -901,3 +901,4 @@ body.r-alerting{overflow:hidden}
 .r-step .d-code .btn.lg{min-height:44px;font-size:.92rem;margin-top:8px}
 .r-step .r-bigb{min-height:44px;border-radius:12px;font-size:.9rem;border-width:1.5px}.r-step .r-bigb svg{width:18px;height:18px}
 .r-step .r-chat{min-height:40px;font-size:.88rem}
+.pl-nopic{display:grid;place-items:center;background:var(--tile);color:var(--mute);font-size:.68rem;font-weight:700;text-align:center;line-height:1.1}

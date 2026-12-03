@@ -838,5 +838,11 @@ ALTER TABLE riders ADD COLUMN area_at TEXT;`
     sql: `
 UPDATE restaurants SET description=NULL WHERE description='Staging test data. Safe to delete.';
 UPDATE food_items SET deleted=1, available=0 WHERE name GLOB 'TEST *' AND deleted=0;`
+  },
+  {
+    // A dish can be shown without any picture (name, price and veg mark only) instead of a sample photo, e.g. when its
+    // photo would look the same as another dish's. Its own uploaded photo, if any, still shows.
+    id: 'p34_001_dish_no_photo',
+    sql: `ALTER TABLE food_items ADD COLUMN no_photo INTEGER NOT NULL DEFAULT 0 CHECK (no_photo IN (0,1));`
   }
 ];

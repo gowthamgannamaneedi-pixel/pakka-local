@@ -254,6 +254,12 @@ export function adminRoutes(db) {
     const upd = db.prepare('UPDATE food_items SET markup_paise=? WHERE id=? AND restaurant_id=? AND deleted=0');
     const n = db.transaction(() => d.item_ids.reduce((c, id) => c + upd.run(d.markup_paise, id, rid).changes, 0))();
     audit(db, req, 'menu.markup', 'restaurant', rid, { items: n, markup_paise: d.markup_paise }); res.json({ ok: true, updated: n }); }));
+  // "No picture" for selected dishes: they show name, price and veg mark only (no sample photo) until a photo is uploaded
+  r.put('/restaurants/:rid(\\d+)/no-photo', wrap((req, res) => {
+    const d = parse(z.object({ item_ids: z.array(z.number().int().positive()).min(1).max(1000), on: z.boolean() }), req, res); if (!d) return;
+    const rid = Number(req.params.rid), upd = db.prepare('UPDATE food_items SET no_photo=? WHERE id=? AND restaurant_id=? AND deleted=0');
+    const n = db.transaction(() => d.item_ids.reduce((c, id) => c + upd.run(d.on ? 1 : 0, id, rid).changes, 0))();
+    audit(db, req, 'menu.no_photo', 'restaurant', rid, { items: n, on: d.on }); res.json({ ok: true, updated: n }); }));
   // Import menu: many dishes at once from a pasted list (Category, Dish, Price, Diet, Prep_min). check=true only counts.
   r.post('/restaurants/:rid(\\d+)/menu-import', wrap((req, res) => {
     const d = parse(z.object({ csv: z.string().max(200_000), check: z.boolean().optional() }), req, res); if (!d) return;

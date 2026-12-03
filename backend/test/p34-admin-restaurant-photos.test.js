@@ -24,3 +24,20 @@ test('admin creates a restaurant with photo and logo, imports the menu and adds 
   assert.ok(W.db.prepare('SELECT image_path FROM food_items WHERE restaurant_id=?').pluck().all(id).every(Boolean));
   assert.equal(W.db.prepare("SELECT diet FROM food_items WHERE restaurant_id=? AND name LIKE 'Fried Rice%'").pluck().get(id), 'egg');
 });
+
+test('"no picture" dishes: customers get the flag, home picture rows leave them out, a real photo still shows', async () => {
+  W.db.prepare('UPDATE food_items SET image_path=NULL, base_price_paise=9000 WHERE id=?').run(W.item);
+  const home = async () => (await W.call('GET', '/api/public/home-dishes')).body.budget.some((x) => x.id === W.item);
+  assert.equal(await home(), true, 'shown before');
+  const set = (on, ids = [W.item]) => W.call('PUT', `/api/admin/restaurants/${W.rest}/no-photo`, { item_ids: ids, on }, W.admin);
+  assert.equal((await set(true)).body.updated, 1);
+  const menu = (await W.call('GET', `/api/public/restaurants/${W.rest}/menu`)).body;
+  assert.equal(menu.items.find((i) => i.id === W.item).no_photo, 1);
+  assert.equal(await home(), false, 'not on picture rows');
+  W.db.prepare("UPDATE food_items SET image_path='x.png' WHERE id=?").run(W.item);
+  assert.equal(await home(), true, 'its own photo still shows');
+  W.db.prepare('UPDATE food_items SET image_path=NULL WHERE id=?').run(W.item);
+  assert.equal((await set(false)).body.updated, 1); assert.equal(await home(), true);
+  assert.equal((await W.call('PUT', `/api/admin/restaurants/${W.rest}/no-photo`, { item_ids: [W.item], on: true }, W.cust)).status, 403, 'admins only');
+  assert.equal((await set(true, [999999])).body.updated, 0, 'other dishes untouched');
+});
