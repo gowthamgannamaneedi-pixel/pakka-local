@@ -56,3 +56,103 @@ export function runCleanup(db, { keepIds = [] } = {}) {
   }
   return out;
 }
+
+// ---------- full removal (asked for by the owner, 2026-12-04) ----------
+// Removes the listed test items completely, together with every order they are part of: orders placed by a test customer
+// or at a test restaurant are deleted with all their records (items, payments, refunds, ledger entries, ratings...), so
+// restaurant and rider balances change. Real orders that a test rider delivered stay; only the rider is taken off them.
+// Records that are append-only by design (the admin action log, rider verification history) are never deleted: an
+// account whose verification history must stay is emptied instead (name and number removed, switched off).
+// Runs in one transaction; dryRun rolls it back and only reports what would change.
+const PK = (db, t) => (db.prepare(`PRAGMA table_info("${t}")`).all().find((c) => c.pk === 1) || {}).name || 'rowid';
+const APPEND_ONLY = new Set(['audit_logs', 'rider_verification_history']);
+function fkMap(db) {
+  const kids = {};
+  for (const t of db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").pluck().all()) {
+    const cols = db.prepare(`PRAGMA table_info("${t}")`).all();
+    for (const f of db.prepare(`PRAGMA foreign_key_list("${t}")`).all()) {
+      const c = cols.find((x) => x.name === f.from);
+      (kids[f.table] ||= []).push({ table: t, from: f.from, to: f.to, nullable: !c.notnull && !c.pk });
+    }
+  }
+  return kids;
+}
+const chunks = (a, n = 400) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+const qs = (a) => a.map(() => '?').join(',');
+
+export function purgeTestData(db, { keepIds = [], dryRun = false } = {}) {
+  const p = cleanupPreview(db, { keepIds });
+  const U = p.users.map((u) => u.id), R = p.restaurants.map((r) => r.id), L = p.places.map((l) => l.id);
+  const kids = fkMap(db), counts = {}, bump = (k, n) => { if (n) counts[k] = (counts[k] || 0) + n; };
+  const blocked = new Set();                                            // users kept (emptied) because append-only rows need them
+  if (U.length) for (const id of db.prepare(`SELECT rider_id FROM rider_verification_history WHERE rider_id IN (${qs(U)}) UNION SELECT admin_id FROM rider_verification_history WHERE admin_id IN (${qs(U)})`).pluck().all(...U, ...U)) blocked.add(id);
+  const del = (table, keys) => {
+    if (!keys.length) return;
+    if (APPEND_ONLY.has(table)) throw new Error(`refusing to delete from ${table}`);
+    const pk = PK(db, table);
+    for (const ch of kids[table] || []) {
+      const to = ch.to || pk;
+      for (const part of chunks(keys)) {
+        const vals = to === pk ? part : db.prepare(`SELECT "${to}" FROM "${table}" WHERE "${pk}" IN (${qs(part)})`).pluck().all(...part);
+        if (!vals.length) continue;
+        // a test person's link on someone else's record is cleared (e.g. the rider on a real order); everything else that
+        // belongs to a deleted row goes with it
+        if ((table === 'users' || table === 'delivery_locations') && ch.nullable) { bump(`${ch.table}.${ch.from} cleared`, db.prepare(`UPDATE "${ch.table}" SET "${ch.from}"=NULL WHERE "${ch.from}" IN (${qs(vals)})`).run(...vals).changes); continue; }
+        const cpk = PK(db, ch.table);
+        del(ch.table, db.prepare(`SELECT "${cpk}" FROM "${ch.table}" WHERE "${ch.from}" IN (${qs(vals)})`).pluck().all(...vals));
+      }
+    }
+    for (const part of chunks(keys)) bump(table, db.prepare(`DELETE FROM "${table}" WHERE "${pk}" IN (${qs(part)})`).run(...part).changes);
+  };
+  const balancesOf = () => {
+    const rows = db.prepare("SELECT account_type t, account_id id, SUM(amount_paise) s FROM platform_transactions WHERE account_type IN ('restaurant','rider') GROUP BY 1,2").all();
+    return Object.fromEntries(rows.map((r) => [`${r.t}:${r.id}`, r.s]));
+  };
+  const nameOf = (t, id) => (t === 'restaurant' ? db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(id) : db.prepare('SELECT name FROM users WHERE id=?').pluck().get(id)) || `#${id}`;
+  let out, keptPlaces = [];
+  const run = db.transaction(() => {
+    const before = balancesOf(), names = {};
+    for (const k of Object.keys(before)) { const [t, id] = k.split(':'); names[k] = nameOf(t, Number(id)); }
+    // 1. orders of test customers and test restaurants, with all their records (notifications point at orders without a key)
+    const O = [...new Set([...(U.length ? db.prepare(`SELECT id FROM orders WHERE customer_id IN (${qs(U)})`).pluck().all(...U) : []),
+      ...(R.length ? db.prepare(`SELECT id FROM orders WHERE restaurant_id IN (${qs(R)})`).pluck().all(...R) : [])])];
+    for (const part of chunks(O)) del('notifications', db.prepare(`SELECT id FROM notifications WHERE order_id IN (${qs(part)})`).pluck().all(...part));
+    del('orders', O);
+    // 2. money and links kept by number (no key): ledger and cash-outs of test riders/restaurants, other references cleared
+    const riders = p.users.filter((u) => u.role === 'rider').map((u) => u.id);
+    for (const [t, ids] of [['rider', riders], ['restaurant', R]]) if (ids.length) {
+      del('cashout_requests', db.prepare(`SELECT id FROM cashout_requests WHERE account_type=? AND account_id IN (${qs(ids)})`).pluck().all(t, ...ids));
+      bump('platform_transactions', db.prepare(`DELETE FROM platform_transactions WHERE account_type=? AND account_id IN (${qs(ids)})`).run(t, ...ids).changes);
+    }
+    if (U.length) {
+      bump('coupon_redemptions', db.prepare(`DELETE FROM coupon_redemptions WHERE customer_id IN (${qs(U)})`).run(...U).changes);
+      for (const [t, c] of [['order_events', 'actor_user_id'], ['refund_events', 'actor_user_id'], ['refunds', 'reviewed_by'], ['coupons', 'created_by'], ['restaurants', 'location_confirmed_by']])
+        bump(`${t}.${c} cleared`, db.prepare(`UPDATE ${t} SET ${c}=NULL WHERE ${c} IN (${qs(U)})`).run(...U).changes);
+    }
+    if (L.length) bump('customers.default_location_id cleared', db.prepare(`UPDATE customers SET default_location_id=NULL WHERE default_location_id IN (${qs(L)})`).run(...L).changes);
+    // 3. the restaurants, places and accounts themselves
+    // a place that real orders were delivered to stays (switched off): an order's destination is fixed once it is paid
+    keptPlaces = L.length ? db.prepare(`SELECT DISTINCT delivery_location_id FROM orders WHERE delivery_location_id IN (${qs(L)})`).pluck().all(...L) : [];
+    del('restaurants', R); del('delivery_locations', L.filter((id) => !keptPlaces.includes(id)));
+    const camps = U.length ? db.prepare(`SELECT id FROM campaigns WHERE created_by IN (${qs(U)})`).pluck().all(...U) : [];
+    if (camps.length) bump('notifications.campaign_id cleared', db.prepare(`UPDATE notifications SET campaign_id=NULL WHERE campaign_id IN (${qs(camps)})`).run(...camps).changes);
+    const gone = U.filter((id) => !blocked.has(id));
+    del('users', gone);
+    // accounts whose verification history must stay: emptied, switched off, number freed
+    for (const id of blocked) {
+      for (const [t, c] of [['push_subscriptions', 'user_id'], ['notifications', 'user_id'], ['rider_phone_otps', 'rider_id'], ['rider_earnings', 'rider_id'], ['rider_assignments', 'rider_id'], ['rider_payouts', 'rider_id'], ['restaurant_users', 'user_id'], ['rider_locations', 'rider_id'], ['customer_addresses', 'customer_id']])
+        del(t, db.prepare(`SELECT "${PK(db, t)}" FROM ${t} WHERE ${c}=?`).pluck().all(id));
+      bump('orders.rider_id cleared', db.prepare('UPDATE orders SET rider_id=NULL WHERE rider_id=?').run(id).changes);
+      db.prepare("UPDATE users SET name='Removed test account', phone='removed-'||id, email=NULL, password_hash=NULL, active=0, token_version=token_version+1 WHERE id=?").run(id);
+    }
+    const after = balancesOf();
+    const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => (before[k] || 0) !== (after[k] || 0) && names[k] && !(k.startsWith('rider:') && riders.includes(Number(k.split(':')[1]))) && !(k.startsWith('restaurant:') && R.includes(Number(k.split(':')[1]))))
+      .map((k) => ({ account: names[k], type: k.split(':')[0], before_paise: before[k] || 0, after_paise: after[k] || 0 }));
+    out = { orders: O.length, deleted_accounts: p.users.filter((u) => !blocked.has(u.id)).map((u) => ({ role: u.role, name: u.name, phone: u.phone })),
+      emptied_accounts: p.users.filter((u) => blocked.has(u.id)).map((u) => ({ role: u.role, name: u.name, phone: u.phone })),
+      restaurants: p.restaurants.map((r) => r.name), places: p.places.filter((l) => !keptPlaces.includes(l.id)).map((l) => l.name), kept_places: p.places.filter((l) => keptPlaces.includes(l.id)).map((l) => l.name), counts, balance_changes: changed };
+    if (dryRun) throw Object.assign(new Error('dry run'), { dry: true });
+  });
+  try { run(); } catch (e) { if (!e.dry) throw e; }
+  return out;
+}

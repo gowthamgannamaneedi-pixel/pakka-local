@@ -644,7 +644,21 @@
         ${c.restaurants.map((r) => `<li><span class="tm-badge">Restaurant</span> ${e(r.name)}</li>`).join('')}${c.places.map((l) => `<li><span class="tm-badge">Delivery place</span> ${e(l.name)}</li>`).join('')}</ul>
         ${c.kept?.length ? `<div class="banner warn mt2" style="margin-bottom:0"><b>Kept (real restaurant):</b> ${c.kept.map((u) => `${e(u.restaurant)}’s login ${e(ph10(u.phone || ''))}`).join(', ')} uses a test number, so it is not removed. Change it to the owner’s real mobile number in Restaurants → Logins.</div>` : ''}
         <p class="small mute">A full backup is taken first. Each item is deleted permanently; items with past orders are switched off instead so your order history stays intact. Deleting cannot be undone (only by restoring the backup).</p>
-        <button class="btn danger solid" data-act="cu-run">Back up and remove ${n} test item${n > 1 ? 's' : ''}</button>` : '<p class="small ok-t mt2">No test data left. ✓</p>'}</div>`; };
+        <button class="btn danger solid" data-act="cu-run">Back up and remove ${n} test item${n > 1 ? 's' : ''}</button>
+        <button class="btn danger mt" data-act="cu-full">Delete completely, with their orders…</button>` : '<p class="small ok-t mt2">No test data left. ✓</p>'}</div>`; };
+  // full removal: shows exactly what goes (orders, accounts, balance changes) before asking for the password
+  const fullList = (r) => `<ul class="cu-list">${r.deleted_accounts.map((u) => `<li><span class="tm-badge">${e(ROLE_NAME[u.role] || u.role)}</span> ${e(u.name || '')} <span class="mute">${e(ph10(u.phone || ''))}</span> — <b>deleted</b></li>`).join('')}
+      ${r.emptied_accounts.map((u) => `<li><span class="tm-badge">${e(ROLE_NAME[u.role] || u.role)}</span> ${e(u.name || '')} — <b>emptied</b> <span class="mute">(name and number removed; its verification record must stay)</span></li>`).join('')}
+      ${r.restaurants.map((x) => `<li><span class="tm-badge">Restaurant</span> ${e(x)} — <b>deleted</b></li>`).join('')}${r.places.map((x) => `<li><span class="tm-badge">Delivery place</span> ${e(x)} — <b>deleted</b></li>`).join('')}
+      ${(r.kept_places || []).map((x) => `<li><span class="tm-badge">Delivery place</span> ${e(x)} — <b>kept, switched off</b> <span class="mute">(real orders were delivered there)</span></li>`).join('')}</ul>`;
+  const balList = (r) => r.balance_changes.length ? `<p class="small mt2"><b>Balances that change:</b></p><ul class="cu-list">${r.balance_changes.map((b) => `<li>${e(b.account)} <span class="mute">(${e(b.type)})</span>: ${rs(b.before_paise)} → <b>${rs(b.after_paise)}</b></li>`).join('')}</ul>` : '';
+  PL.actions['cu-full'] = async () => { let r; try { r = await A('/cleanup/full'); } catch (x) { return PL.toast(x.message, true); }
+    PL.modal(`<h3>Delete test data completely?</h3><p class="small mute">${r.orders} order${r.orders === 1 ? '' : 's'} placed by test customers or at test restaurants are deleted with all their records (items, payments, refunds, earnings). Real orders that a test rider delivered stay; only the rider is taken off them. The admin action log is never deleted.</p>${fullList(r)}${balList(r)}
+      <p class="small mute">A full backup is taken first. This cannot be undone except by restoring that backup.</p><div class="row" style="gap:8px"><button class="btn" data-act="close-modal">Go back</button><button class="btn danger solid" data-act="cu-full-go">Back up and delete everything</button></div>`); };
+  PL.actions['cu-full-go'] = async () => { await PL.closeModalAsync();
+    const r = await PL.reauth('Confirm with your password', (a) => P('/cleanup/full', a)); if (!r) return;
+    PL.modal(`<h3>Test data deleted</h3><p class="small mute">Backup saved first: ${e(r.backup)} · ${r.orders} order${r.orders === 1 ? '' : 's'} removed</p>${fullList(r)}${balList(r)}<button class="btn block mt" data-act="close-modal">Done</button>`);
+    PL.rerender(); };
   PL.actions['cu-run'] = async () => {
     if (!(await PL.confirm('Remove all listed test data?', 'Delete test data', { text: 'A backup is taken first. Deleted items cannot be brought back except from that backup.', danger: true }))) return;
     await PL.closeModalAsync();

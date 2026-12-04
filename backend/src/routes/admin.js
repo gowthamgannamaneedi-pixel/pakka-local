@@ -8,7 +8,7 @@ import * as Locs from '../services/locations.js';
 import * as Pricing from '../services/distancePricing.js';
 import * as Routing from '../services/routing.js';
 import { autoStatus } from '../services/daily.js';
-import { cleanupPreview, runCleanup } from '../services/cleanup.js';
+import { cleanupPreview, runCleanup, purgeTestData } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
 import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
@@ -515,6 +515,15 @@ export function adminRoutes(db) {
   // production clean-up of test / demo data (main admin only; password confirmation; full backup first)
   const keepSelf = (req) => [req.user.id, ...db.prepare('SELECT id FROM users WHERE phone=?').pluck().all(mainPhone() || '')];
   r.get('/cleanup', (req, res) => { if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY }); res.json(cleanupPreview(db, { keepIds: keepSelf(req) })); });
+  // full removal of the test items with all their orders (preview first; main admin, password, backup first)
+  r.get('/cleanup/full', wrap((req, res) => { if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY }); res.json(purgeTestData(db, { keepIds: keepSelf(req), dryRun: true })); }));
+  r.post('/cleanup/full', fresh, wrap(async (req, res) => {
+    if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
+    let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
+    const out = purgeTestData(db, { keepIds: keepSelf(req) });
+    audit(db, req, 'cleanup.test_data_full', 'system', null, { orders: out.orders, accounts: out.deleted_accounts.length, emptied: out.emptied_accounts.length, restaurants: out.restaurants.length, places: out.places.length, backup: backup.split(/[\/]/).pop() });
+    res.json({ ok: true, backup: backup.split(/[\/]/).pop(), ...out });
+  }));
   r.post('/cleanup', fresh, wrap(async (req, res) => {
     if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
     let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
