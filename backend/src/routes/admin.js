@@ -526,6 +526,25 @@ export function adminRoutes(db) {
   }));
   // fresh start before launch: all orders and money records go, every account and restaurant stays (main admin, password, backup first)
   r.get('/fresh-start', wrap((req, res) => { if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY }); res.json(freshStart(db, { dryRun: true })); }));
+  // Delete a restaurant that never had real orders (main admin, password, typed name, backup first). Restaurants with orders, payouts,
+  // ratings or coupons are refused: hide them instead. Owner logins are switched off and signed out, not deleted.
+  r.post('/restaurants/:id(\\d+)/delete', fresh, wrap(async (req, res) => {
+    if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
+    const rest = db.prepare('SELECT id,name FROM restaurants WHERE id=?').get(req.params.id); if (!rest) return res.status(404).json({ error: 'Restaurant not found.' });
+    if (String(req.body?.confirm ?? '').trim() !== rest.name) return res.status(400).json({ error: `Type the restaurant name (${rest.name}) to confirm.` });
+    const n = (t) => db.prepare(`SELECT COUNT(*) FROM ${t} WHERE restaurant_id=?`).pluck().get(rest.id);
+    const blockers = ['orders', 'restaurant_payouts', 'restaurant_commissions', 'order_ratings', 'coupons'].filter((t) => n(t) > 0);
+    if (blockers.length) return res.status(409).json({ error: `This restaurant has ${blockers.join(', ').replace(/_/g, ' ')} on record, so it cannot be deleted. Hide it from customers instead.`, code: 'HAS_HISTORY' });
+    let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
+    const owners = db.prepare('SELECT user_id FROM restaurant_users WHERE restaurant_id=?').pluck().all(rest.id);
+    const out = db.transaction(() => {
+      for (const u of owners) db.prepare('UPDATE users SET active=0, token_version=token_version+1 WHERE id=?').run(u);
+      const c = {}; for (const t of ['restaurant_users', 'food_items', 'food_categories', 'restaurant_hours', 'restaurant_operating_status', 'surge_charge_requests']) c[t] = db.prepare(`DELETE FROM ${t} WHERE restaurant_id=?`).run(rest.id).changes;
+      db.prepare('DELETE FROM restaurants WHERE id=?').run(rest.id); return c;
+    })();
+    audit(db, req, 'restaurant.delete', 'restaurant', rest.id, { name: rest.name, removed: out, owner_logins_switched_off: owners.length, backup: backup.split(/[\/]/).pop() });
+    res.json({ ok: true, name: rest.name, removed: out, owner_logins_switched_off: owners.length });
+  }));
   r.post('/fresh-start', fresh, wrap(async (req, res) => {
     if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
     if (req.body?.confirm !== 'FRESH START') return res.status(400).json({ error: 'Type FRESH START to confirm.' });
