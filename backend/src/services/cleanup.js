@@ -157,3 +157,47 @@ export function purgeTestData(db, { keepIds = [], dryRun = false } = {}) {
   try { run(); } catch (e) { if (!e.dry) throw Object.assign(new Error('Nothing was changed. The database refused one step: ' + e.message), { status: 500 }); }
   return out;
 }
+// ---------- fresh start (asked for by the owner, 2026-12-04, before launch) ----------
+// Deletes all activity from the testing period: every order with its items, payments, refunds, ratings, chats and
+// delivery records, all ledger entries, payouts and cash-outs, notifications, campaigns, support tickets, expenses and
+// one-time codes. Keeps every account and its login (admins, restaurants, customers, delivery partners), restaurants,
+// menus, photos, hours, saved addresses, delivery places, coupons, settings and notification devices. Restaurant
+// ratings go back to none. The append-only records (admin action log, rider verification history) are never touched.
+// One transaction; dryRun rolls back and only reports the counts.
+export const FRESH_WIPE = ['orders', 'order_items', 'order_events', 'order_messages', 'order_ratings', 'payments', 'refunds', 'refund_events',
+  'pickup_otps', 'delivery_verifications', 'rider_assignments', 'rider_earnings', 'rider_payouts', 'restaurant_payouts', 'restaurant_commissions',
+  'platform_transactions', 'cashout_requests', 'cashout_proofs', 'coupon_redemptions', 'notifications', 'push_deliveries', 'campaigns',
+  'support_tickets', 'support_messages', 'surge_charge_requests', 'operating_expenses', 'rider_locations', 'route_cache', 'otp_challenges',
+  'email_otp_challenges', 'rider_phone_otps', 'otp_blocks', 'admin_reset_codes', 'admin_verify_codes', 'launch_signups'];
+export function freshStart(db, { dryRun = false } = {}) {
+  const have = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").pluck().all());
+  const wipe = FRESH_WIPE.filter((t) => have.has(t));
+  for (const t of wipe) if (APPEND_ONLY.has(t)) throw new Error(`refusing to delete from ${t}`);
+  const kids = fkMap(db), inWipe = new Set(wipe);
+  // a kept table must never point at a wiped one (it would lose its row or block the delete)
+  for (const t of wipe) for (const k of kids[t] || []) if (!inWipe.has(k.table)) {
+    const n = db.prepare(`SELECT COUNT(*) FROM "${k.table}" WHERE "${k.from}" IS NOT NULL`).pluck().get();
+    if (n) throw Object.assign(new Error(`${k.table}.${k.from} still points at ${t}; nothing was changed`), { status: 500 });
+  }
+  const counts = Object.fromEntries(wipe.map((t) => [t, db.prepare(`SELECT COUNT(*) FROM "${t}"`).pluck().get()]));
+  const kept = Object.fromEntries(['users', 'restaurants', 'food_items', 'customer_addresses', 'delivery_locations', 'coupons', 'push_subscriptions', 'audit_logs']
+    .filter((t) => have.has(t)).map((t) => [t, db.prepare(`SELECT COUNT(*) FROM "${t}"`).pluck().get()]));
+  const out = { counts, kept, total: Object.values(counts).reduce((a, b) => a + b, 0) };
+  const run = db.transaction(() => {
+    const left = new Set(wipe);
+    while (left.size) {      // children first: a table goes once no other remaining table points at it
+      const next = [...left].find((t) => !(kids[t] || []).some((k) => k.table !== t && left.has(k.table)));
+      if (!next) throw new Error('circular references between tables');
+      const selfRef = (kids[next] || []).filter((k) => k.table === next);
+      for (const k of selfRef) if (k.nullable) db.prepare(`UPDATE "${next}" SET "${k.from}" = NULL`).run();
+      db.prepare(`DELETE FROM "${next}"`).run(); left.delete(next);
+    }
+    if (have.has('sqlite_sequence')) db.prepare(`DELETE FROM sqlite_sequence WHERE name IN (${qs(wipe)})`).run(...wipe);      // order numbers start again
+    const rc = db.prepare("PRAGMA table_info(restaurants)").all(); const dflt = (c) => rc.find((x) => x.name === c)?.dflt_value ?? 'NULL';
+    db.prepare(`UPDATE restaurants SET rating = ${dflt('rating')}, rating_count = ${dflt('rating_count')}`).run();
+    if (have.has('riders')) db.prepare('UPDATE riders SET is_online = 0').run();
+    if (dryRun) throw Object.assign(new Error('dry run'), { dry: true });
+  });
+  try { run(); } catch (e) { if (!e.dry) throw Object.assign(new Error('Nothing was changed. The database refused one step: ' + e.message), { status: e.status || 500 }); }
+  return out;
+}

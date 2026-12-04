@@ -8,7 +8,7 @@ import * as Locs from '../services/locations.js';
 import * as Pricing from '../services/distancePricing.js';
 import * as Routing from '../services/routing.js';
 import { autoStatus } from '../services/daily.js';
-import { cleanupPreview, runCleanup, purgeTestData } from '../services/cleanup.js';
+import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
 import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
@@ -522,6 +522,16 @@ export function adminRoutes(db) {
     let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
     const out = purgeTestData(db, { keepIds: keepSelf(req) });
     audit(db, req, 'cleanup.test_data_full', 'system', null, { orders: out.orders, accounts: out.deleted_accounts.length, emptied: out.emptied_accounts.length, restaurants: out.restaurants.length, places: out.places.length, backup: backup.split(/[\/]/).pop() });
+    res.json({ ok: true, backup: backup.split(/[\/]/).pop(), ...out });
+  }));
+  // fresh start before launch: all orders and money records go, every account and restaurant stays (main admin, password, backup first)
+  r.get('/fresh-start', wrap((req, res) => { if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY }); res.json(freshStart(db, { dryRun: true })); }));
+  r.post('/fresh-start', fresh, wrap(async (req, res) => {
+    if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
+    if (req.body?.confirm !== 'FRESH START') return res.status(400).json({ error: 'Type FRESH START to confirm.' });
+    let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
+    const out = freshStart(db);
+    audit(db, req, 'cleanup.fresh_start', 'system', null, { deleted: out.total, orders: out.counts.orders || 0, backup: backup.split(/[\/]/).pop() });
     res.json({ ok: true, backup: backup.split(/[\/]/).pop(), ...out });
   }));
   r.post('/cleanup', fresh, wrap(async (req, res) => {
