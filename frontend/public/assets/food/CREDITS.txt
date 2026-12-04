@@ -118,3 +118,22 @@ dish/ferrero-rocher-bowl.jpg: "Free chocolate truffles image" by rawpixel, CC0 1
 dish/banana-chocolate-bowl.jpg: "Free banana split dessert image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5913643/image-public-domain-fruit-food
 dish/strawberry-chocolate-bowl.jpg: "Strawberry cupcake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6083955/strawberry-cupcake
 dish/strawberry-banana-chocolate-bowl.jpg: "Free healthy smoothie bowl fruits" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5917223/image-public-domain-hand-green
+# Prince Fast Food Center dish photos (cropped and colour-adjusted; licences as listed)
+prince/chicken-rice.jpg: "Fried rice with chicken (17234644521).jpg" by Vee Satayamas from Bangkok, Thailand, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Fried_rice_with_chicken_(17234644521).jpg
+prince/double-egg-rice.jpg: "Fried rice with egg.jpg" by ProjectManhattan, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Fried_rice_with_egg.jpg
+prince/egg-rice.jpg: "Eggs and Green peppers fried rice (9123923411).jpg" by Kakei.R, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Eggs_and_Green_peppers_fried_rice_(9123923411).jpg
+prince/veg-rice.jpg: "Kerala vegetable fried rice 2.jpg" by Ganesh Mohan T, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Kerala_vegetable_fried_rice_2.jpg
+prince/veg-manchuria-rice.jpg: "Homemade Veg Manchurian and fried rice.jpg" by Nehabca24, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Homemade_Veg_Manchurian_and_fried_rice.jpg
+prince/jeera-rice.jpg: "Jeera Rice Recipe - A Main Course Recipe From Indian Cuisine By Sonia Goyal.jpg" by Sonia Goyal Jaipur, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Jeera_Rice_Recipe_-_A_Main_Course_Recipe_From_Indian_Cuisine_By_Sonia_Goyal.jpg
+prince/double-egg-chicken-rice.jpg: "Fried rice with chicken and egg.jpg" by daSupremo, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Fried_rice_with_chicken_and_egg.jpg
+prince/chicken-noodles.jpg: "Chicken noodles with sauce.jpg" by AdhiRajamanickam, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chicken_noodles_with_sauce.jpg
+prince/double-egg-noodles.jpg: "Noodles with egg.jpg" by Bukky658, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Noodles_with_egg.jpg
+prince/egg-noodles.jpg: "Egg noodles-MB28.jpg" by Rajeeb Dutta, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Egg_noodles-MB28.jpg
+prince/veg-noodles.jpg: "Hakka Noodles.JPG" by Aparna Balasubramanian, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Hakka_Noodles.JPG
+prince/veg-manchuria-noodles.jpg: "Indian Cuisine (101) 05.jpg" by AmanAgrahari01, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Indian_Cuisine_(101)_05.jpg
+prince/jeera-noodles.jpg: "Hakka Noodles Veg.jpg" by Farhana Sayyed, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Hakka_Noodles_Veg.jpg
+prince/double-egg-chicken-noodles.jpg: "Chicken Chow mein 1.jpg" by Gaurav Dhwaj Khadka, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chicken_Chow_mein_1.jpg
+prince/chicken-65.jpg: "Chicken 65 (Dish).jpg" by Amiyashrivastava, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Chicken_65_(Dish).jpg
+prince/chicken-manchuria.jpg: "Manchurain.jpg" by Wind Hashira, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Manchurain.jpg
+prince/chilly-chicken.jpg: "Chicken Chilli.JPG" by Vikramdewangan22889, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chicken_Chilli.JPG
+prince/veg-manchuria.jpg: "Manchurian.jpg" by Mahato Rohit, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Manchurian.jpg
