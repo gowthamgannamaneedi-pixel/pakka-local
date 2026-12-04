@@ -12,7 +12,9 @@ const n = (t) => W.db.prepare(`SELECT COUNT(*) FROM ${t}`).pluck().get();
 test('fresh start wipes testing activity and keeps every account', async () => {
   await W.paidOrder(); await W.paidOrder();
   assert.ok(n('orders') >= 2 && n('payments') >= 2 && n('notifications') > 0);
-  const keep = ['users', 'customers', 'riders', 'restaurants', 'food_items', 'delivery_locations', 'customer_addresses', 'app_settings', 'rider_verification_history'].map((t) => [t, n(t)]);
+  W.db.prepare("INSERT INTO push_subscriptions (user_id, endpoint, keys_json) VALUES (?, 'https://push.example/1', '{}')").run(W.custId);
+  W.db.prepare("INSERT INTO notifications (event_id, user_id, category, title, body) VALUES ('t-hello', ?, 'promotional', 'Hello', 'Not about an order')").run(W.custId);
+  const keep = ['users', 'customers', 'riders', 'restaurants', 'food_items', 'delivery_locations', 'customer_addresses', 'rider_verification_history', 'push_subscriptions', 'campaigns', 'support_tickets', 'operating_expenses', 'coupons'].map((t) => [t, n(t)]);
   const audits = n('audit_logs');
 
   const pre = await W.call('GET', '/api/admin/fresh-start', null, W.admin);
@@ -24,7 +26,9 @@ test('fresh start wipes testing activity and keeps every account', async () => {
 
   const r = await W.call('POST', '/api/admin/fresh-start', { reauth_password: PW, confirm: 'FRESH START' }, W.admin);
   assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok(r.body.backup);
-  for (const t of ['orders', 'order_items', 'payments', 'platform_transactions', 'notifications', 'order_events', 'rider_assignments']) assert.equal(n(t), 0, t);
+  for (const t of ['orders', 'order_items', 'payments', 'platform_transactions', 'order_events', 'rider_assignments']) assert.equal(n(t), 0, t);
+  assert.equal(W.db.prepare('SELECT COUNT(*) FROM notifications WHERE order_id IS NOT NULL').pluck().get(), 0);
+  assert.equal(W.db.prepare("SELECT COUNT(*) FROM notifications WHERE title='Hello'").pluck().get(), 1);      // other notifications stay
   assert.deepEqual(keep.map(([t]) => [t, n(t)]), keep);
   assert.ok(n('audit_logs') > audits); assert.equal(W.db.prepare("SELECT COUNT(*) FROM audit_logs WHERE action='cleanup.fresh_start'").pluck().get(), 1);      // logged; nothing removed from the log
 
