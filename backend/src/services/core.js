@@ -28,6 +28,8 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   // GPS addresses not on the list: charge per km from the restaurant, every metre counted, then rounded off to the nearest rupee (1000 = ₹10 per km: 1.234 km = ₹12).
   // Empty = off: the fixed GPS charge (gps_delivery_fee_paise) applies. Optional minimum charge and maximum distance.
   gps_per_km_paise: '', gps_min_fee_paise: '', gps_max_km: '',
+  // delivery offers for every restaurant on the item total (empty = off): half the delivery charge from one amount, free from another
+  delivery_half_above_paise: '', delivery_free_above_paise: '',
   // '1' brings back the older fixed prices (each listed place's own charge, a fixed GPS charge). Off: everything by distance.
   fixed_place_fees: '0',
   // one personalised notification a day for each customer ('0' switches it off)
@@ -187,7 +189,13 @@ export function quote(db, input) {
   // any part of the delivery. (e.g. 1 km: ₹10/km charge -> ₹20, the partner's minimum.)
   const riderPayout = riderPay(db, r, point, priced?.distance_m ?? input.route?.distance_m);
   if (getSetting(db, 'delivery_covers_rider') !== '0' && fee < riderPayout) { fee = riderPayout; if (priced) priced.band = `${priced.band} · covers delivery partner pay ${PLrs(riderPayout)}`; }
-  const delivery = r.free_delivery_above_paise && base + markup >= r.free_delivery_above_paise ? 0 : fee;     // restaurant-specific delivery rule
+  // offers on the item total: the restaurant's own free-delivery rule, and Pakka Local's offers for every restaurant
+  // (free from one amount, half the charge from a lower one, rounded off to the rupee). The delivery partner's pay is unchanged.
+  const sub = base + markup, freeAll = Number(getSetting(db, 'delivery_free_above_paise')) || 0, halfAll = Number(getSetting(db, 'delivery_half_above_paise')) || 0;
+  let delivery = fee, deliveryOffer = null;
+  if (r.free_delivery_above_paise && sub >= r.free_delivery_above_paise) { delivery = 0; deliveryOffer = 'restaurant_free'; }
+  else if (freeAll && sub >= freeAll) { delivery = 0; deliveryOffer = 'free'; }
+  else if (halfAll && sub >= halfAll) { delivery = Math.round(fee / 2 / 100) * 100; deliveryOffer = 'half'; }
   const now = iso();
   let surge = 0;
   for (const s of db.prepare(`SELECT * FROM surge_charge_rules WHERE active=1 AND (starts_at IS NULL OR starts_at<=?) AND (ends_at IS NULL OR ends_at>=?)
@@ -208,7 +216,7 @@ export function quote(db, input) {
   const trip = tripInfo(r.pickup_lat != null ? { lat: r.pickup_lat, lng: r.pickup_lng } : null, point, roadM);
   const deliveryMin = trip ? tripMinutes(db, trip) : loc?.distance_km ? Math.round(loc.distance_km * perKm) + 3 : Number(getSetting(db, 'default_delivery_min'));
   return { restaurant: r, lines, dest, locationId: loc?.id ?? null, feeSource: loc ? 'listed' : 'gps', baseDeliveryFee: fee, pricing,
-    distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, surge, tax, total, discount, coupon, couponError, commissionBps: r.commission_bps, commission,
+    distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, deliveryOffer, surge, tax, total, discount, coupon, couponError, commissionBps: r.commission_bps, commission,
     restaurantPayout: base - commission, riderPayout, prepMin: prep + r.packing_buffer_min, deliveryMin, trip };
 }
 // What the rider earns for one delivery: distance from the restaurant to the customer (road when measured, else the straight GPS

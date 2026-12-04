@@ -55,6 +55,20 @@ test('per-restaurant delivery rules: minimum order and free-delivery threshold',
   await call('PUT', `/api/admin/restaurants/${S.r0}`, { name: 'R0', min_order_paise: 0, free_delivery_above_paise: null }, S.admin);
 });
 
+test('delivery offers for every restaurant: 50% off from one item total, free from a higher one', async () => {
+  assert.equal((await call('PUT', '/api/admin/settings', { settings: { delivery_half_above_paise: '29900', delivery_free_above_paise: '49900' } }, S.admin)).status, 200);
+  assert.equal((await call('PUT', '/api/admin/settings', { settings: { delivery_half_above_paise: '12' } }, S.admin)).status, 400, 'below ₹1 refused');
+  const q = async (qty) => (await call('POST', '/api/customer/quote', cart({ items: [{ id: S.item, qty }] }), S.cust)).body;
+  const one = await q(1), two = await q(2), four = await q(4);                       // ₹160, ₹320, ₹640 item totals; ₹40 delivery
+  assert.deepEqual([one.delivery_paise, one.delivery_offer], [4000, null]);
+  assert.deepEqual([two.delivery_paise, two.delivery_offer, two.delivery_fee_before_offers_paise], [2000, 'half', 4000]);
+  assert.deepEqual([four.delivery_paise, four.delivery_offer], [0, 'free']);
+  assert.equal(two.total_paise, 32000 + 2000);
+  const c = (await call('GET', '/api/public/config')).body.deliveryOffers; assert.deepEqual(c, { half_above_paise: 29900, free_above_paise: 49900 });
+  await call('PUT', '/api/admin/settings', { settings: { delivery_half_above_paise: '', delivery_free_above_paise: '' } }, S.admin);
+  assert.equal((await q(4)).delivery_paise, 4000, 'switched off: charged again');
+});
+
 test('admin cancel: reason required, refund started, everyone notified, audited, nothing credited', async () => {
   const o = await place(); await call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, S.rt0); await call('POST', `/api/rider/orders/${o.id}/accept`, {}, S.rd1);
   assert.equal((await call('POST', `/api/admin/orders/${o.id}/cancel`, { reauth_password: PW, }, S.admin)).status, 400);
