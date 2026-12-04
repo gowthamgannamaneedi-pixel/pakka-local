@@ -488,7 +488,7 @@
     // banners: only true statements (real free-delivery rules from restaurants, real features)
     const fd = open.filter((x) => x.free_delivery_above_paise).sort((p, q) => p.free_delivery_above_paise - q.free_delivery_above_paise)[0];
     const top = cats[0];
-    const plates = [...new Set([...cats.map(([k]) => k), 'biryani', 'dosa', 'thali', 'momos', 'noodles'])].slice(0, 4).map(catPic);
+    const plates = [...new Set([...cats.map(([k]) => k), 'biryani', 'pizza', 'dosa', 'burger', 'momos', 'shakes', 'noodles'])].slice(0, 6).map(catPic);      // six different photos: no plate repeats across slides
     // photo slides: real dishes (with photos) from open kitchens, one per restaurant first, then more; plus real offers
     // any available dish of an open kitchen; its own photo, or the matching food photo when the restaurant has not uploaded one
     const pool = []; for (let k = 0; k < 3; k++) for (const x of ranked.slice(0, 6)) { const i = (menus[x.id] || []).filter((d) => d.available && (d.image_path || !d.no_photo))[k]; if (i && vegOk(i.diet)) pool.push({ i, x, src: i.image_path ? pubImg(i.image_path) : (dishPic(i.name) || catPic(catsOf(textOf(x))[0] || 'thali')) }); }
@@ -500,13 +500,13 @@
         <span class="glass">${dietMark(i.diet)}<span class="pr">${rs(i.price_paise)}</span><span class="cta">Order now ${I('chev')}</span></span></button>`;
     S.dOff = c.deliveryOffers || null; const dO = S.dOff || {};
     const offerSlide = dO.half_above_paise || dO.free_above_paise ? fxSlide(1, `data-act="go" data-path="/search"`, 'Delivery offer', dO.half_above_paise ? `<em class="pct">50%</em> off delivery above ${rs(dO.half_above_paise)}` : `Free delivery above ${rs(dO.free_above_paise)}`,
-      dO.half_above_paise && dO.free_above_paise ? `Free delivery above ${rs(dO.free_above_paise)}, from every restaurant` : 'From every restaurant', 'Order now', plates.slice(0, 2)) : '';
+      dO.half_above_paise && dO.free_above_paise ? `Free delivery above ${rs(dO.free_above_paise)}, from every restaurant` : 'From every restaurant', 'Order now', plates.slice(3, 5)) : '';
     const bans = [...feat.map(photoSlide), offerSlide, fd && `<button class="u-ban u-pban" data-act="go" data-path="/r/${fd.id}"><img class="bg" src="${e(coverOf(fd))}" alt="" loading="lazy"><span class="shade or"></span><span class="k">Free delivery</span><b>On orders above ${rs(fd.free_delivery_above_paise)}</b><span class="s">from ${e(fd.name)}</span><span class="glass"><span class="cta">Order now ${I('chev')}</span></span></button>`,
       // three colourful feature slides with floating 3D plates (real food photos); always true statements
       fxSlide(1, top ? `data-act="cat" data-k="${top[0]}"` : `data-act="go" data-path="/search"`, top ? 'Near you' : 'Hungry?', top ? `${e(top[1])} from local kitchens` : 'Local kitchens, delivered hot',
         top ? `${counts[top[0]]} restaurant${counts[top[0]] > 1 ? 's' : ''} serving it now` : 'Fresh food from kitchens around you', 'Explore', plates.slice(0, 3)),
-      fxSlide(2, `data-act="go" data-path="/orders"`, 'Live tracking', 'Watch your rider on the map', 'From the restaurant to your gate', 'My orders', plates.slice(1, 2), 'route'),
-      fxSlide(3, `data-act="go" data-path="/search"`, 'Easy checkout', 'Pay online. No cash needed.', 'Every charge shown before you pay', 'Order now', plates.slice(2, 3), 'card')].filter(Boolean);
+      fxSlide(2, `data-act="go" data-path="/orders"`, 'Live tracking', 'Watch your rider on the map', 'From the restaurant to your gate', 'My orders', [], 'route'),
+      fxSlide(3, `data-act="go" data-path="/search"`, 'Easy checkout', 'Pay online. No cash needed.', 'Every charge shown before you pay', 'Order now', [], 'card')].filter(Boolean);
     const notes = [c.paymentsAvailable === false ? `<div class="u-pill-note">${I('info')}<span>Ordering opens soon. You can browse menus now.</span></div>` : '', !c.ridersAvailable ? `<div class="u-pill-note warn">${I('bike')}<span>${e(c.noRiderMessage)}</span></div>` : ''].join('');
     const live = active[0];
     // A: dishes under Rs 99 / 149 / 199 at kitchens open now; D: dishes in the most orders of the last 7 days (server counts)

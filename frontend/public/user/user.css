@@ -1289,7 +1289,7 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-scene .pk svg{width:15px;height:15px}
 .u-scene .pk.main{background:#fff;color:var(--ac);border-color:#fff;box-shadow:0 6px 14px rgba(0,0,0,.2);font-weight:800}
 .u-scene .pk:active{transform:scale(.95)}
-@media (max-width:420px){.u-scene .pk:nth-child(n+3){display:none}}
+@media (max-width:420px){.u-scene .pk:nth-child(n+2){display:none}}      /* phones: only the main button, nothing floating over the street drawing */
 .u-scene .u-sky{z-index:2}
 @media (min-width:700px){
   .u-scene{height:172px}
@@ -1391,3 +1391,11 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 /* delivery offer: the 50% stands out wherever it is shown */
 em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);letter-spacing:-.01em}
 .u-fx em.pct{color:inherit;font-size:1.25em;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+
+/* banner carousel: every slide the same height, so swiping does not jump */
+.u-bans .u-ban.u-fx{height:184px}
+@media(min-width:700px){.u-bans .u-ban.u-fx{height:200px}}
+/* 3D slides: plates sit fully inside the card (nothing cut off at the edges) */
+.u-fx.fx-1 .p3{bottom:12px}
+@media(max-width:699px){.u-fx.fx-1 .p1{top:16px}.u-fx.fx-1 .p2{top:92px;right:82px}.u-fx.fx-1 .p3{right:12px;bottom:14px}
+  .u-fx .map,.u-fx .pay{top:50%;margin-top:-40px;right:20px}}

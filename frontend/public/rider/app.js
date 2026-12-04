@@ -205,9 +205,11 @@
     try { const bad = await locProblem(false); if (bad && S.me?.is_online && !(S.last?.active?.length)) { await PL.post('/api/rider/online', { online: false }).catch(() => {}); await refreshMe(); PL.rerender(); locGuide([t('{x} — you are offline', { x: bad[0] }), bad[1], bad[2]]); } } finally { S.locBusy = false; } };
   setInterval(locWatch, 20000);
   // where the partner is (one point, overwritten): offers are only for partners inside the delivery area
-  const sendPos = () => new Promise((ok) => { if (!navigator.geolocation) return ok(null);
-    navigator.geolocation.getCurrentPosition(async (p) => { try { const r = await PL.post('/api/rider/position', { lat: p.coords.latitude, lng: p.coords.longitude }); S.posAt = Date.now(); S.area = r.area; ok(r.area); } catch { ok(null); } },
-      () => ok(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); });
+  // quick = for the delivery-area check when going online: an approximate, recent position is enough (the area is km wide)
+  // and arrives in about a second; the precise position follows in the background (posCheck)
+  const sendPos = (quick) => new Promise((ok) => { if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition(async (p) => { try { const r = await PL.post('/api/rider/position', { lat: p.coords.latitude, lng: p.coords.longitude }); S.posAt = quick ? 0 : Date.now(); S.area = r.area; ok(r.area); } catch { ok(null); } },
+      () => ok(null), quick ? { enableHighAccuracy: false, timeout: 5000, maximumAge: 600000 } : { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); });
   const posCheck = () => { if (PL.session() && S.me?.is_online && !document.hidden && !S.posBusy && Date.now() - (S.posAt || 0) > 120000) { S.posBusy = true;
     sendPos().then((a) => { S.posBusy = false; if (a) { S.areaBad = !a.ok; tick(); } }); } };
   setTimeout(posCheck, 2500); setInterval(posCheck, 30000); document.addEventListener('visibilitychange', () => setTimeout(posCheck, 800));
@@ -215,8 +217,13 @@
     if (!on && S.last?.active?.length) return PL.toast(t('You have an order to deliver. You can go offline after you deliver it.'), true);   // the server refuses it too
     el?.classList.add('busy');
     if (on) { const bad = await locProblem(true); if (bad) { el?.classList.remove('busy'); return locGuide(bad); }
-      const a = await sendPos(); if (a && !a.ok) { el?.classList.remove('busy'); S.areaBad = true; return locGuide([t('Outside the delivery area'), a.message, null]); } }
-    if (on && !PL.sound.unlocked) await PL.sound.enable(); const r = await PL.run(() => PL.post('/api/rider/online', { online: on }), on ? t('You are online') : t('You are offline')); await refreshMe(); if (r) PL.rerender(); };
+      // position sent in the last 2 minutes and inside the area: no need to wait for GPS again
+      const recent = S.area?.ok && Date.now() - (S.posAt || S.quickAt || 0) < 120000;
+      if (!recent) { const a = await sendPos(true); S.quickAt = Date.now(); if (a && !a.ok) { el?.classList.remove('busy'); S.areaBad = true; return locGuide([t('Outside the delivery area'), a.message, null]); } } }
+    if (on && !PL.sound.unlocked) Promise.resolve(PL.sound.enable()).catch(() => {});      // no need to wait for the sound to unlock
+    const r = await PL.run(() => PL.post('/api/rider/online', { online: on }), on ? t('You are online') : t('You are offline'));
+    if (r && S.me) { S.me.is_online = on; PL.rerender(); }      // show the new state at once; the full refresh follows
+    refreshMe().then(() => PL.rerender()).catch(() => {}); if (on) setTimeout(posCheck, 300); el?.classList.remove('busy'); };
 
   // ---------- deliveries ----------
   // ---------- simple screens: payout up front, one step at a time ----------
