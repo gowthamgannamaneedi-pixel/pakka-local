@@ -150,3 +150,17 @@ test('two app processes sharing one database never send the same push twice (Hos
     assert.equal(a.prepare("SELECT COUNT(*) FROM push_deliveries WHERE status='sent'").pluck().get(), 12);
   } finally { setPushSender(null); a.close(); b.close(); }
 });
+
+test('a push service that never answers does not stop the sender: the send times out and is retried later', async () => {
+  const { setPushSender, dispatchPush } = await import('../src/services/push.js');
+  const db = openDb(path.join(tmp(), 'hang.sqlite'));
+  const uid = db.prepare("INSERT INTO users (role, phone, name) VALUES ('admin', '+919700000096', 'T')").run().lastInsertRowid;
+  db.prepare("INSERT INTO push_subscriptions (user_id, endpoint, keys_json) VALUES (?, 'https://push.example/hang', '{}')").run(uid);
+  db.prepare("INSERT INTO notifications (event_id, user_id, category, title, body) VALUES ('h1', ?, 'transactional', 't', 'b')").run(uid);
+  process.env.PUSH_SEND_TIMEOUT_MS = '150'; setPushSender(() => new Promise(() => {}));      // never settles
+  try {
+    const t0 = Date.now(); await dispatchPush(db); assert.ok(Date.now() - t0 < 3000, 'returned instead of hanging');
+    const d = db.prepare('SELECT status, attempts, next_attempt_at FROM push_deliveries').get();
+    assert.equal(d.status, 'pending'); assert.equal(d.attempts, 1); assert.ok(d.next_attempt_at, 'retry scheduled');
+  } finally { delete process.env.PUSH_SEND_TIMEOUT_MS; setPushSender(null); db.close(); }
+});

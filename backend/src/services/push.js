@@ -9,7 +9,7 @@ import { loadFcm, fcmEnabled, sendFcm } from './fcm.js';
 let web = null, override = null;
 if (config.vapid.publicKey && config.vapid.privateKey) {
   webpush.setVapidDetails(config.vapid.subject, config.vapid.publicKey, config.vapid.privateKey);
-  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: 3600, urgency: 'high' });
+  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: 3600, urgency: 'high', timeout: 10_000 });
 }
 loadFcm(config.fcmFile);
 export const pushEnabled = () => !!(override || web || fcmEnabled());
@@ -20,6 +20,10 @@ const sender = (sub, payload) => {
   if (sub.channel === 'fcm') { if (!fcmEnabled()) { const e = new Error('fcm off'); e.statusCode = 503; throw e; } return sendFcm(sub, payload); }
   if (!web) { const e = new Error('webpush off'); e.statusCode = 503; throw e; } return web(sub, payload);
 };
+// A push service that never answers must not stop every later notification (the sender runs one batch at a time):
+// each send gets a time limit and is retried later like any network error.
+const withLimit = (p) => { let t; const ms = Number(process.env.PUSH_SEND_TIMEOUT_MS) || 15_000;
+  return Promise.race([Promise.resolve(p), new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('push send timed out'), { statusCode: 0 })), ms); })]).finally(() => clearTimeout(t)); };
 const clickToken = (nid) => crypto.createHmac('sha256', config.jwtSecret).update(`click:${nid}`).digest('hex').slice(0, 24);
 export const verifyClick = (nid, t) => typeof t === 'string' && t.length === 24 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(clickToken(nid)));
 
@@ -64,7 +68,7 @@ export async function dispatchPush(db) {
       .run(status, extra.attempt ? 1 : 0, extra.err ?? null, extra.next ?? null, status === 'sent' ? iso() : null, r.did);
     if (!r.endpoint) { set('gone'); continue; }
     if (stale(db, r)) { set('skipped', { err: 'stale' }); continue; }
-    try { await sender(r, payloadFor(db, r)); set('sent', { attempt: true }); sent++; }
+    try { await withLimit(sender(r, payloadFor(db, r))); set('sent', { attempt: true }); sent++; }
     catch (e) {
       const code = e.statusCode || 0;
       if (code === 404 || code === 410) { db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(r.subscription_id); set('gone', { attempt: true, err: String(code) }); }

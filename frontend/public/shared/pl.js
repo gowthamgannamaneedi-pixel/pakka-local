@@ -348,9 +348,9 @@
     PL.modal(`<div class="cf pl-ios"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="60" height="60" style="border-radius:16px"></span><h3>Add ${name} to your home screen</h3>
       <p class="small mute">2 quick taps. It then opens like an app, full screen, with order alerts.</p>
       <ol class="pl-iossteps">${step(1, `Tap <span class="pl-iosico">${SHARE_SVG}</span> <b>Share</b> ${where}.`)}${step(2, `Scroll down a little and tap <span class="pl-iosico">${ADD_SVG}</span> <b>Add to Home Screen</b>${b === 'chrome' ? '' : ''}.`)}${step(3, 'Tap <b>Add</b> at the top right. Done!')}</ol></div>
-      <button class="btn block mt" data-act="close-modal">Got it</button>`);
+      <button class="btn block mt" data-act="close-modal" ${b === 'safari' && !ipad ? 'style="margin-bottom:74px"' : ''}>Got it</button>`);
     // an arrow pointing at the Share button while the guide is open
-    const arrow = document.createElement('div'); arrow.className = `pl-iosarrow ${b === 'safari' && !ipad ? 'bottom' : 'top'}`; arrow.innerHTML = SHARE_SVG; document.body.append(arrow);
+    const arrow = document.createElement('div'); arrow.className = `pl-iosarrow ${b === 'safari' && !ipad ? 'pl-at-bottom' : 'pl-at-top'}`; arrow.innerHTML = SHARE_SVG; document.body.append(arrow);
     const gone = () => { if (!document.querySelector('.ov .pl-ios')) { arrow.remove(); clearInterval(t); } }, t = setInterval(gone, 400); };
   PL.actions['pl-ios-copy'] = async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname); PL.toast('Link copied. Open Safari and paste it.', 'ok'); } catch { PL.toast(location.origin + location.pathname, 'info'); } };
   const APPNAME = { user: 'Pakka Local', restaurant: 'Pakka Local Restaurant', admin: 'Pakka Local Admin' };
