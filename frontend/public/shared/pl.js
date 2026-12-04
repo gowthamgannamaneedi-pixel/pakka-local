@@ -214,23 +214,28 @@
   PL.hooks = {};
 
   // ---------- sound & alerts ----------
-  const audio = new Audio('/assets/ringing_sound.mp3'); audio.loop = true; audio.preload = 'auto';
+  // The loud ringer is only for the restaurant and delivery-partner portals. Customers (and admins) never load or play it,
+  // not even the silent unlock test, which some phones played out loud.
+  const ringPortal = () => PL.portal === 'restaurant' || PL.portal === 'rider';
+  let audioEl = null;
+  const A = () => { if (!audioEl) { audioEl = new Audio('/assets/ringing_sound.mp3'); audioEl.loop = true; audioEl.preload = 'auto'; } return audioEl; };
   let want = false, probing = false;
   // Unlock test: play once (muted) and stop. While it runs, the once-a-second alert refresh must not pause the element,
   // or the browser aborts the play and sound looks "blocked" although it is allowed.
   const probe = async (muted) => {
-    probing = true; audio.muted = muted;
+    if (!ringPortal()) return false;
+    const audio = A(); probing = true; audio.muted = muted; audio.volume = muted ? 0 : 1;
     try { await audio.play(); audio.pause(); audio.currentTime = 0; PL.sound.unlocked = true; return true; }
-    catch { return false; } finally { audio.muted = false; probing = false; }
+    catch { return false; } finally { audio.muted = false; audio.volume = 1; probing = false; }
   };
   PL.sound = {
     enabled: () => localStorage.getItem('pl.sound') !== '0',      // on unless someone turned it off
-    unlocked: false, playing: () => !audio.paused,
-    async enable() { if (await probe(false)) { localStorage.setItem('pl.sound', '1'); PL.sound.sync(want, true); return true; } PL.toast('Your browser blocked sound. Tap again.', true); return false; },
+    unlocked: false, playing: () => !!audioEl && !audioEl.paused,
+    async enable() { if (!ringPortal()) { localStorage.setItem('pl.sound', '1'); return true; } if (await probe(false)) { localStorage.setItem('pl.sound', '1'); PL.sound.sync(want, true); return true; } PL.toast('Your browser blocked sound. Tap again.', true); return false; },
     disable() { localStorage.setItem('pl.sound', '0'); PL.sound.sync(false, true); },
     // one loop for ALL outstanding alerts; stops the moment nothing needs action
     // keeps ringing while the tab is in the background or the screen is off (the browser allows it once sound was unlocked by a tap)
-    sync(active, keep) { if (!keep) want = active; if (probing) return; if (active && PL.sound.enabled() && PL.sound.unlocked) audio.play().catch(() => {}); else { audio.pause(); audio.currentTime = 0; } }
+    sync(active, keep) { if (!keep) want = active; if (probing) return; if (active && ringPortal() && PL.sound.enabled() && PL.sound.unlocked) A().play().catch(() => {}); else if (audioEl) { audioEl.pause(); audioEl.currentTime = 0; } }
   };
   // short two-note chime for updates that need attention but not a ring (rider assigned, picked up, delivered, new message)
   let actx = null;

@@ -1235,7 +1235,7 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 
 /* =================== Pakka Street: the living home hero (time of day + real weather) =================== */
 .u-scene{--s1:#ff9a5c;--s2:#e8607a;--s3:#a8417f;--far:#8f3a74;--b1:#6e2a5e;--b2:#4f1d45;--rd:#3a1838;--kerb:#9b4b86;--ln:#ffcf8a;--lf:#3f7d5a;--win:#ffd77a;--lbl:#ffd9ec;--ac:#a8417f;
-  position:relative;overflow:hidden;isolation:isolate;margin:12px 0 6px;height:236px;border-radius:24px;color:#fff;
+  position:relative;overflow:hidden;isolation:isolate;margin:12px 0 6px;min-height:236px;border-radius:24px;color:#fff;
   background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 55%,var(--s3) 100%);box-shadow:0 16px 32px -14px color-mix(in srgb,var(--s3) 85%,transparent)}
 .u-scene[data-part=morning]{--s1:#ff9f5a;--s2:#ff8a6b;--s3:#e8607a;--far:#d96a6a;--b1:#b8475a;--b2:#8f3248;--rd:#5a2236;--kerb:#d77a86;--ac:#c2410c;--win:rgba(255,255,255,.6)}
 .u-scene[data-part=noon]{--s1:#3d9df5;--s2:#69bdf7;--s3:#f7c77e;--far:#7fb2e6;--b1:#3a63a8;--b2:#2a4a82;--rd:#26385a;--kerb:#6f8fc4;--lbl:#dbeafe;--ac:#1d4ed8;--win:rgba(255,255,255,.65)}
@@ -1276,7 +1276,7 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-scene .ride{transform:translate(352px,108px)}
 .u-scene .pin{transform:translateY(44px)}
 /* text */
-.u-scene .sc-top{position:relative;z-index:3;padding:14px 16px 0;max-width:calc(100% - 96px)}
+.u-scene .sc-top{position:relative;z-index:3;padding:14px 16px 36px;max-width:calc(100% - 96px)}
 .u-scene .sc-meta{display:flex;gap:6px;flex-wrap:wrap}
 .u-scene .wx,.u-scene .live{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px 0 6px;border-radius:999px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.32);font:700 .74rem var(--font);color:#fff;white-space:nowrap}
 .u-scene .wx .wi{width:18px;height:18px}.u-scene .wx b{font:800 .84rem Manrope,var(--font)}.u-scene .wx span{opacity:.9;font-weight:600}
@@ -1289,12 +1289,13 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-scene .pk svg{width:15px;height:15px}
 .u-scene .pk.main{background:#fff;color:var(--ac);border-color:#fff;box-shadow:0 6px 14px rgba(0,0,0,.2);font-weight:800}
 .u-scene .pk:active{transform:scale(.95)}
-@media (max-width:420px){.u-scene .pk:nth-child(n+2){display:none}}      /* phones: only the main button, nothing floating over the street drawing */
+@media (max-width:699px){.u-scene .pk:nth-child(n+2){display:none}}      /* phones and small tablets: only the main button, nothing floating over the street drawing */
+@media (min-width:700px) and (max-width:979px){.u-scene .pk:nth-child(n+3){display:none}}      /* tablets: the main button and one chip fit on one line beside the drawing */
 .u-scene .u-sky{z-index:2}
 @media (min-width:700px){
-  .u-scene{height:172px}
+  .u-scene{min-height:172px}
   .u-scene .sc-st{left:auto;right:0;width:470px;height:118px}
-  .u-scene .sc-top{padding:12px 24px 0;max-width:50%}.u-scene .sc-picks{width:auto}
+  .u-scene .sc-top{padding:12px 24px 38px;max-width:50%}.u-scene .sc-picks{width:auto;flex-wrap:wrap}
   .u-scene .hi{margin-top:4px}.u-scene h2{font-size:1.6rem}.u-scene .ln{font-size:.86rem}
   .u-scene .orb{transform:scale(1.2)}
 }

@@ -844,5 +844,11 @@ UPDATE food_items SET deleted=1, available=0 WHERE name GLOB 'TEST *' AND delete
     // photo would look the same as another dish's. Its own uploaded photo, if any, still shows.
     id: 'p34_001_dish_no_photo',
     sql: `ALTER TABLE food_items ADD COLUMN no_photo INTEGER NOT NULL DEFAULT 0 CHECK (no_photo IN (0,1));`
+  },
+  {
+    // "Notify me when Pakka Local launches" sign-ups from the coming-soon page (one row per phone number or e-mail)
+    id: 'p35_001_launch_signups',
+    sql: `CREATE TABLE launch_signups (id INTEGER PRIMARY KEY, contact TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('phone','email')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));`
   }
 ];

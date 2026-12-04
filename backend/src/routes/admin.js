@@ -608,6 +608,7 @@ export function adminRoutes(db) {
       if (k === 'service_center_lat' && v !== '' && !(/^-?\d{1,2}\.\d{3,8}$/.test(String(v)) && Math.abs(+v) <= 90)) return res.status(400).json({ error: 'Latitude looks wrong (e.g. 17.33814).' });
       if (k === 'service_center_lng' && v !== '' && !(/^-?\d{1,3}\.\d{3,8}$/.test(String(v)) && Math.abs(+v) <= 180)) return res.status(400).json({ error: 'Longitude looks wrong (e.g. 78.31310).' });
       if (k === 'service_center_name' && String(v).length > 80) return res.status(400).json({ error: 'Centre name: up to 80 characters.' });
+      if (k === 'coming_soon' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'coming_soon must be 0 or 1.' });
       if (k === 'maintenance_mode' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'maintenance_mode must be 0 or 1.' });
       if (k === 'maintenance_message' && String(v).length > 200) return res.status(400).json({ error: 'Maintenance message: up to 200 characters.' });
       if (k === 'fixed_place_fees' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'fixed_place_fees must be 0 or 1.' });
@@ -621,6 +622,8 @@ export function adminRoutes(db) {
     for (const [k, v] of Object.entries(s)) setSetting(db, k, v);
     if (Object.keys(changed).length) audit(db, req, changed.gps_delivery_fee_paise || changed.gps_per_km_paise || changed.gps_min_fee_paise || changed.gps_max_km ? 'settings.gps_fee_change' : 'settings.update', 'settings', null, { changed });      // exact old -> new values
     res.json({ ok: true, changed }); }));
+  // "Notify me at launch" sign-ups from the coming-soon page
+  r.get('/launch-signups', (req, res) => res.json({ signups: db.prepare('SELECT id, contact, kind, created_at FROM launch_signups ORDER BY id DESC').all() }));
   // own account: e-mail (for password reset) and password change (needs the current password)
   r.put('/me/email', wrap((req, res) => { const d = parse(z.object({ email: EMAIL }), req, res); if (!d) return;
     const cur = db.prepare('SELECT email FROM users WHERE id=?').pluck().get(req.user.id); if (cur !== d.email) db.prepare('UPDATE users SET email=?, email_verified_at=NULL WHERE id=?').run(d.email, req.user.id); audit(db, req, 'admin.email_update', 'user', req.user.id); res.json({ ok: true, verify: cur !== d.email }); }));
