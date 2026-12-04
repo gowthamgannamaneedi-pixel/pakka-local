@@ -1100,13 +1100,14 @@
   // Only where the browser offers no direct install (iPhone Safari, some in-app browsers) do the steps appear.
   PL.actions['install-now'] = async (el) => {
     if (PL.installEvt) { await PL.install(); if (isInstalled()) { await PL.closeModalAsync(); syncBar(); } return; }
+    if (isIOS()) { if (document.querySelector('.ov')) await PL.closeModalAsync(); return PL.iosGuide(); }      // iPhone: picture guide (Apple allows no one-tap install)
     const how = el.closest('.sheet')?.querySelector('.u-how'); if (how) { how.classList.remove('hide'); el.textContent = 'OK'; el.dataset.act = 'close-modal'; return; }
     installGate(); };
   PL.actions['install-gate'] = () => installGate();
   const barHtml = () => { const done = isInstalled();
     return `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>${done ? 'Open the Pakka Local app to order' : 'Install Pakka Local to order'}</b><small>${done ? 'Ordering works in the app, not in this browser tab' : 'Free · takes a few seconds · live order alerts'}</small></span>
       <button class="btn sm" data-act="${done ? 'install-gate' : 'install-now'}">${done ? 'How?' : 'Install'}</button>`; };
-  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp() && !!PL.session();
+  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp() && (!!PL.session() || isIOS());
     document.body.classList.toggle('has-ibar', need);
     if (!need) { b?.remove(); return; }
     if (!b) { b = document.createElement('div'); b.id = 'u-installbar'; b.className = 'u-ibar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Install the app'); document.body.append(b); }
@@ -1117,7 +1118,7 @@
     if (isInstalled()) return '';
     const head = `<span class="ic"><img src="/assets/icon-192.png" alt=""></span><span class="txt"><b>Install the Pakka Local app</b><small>Opens in one tap from your home screen, full screen, with order alerts.</small></span>`;
     const notNow = '';      // installing is required to order: no "Not now"
-    if (PL.installEvt) return `<div class="u-install" data-where="${where}"><div class="row1">${head}</div><div class="row2">${notNow}<button class="btn sm" data-act="install-go">${I('plus')} Install app</button></div></div>`;
+    if (PL.installEvt || isIOS()) return `<div class="u-install" data-where="${where}"><div class="row1">${head}</div><div class="row2">${notNow}<button class="btn sm" data-act="install-go">${I('plus')} Install app</button></div></div>`;
     const how = isIOS() ? 'In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.' : 'Open your browser menu (<b>⋮</b>) and tap <b>Install app</b> or <b>Add to Home screen</b>.';
     return `<div class="u-install" data-where="${where}"><div class="row1">${head}</div><p class="how">${how}</p>${notNow ? `<div class="row2">${notNow}</div>` : ''}</div>`;
   }

@@ -330,17 +330,40 @@
   PL.isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   PL.isInstalled = () => PL.isStandalone() || (!PL.installEvt && ls.get('pl.installed.' + PL.portal) === '1');
   PL.isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iPhone/iPad: Apple lets no website install itself in one tap (no install prompt in Safari, Chrome or any iOS browser).
+  // The closest: an Install button that opens a short picture guide for the browser in use, with an arrow at its Share button.
+  PL.iosBrowser = () => { const u = navigator.userAgent;
+    if (/FBAN|FBAV|Instagram|Line\/|Snapchat|LinkedInApp|GSA\/|WhatsApp/i.test(u)) return 'inapp';
+    return /CriOS/.test(u) ? 'chrome' : /FxiOS/.test(u) ? 'firefox' : /EdgiOS/.test(u) ? 'edge' : /Safari/.test(u) ? 'safari' : 'inapp'; };
+  const SHARE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  const ADD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+  PL.iosGuide = () => { const b = PL.iosBrowser(), ipad = /ipad/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const name = APPNAME[PL.portal] || 'Pakka Local';
+    if (b === 'inapp') {
+      PL.modal(`<div class="cf pl-ios"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="60" height="60" style="border-radius:16px"></span><h3>Open in Safari to install</h3>
+        <p class="small mute">This app’s built-in browser can’t add apps to your home screen. Copy the link, open <b>Safari</b>, paste it, then tap <b>Install</b> again.</p></div>
+        <button class="btn block lg mt" data-act="pl-ios-copy">Copy link</button><button class="btn ghost block mt2" data-act="close-modal">Close</button>`); return; }
+    const where = b === 'safari' ? (ipad ? 'at the top right' : 'in the bar at the bottom of the screen') : b === 'chrome' ? 'at the top right, next to the address bar' : b === 'edge' ? 'in the menu (☰) at the bottom' : 'in the menu (☰)';
+    const step = (n, html) => `<li class="pl-iosstep"><span class="n">${n}</span><span>${html}</span></li>`;
+    PL.modal(`<div class="cf pl-ios"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="60" height="60" style="border-radius:16px"></span><h3>Add ${name} to your home screen</h3>
+      <p class="small mute">2 quick taps. It then opens like an app, full screen, with order alerts.</p>
+      <ol class="pl-iossteps">${step(1, `Tap <span class="pl-iosico">${SHARE_SVG}</span> <b>Share</b> ${where}.`)}${step(2, `Scroll down a little and tap <span class="pl-iosico">${ADD_SVG}</span> <b>Add to Home Screen</b>${b === 'chrome' ? '' : ''}.`)}${step(3, 'Tap <b>Add</b> at the top right. Done!')}</ol></div>
+      <button class="btn block mt" data-act="close-modal">Got it</button>`);
+    // an arrow pointing at the Share button while the guide is open
+    const arrow = document.createElement('div'); arrow.className = `pl-iosarrow ${b === 'safari' && !ipad ? 'bottom' : 'top'}`; arrow.innerHTML = SHARE_SVG; document.body.append(arrow);
+    const gone = () => { if (!document.querySelector('.ov .pl-ios')) { arrow.remove(); clearInterval(t); } }, t = setInterval(gone, 400); };
+  PL.actions['pl-ios-copy'] = async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname); PL.toast('Link copied. Open Safari and paste it.', 'ok'); } catch { PL.toast(location.origin + location.pathname, 'info'); } };
   const APPNAME = { user: 'Pakka Local', restaurant: 'Pakka Local Restaurant', admin: 'Pakka Local Admin' };
-  PL.install = async () => { const ev = PL.installEvt; if (!ev) return PL.toast(PL.isIOS() ? 'In Safari tap Share, then Add to Home Screen.' : 'Open your browser menu (⋮) and tap Install app.', 'info');
+  PL.install = async () => { const ev = PL.installEvt; if (!ev) return PL.isIOS() ? PL.iosGuide() : PL.toast('Open your browser menu (⋮) and tap Install app.', 'info');
     PL.installEvt = null; ev.prompt(); const r = await ev.userChoice.catch(() => null); if (r?.outcome === 'accepted') ls.set('pl.installed.' + PL.portal, '1'); if (document.querySelector('.ov .pl-install')) PL.closeModal(); };
   PL.actions['pl-install'] = () => PL.install();
   const installAsk = () => {
     if (!APPNAME[PL.portal] || !PL.session() || PL.isInstalled() || ss.get('pl.install.asked.' + PL.portal) || document.querySelector('.ov')) return;
     ss.set('pl.install.asked.' + PL.portal, '1');
-    const how = PL.installEvt ? '' : `<p class="small mt2" style="text-align:left">${PL.isIOS() ? 'In Safari, tap the <b>Share</b> button (square with an arrow), then <b>Add to Home Screen</b>.' : 'Open your browser menu (<b>⋮</b> at the top right) and tap <b>Install app</b> or <b>Add to Home screen</b>.'}</p>`;
+    const how = PL.installEvt || PL.isIOS() ? '' : `<p class="small mt2" style="text-align:left">${PL.isIOS() ? 'In Safari, tap the <b>Share</b> button (square with an arrow), then <b>Add to Home Screen</b>.' : 'Open your browser menu (<b>⋮</b> at the top right) and tap <b>Install app</b> or <b>Add to Home screen</b>.'}</p>`;
     PL.modal(`<div class="cf pl-install"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="56" height="56" style="border-radius:14px"></span><h3>Install ${APPNAME[PL.portal]}</h3>
       <p class="small mute">Open it in one tap from your home screen, full screen, with alerts.</p>${how}</div>
-      ${PL.installEvt ? `<button class="btn block lg mt" data-act="pl-install">${PL.icon('plus')} Install</button>` : '<button class="btn block mt" data-act="close-modal">OK</button>'}${PL.portal === 'user' ? '' : '<button class="btn ghost block mt2" data-act="close-modal">Not now</button>'}`); };
+      ${PL.installEvt || PL.isIOS() ? `<button class="btn block lg mt" data-act="pl-install">${PL.icon('plus')} Install</button>` : '<button class="btn block mt" data-act="close-modal">OK</button>'}${PL.portal === 'user' ? '' : '<button class="btn ghost block mt2" data-act="close-modal">Not now</button>'}`); };
   // Chrome sends its install event a moment after the page loads: wait a little so the real Install button can be offered
   PL.installAskSoon = () => setTimeout(installAsk, PL.installEvt ? 800 : 3500);
   PL.boot = () => {
