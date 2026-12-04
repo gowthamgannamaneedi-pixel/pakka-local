@@ -17,7 +17,6 @@ import { fileRoutes } from './routes/files.js';
 import { pushRoutes } from './routes/push.js';
 import { trackingRoutes } from './routes/tracking.js';
 import { applyDeliveryReport } from './services/loginOtp.js';
-import { getSetting } from './services/core.js';
 
 // admin restaurant routes carry dish photos, restaurant photo and logo (same 8 MB body limit as the restaurant portal's menu)
 const BIG = /^\/api\/(restaurant\/(menu|me)|rider\/(documents|application\/documents)|admin\/cashouts\/\d+\/pay|admin\/campaigns|admin\/locations\/import|admin\/restaurants)/;
@@ -68,21 +67,6 @@ export function createApp(db) {
   // API replies are personal and live: never stored by browsers, the host's CDN or any proxy (routes may override, e.g. public images)
   app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store, private'); next(); });
   app.get('/healthz', (req, res) => { db.prepare('SELECT 1').get(); res.json({ ok: true }); });
-  // "Coming soon": while the admin switch is on, the customer app is replaced by the launch page and customer sign-in and
-  // ordering are closed. Restaurants, delivery partners and admins keep working.
-  const comingSoon = () => getSetting(db, 'coming_soon') === '1';
-  app.use(['/api/customer', '/api/auth/customer'], (req, res, next) => (comingSoon() ? res.status(503).json({ error: 'Pakka Local is launching soon. Ordering is not open yet.', coming_soon: true }) : next()));
-  // "Notify me when we launch": a phone number or e-mail, kept only to tell this person about the launch
-  const notifyLimit = rateLimit({ windowMs: 15 * 60_000, max: config.isTest ? 1000 : 8, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many tries. Please wait a few minutes.' } });
-  app.post('/api/launch/notify', notifyLimit, (req, res) => {
-    const raw = String(req.body?.contact || '').trim(); let contact = null, kind = null;
-    const ph = raw.replace(/[\s()-]/g, '').replace(/^(\+?91|0)(?=[6-9]\d{9}$)/, '');
-    if (/^[6-9]\d{9}$/.test(ph)) { contact = '+91' + ph; kind = 'phone'; }
-    else if (raw.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw)) { contact = raw.toLowerCase(); kind = 'email'; }
-    if (!contact) return res.status(400).json({ error: 'Enter a 10-digit mobile number or an e-mail address.' });
-    db.prepare('INSERT OR IGNORE INTO launch_signups (contact, kind) VALUES (?, ?)').run(contact, kind);
-    res.json({ ok: true });
-  });
   app.use('/api/auth', authRoutes(db));
   app.use('/api/public', publicRoutes(db));
   app.use('/api/customer', customerRoutes(db));
@@ -108,16 +92,10 @@ export function createApp(db) {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/public');
     if (!config.isTest && !fs.existsSync(path.join(root, 'vendor/leaflet/leaflet.js'))) console.warn('Map library missing: run scripts/vendor-leaflet.sh before deploying. Tracking works, but maps show a notice instead.');
     if (config.isProd && !config.map.tileUrl) console.warn('MAP_TILE_URL is not set: tracking pages will show status without a map.');
-    const soonPage = path.join(root, 'soon', 'index.html');
-    const sendSoon = (res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(soonPage); };
-    // while "coming soon" is on, every customer-app page (also the installed app) shows the launch page instead
-    app.get(['/user', '/user/*'], (req, res, next) => (comingSoon() && (!/\.\w+$/.test(req.path) || req.path === '/user/index.html') ? sendSoon(res) : next()));
     app.use(express.static(root, { index: false, setHeaders: (res, f) => { if (f.endsWith('sw.js')) res.set('Cache-Control', 'no-cache'); } }));
     // PhonePe sends the customer back here after paying; the customer app then checks the payment with the server
     app.all('/pay/return/:code', (req, res) => res.redirect(303, /^[A-Z0-9]{6,40}$/.test(req.params.code) ? `/user/#/payreturn/${req.params.code}` : '/user/#/orders'));
-    // the customer app is the home page (guests can browse without logging in). Temporary redirect, so that switching
-    // "coming soon" on or off never leaves browsers stuck on a remembered redirect.
-    app.get('/', (req, res) => (comingSoon() ? sendSoon(res) : res.redirect(302, '/user/')));
+    app.get('/', (req, res) => res.redirect(302, '/user/'));      // the customer app is the home page (guests can browse without logging in)
     app.use(siteRoutes());      // public contact and policy pages (no login)
     for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : res.sendFile(path.join(root, p, 'index.html')));
   }
