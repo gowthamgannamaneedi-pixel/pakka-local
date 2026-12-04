@@ -95,9 +95,10 @@ export function purgeTestData(db, { keepIds = [], dryRun = false } = {}) {
       for (const part of chunks(keys)) {
         const vals = to === pk ? part : db.prepare(`SELECT "${to}" FROM "${table}" WHERE "${pk}" IN (${qs(part)})`).pluck().all(...part);
         if (!vals.length) continue;
+        // (a saved address of a test place goes with the place: a place-address cannot exist without its place)
         // a test person's link on someone else's record is cleared (e.g. the rider on a real order); everything else that
         // belongs to a deleted row goes with it
-        if ((table === 'users' || table === 'delivery_locations') && ch.nullable) { bump(`${ch.table}.${ch.from} cleared`, db.prepare(`UPDATE "${ch.table}" SET "${ch.from}"=NULL WHERE "${ch.from}" IN (${qs(vals)})`).run(...vals).changes); continue; }
+        if ((table === 'users' || (table === 'delivery_locations' && ch.table !== 'customer_addresses')) && ch.nullable) { bump(`${ch.table}.${ch.from} cleared`, db.prepare(`UPDATE "${ch.table}" SET "${ch.from}"=NULL WHERE "${ch.from}" IN (${qs(vals)})`).run(...vals).changes); continue; }
         const cpk = PK(db, ch.table);
         del(ch.table, db.prepare(`SELECT "${cpk}" FROM "${ch.table}" WHERE "${ch.from}" IN (${qs(vals)})`).pluck().all(...vals));
       }
@@ -153,6 +154,6 @@ export function purgeTestData(db, { keepIds = [], dryRun = false } = {}) {
       restaurants: p.restaurants.map((r) => r.name), places: p.places.filter((l) => !keptPlaces.includes(l.id)).map((l) => l.name), kept_places: p.places.filter((l) => keptPlaces.includes(l.id)).map((l) => l.name), counts, balance_changes: changed };
     if (dryRun) throw Object.assign(new Error('dry run'), { dry: true });
   });
-  try { run(); } catch (e) { if (!e.dry) throw e; }
+  try { run(); } catch (e) { if (!e.dry) throw Object.assign(new Error('Nothing was changed. The database refused one step: ' + e.message), { status: 500 }); }
   return out;
 }

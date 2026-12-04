@@ -21,6 +21,8 @@ test('full removal deletes test accounts with their orders, keeps real orders an
   W.db.prepare('UPDATE orders SET rider_id=? WHERE id=?').run(tRider, realOrder.id);
   W.db.prepare("INSERT INTO rider_verification_history (rider_id, status, admin_id) VALUES (?, 'APPROVED', ?)").run(vRider, tAdmin);
   const demoRest = W.db.prepare("INSERT INTO restaurants (name, approved, admin_visible) VALUES ('Demo Restaurant 7', 1, 0)").run().lastInsertRowid;
+  const place = W.db.prepare("INSERT INTO delivery_locations (name,address,delivery_fee_paise) VALUES ('TEST Hostel 9','Road 9',4000)").run().lastInsertRowid;
+  const addr = W.db.prepare("INSERT INTO customer_addresses (customer_id, kind, delivery_location_id, label) VALUES (?, 'listed', ?, 'hostel')").run(W.custId, place).lastInsertRowid;
   const audits = n('SELECT COUNT(*) FROM audit_logs'), rvh = n('SELECT COUNT(*) FROM rider_verification_history');
 
   const pv = await W.call('GET', '/api/admin/cleanup/full', null, W.admin);
@@ -43,6 +45,8 @@ test('full removal deletes test accounts with their orders, keeps real orders an
   assert.ok(n('SELECT COUNT(*) FROM audit_logs') > audits, 'action log never shrinks (and records the clean-up)');
   assert.equal(n('SELECT COUNT(*) FROM restaurants WHERE id=?', demoRest), 0);
   assert.ok(n('SELECT 1 FROM users WHERE id=?', W.custId) && n('SELECT 1 FROM restaurants WHERE id=?', W.rest), 'real data kept');
+  assert.equal(n('SELECT COUNT(*) FROM delivery_locations WHERE id=?', place), 0, 'test place deleted');
+  assert.equal(n('SELECT COUNT(*) FROM customer_addresses WHERE id=?', addr), 0, 'its saved address goes with it');
   assert.deepEqual(W.db.prepare('PRAGMA foreign_key_check').all(), [], 'no broken links');
   const again = (await W.call('GET', '/api/admin/cleanup/full', null, W.admin)).body;
   assert.equal(again.orders, 0); assert.equal(again.deleted_accounts.length, 0);
