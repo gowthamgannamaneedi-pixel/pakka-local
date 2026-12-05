@@ -133,6 +133,7 @@ main{max-width:760px;margin:0 auto;padding:16px}
 .bottom button svg{width:22px;height:22px;padding:4px 16px;box-sizing:content-box;border-radius:99px;transition:background-color .2s var(--ease),color .2s}
 .bottom button.on{color:var(--ink);font-weight:800}.bottom button.on svg{background:var(--brand-l);color:var(--brand)}
 .bottom button:active svg{transform:scale(.92)}
+.bottom svg.av .av-bg{fill:#ff8a4c}.bottom button.on svg.av .av-bg{fill:#ff6a1a;stroke:#ffd2b8;stroke-width:1.5}.bottom svg.av .av-t{fill:#fff;font:800 12px Manrope,var(--font)}.bottom svg.av .av-f{fill:#fff}.bottom svg.av .av-s{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round}
 .bottom .badge{top:3px;left:calc(50% + 8px)}
 .nav-foot{display:none}
 /* notification bell */

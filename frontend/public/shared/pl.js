@@ -147,6 +147,12 @@
   const here = () => (location.hash.slice(1) || cfg.home).split('?')[0];
   PL.go = (path, replace) => { const st = { idx: replace ? idx : idx + 1 }; if (replace) history.replaceState(st, '', '#' + path); else history.pushState(st, '', '#' + path); idx = st.idx; render(); };
   PL.back = () => { if (modals.length) return PL.closeModal(); if (idx > 0) history.back(); else PL.go(cfg.home, true); };
+  // customer Account tab: an orange circle with the customer's first letter; a smiling face when signed out
+  const avKey = () => { const n = (PL.session()?.user?.name || '').trim(); return n ? [...n][0].toUpperCase() : ''; };
+  PL.avatarIcon = () => { const k = avKey(), esc = (c) => c.replace(/[&<>"']/g, (m) => `&#${m.charCodeAt(0)};`);
+    return `<svg class="av" data-k="${esc(k)}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" class="av-bg"/>${k
+      ? `<text x="12" y="16.3" text-anchor="middle" class="av-t">${esc(k)}</text>`
+      : '<circle cx="8.8" cy="10.3" r="1.25" class="av-f"/><circle cx="15.2" cy="10.3" r="1.25" class="av-f"/><path d="M8.3 14c2 2.3 5.4 2.3 7.4 0" class="av-s"/>'}</svg>`; };
   PL.rerender = () => render(true);
   // guest browsing (customer app): without a session, only the routes in cfg.guest.routes open; others show a log-in prompt
   PL.isGuest = () => !PL.session() && !!cfg?.guest;
@@ -180,6 +186,7 @@
   });
 
   async function render(soft) {
+    const av = PL.$('#nav svg.av'); if (av && av.dataset.k !== avKey()) av.outerHTML = PL.avatarIcon();      // signed in / out or renamed: refresh the Account initial
     if (!view || !document.body.contains(view)) return PL.boot();      // came back from the full-screen login
     const path = here(); let match = null;
     for (const r of routes) { const m = r.re.exec(path); if (m) { match = { r, params: Object.fromEntries(r.names.map((n, i) => [n, decodeURIComponent(m[i + 1])])) }; break; } }
@@ -381,7 +388,7 @@
     const s = PL.session(), who = s?.user?.name || '';
     root.innerHTML = `<header class="top" id="top"><button class="back" data-act="back" aria-label="Back">${PL.icon('chev', 'class="flip"')}<span>Back</span></button><div class="title"></div><div class="side"><div class="row" id="side" style="gap:4px">${cfg.right ? cfg.right() : ''}</div>${guest ? '' : PL.inbox.btn()}</div></header>
       <div class="shell"><main id="view"></main></div>
-      <nav class="bottom" id="nav" aria-label="Main">${cfg.tabs.map((t) => `${t.group ? `<span class="nav-h">${e(t.group)}</span>` : ''}<button data-act="nav" data-path="${t.path}" class="${t.desk ? 'desk' : t.mobile ? 'mob' : ''}">${PL.icon(t.icon)}<span>${e(t.label)}</span><i class="badge hide" id="bd-${t.path.slice(1)}"></i></button>`).join('')}
+      <nav class="bottom" id="nav" aria-label="Main">${cfg.tabs.map((t) => `${t.group ? `<span class="nav-h">${e(t.group)}</span>` : ''}<button data-act="nav" data-path="${t.path}" class="${t.desk ? 'desk' : t.mobile ? 'mob' : ''}">${t.icon === 'avatar' ? PL.avatarIcon() : PL.icon(t.icon)}<span>${e(t.label)}</span><i class="badge hide" id="bd-${t.path.slice(1)}"></i></button>`).join('')}
         <div class="nav-foot"><span class="nav-av">${e((who || cfg.name).trim().charAt(0).toUpperCase())}</span><span class="grow"><b>${e(who || cfg.name)}</b><small>${e(cfg.name)} portal</small></span>${guest ? '<button class="btn sm" data-act="to-login">Log in</button>' : `<button class="iconbtn" data-act="logout" aria-label="Sign out" title="Sign out">${PL.icon('logout')}</button>`}</div></nav>`;
     view = PL.$('#view'); idx = (history.state && history.state.idx) || 0;
     history.replaceState({ idx }, '', location.hash || '#' + cfg.home);
