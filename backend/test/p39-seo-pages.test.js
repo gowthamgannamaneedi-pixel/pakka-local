@@ -40,3 +40,15 @@ test('Search Console HTML-file check is served only for the configured file name
   const g = await get('/google0a1b2c3d.html'); assert.equal(g.status, 200); assert.equal(g.text, 'google-site-verification: google0a1b2c3d.html');
   assert.equal((await get('/google99999.html')).status, 404);
 });
+
+test('each served area gets a clean "Food delivery in <area>" page, linked from the sitemap and home text', async () => {
+  const ins = W.db.prepare("INSERT INTO delivery_locations (name, kind, address, area, active) VALUES (?, 'college', 'x', ?, 1)");
+  const a = ins.run('Test College', 'College Testpur').lastInsertRowid, b = ins.run('Test School', 'NEAR IITA testpur').lastInsertRowid;
+  try {
+    const p = await get('/food-delivery/testpur'); assert.equal(p.status, 200);
+    assert.ok(p.text.includes('<h1>Food delivery in Testpur</h1>')); assert.ok(!p.text.includes('College Testpur'));
+    const sm = (await get('/sitemap.xml')).text; assert.equal(sm.split('/food-delivery/testpur<').length - 1, 1, 'one entry, duplicates merged');
+    assert.ok(userHomeSeo(W.db).includes('/food-delivery/testpur'));
+    assert.equal((await get('/food-delivery/nowhere')).status, 404);
+  } finally { W.db.prepare('DELETE FROM delivery_locations WHERE id IN (?, ?)').run(a, b); }
+});

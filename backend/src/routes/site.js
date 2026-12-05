@@ -92,7 +92,12 @@ export function publicRestaurants(db) {
   for (const x of rows) { let s = slugify(x.name); if (used.has(s)) s = `${s}-${x.id}`; used.add(s); x.slug = s; }
   return rows.sort((a, b) => a.name.localeCompare(b.name));
 }
-const areasOf = (db) => { try { return db.prepare("SELECT DISTINCT area FROM delivery_locations WHERE active=1 AND area IS NOT NULL AND trim(area)<>'' ORDER BY area").pluck().all(); } catch { return []; } };
+// place names from the delivery locations' Area field, cleaned for public pages: "College Aziznagar", "NEAR IITA Moinabad" -> Aziznagar, Moinabad
+const KIND = /^(college|school|supermarket|hostel|pg|near|opp\.?|opposite|beside|iita|temple)\s+/i;
+const cleanArea = (a) => { let x = String(a || '').trim().replace(/\s+/g, ' '); for (let i = 0; i < 4 && KIND.test(x); i++) x = x.replace(KIND, ''); return x.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w+/g, (w) => w.toLowerCase()); };
+const areasOf = (db) => { let raw = []; try { raw = db.prepare("SELECT DISTINCT area FROM delivery_locations WHERE active=1 AND area IS NOT NULL AND trim(area)<>''").pluck().all(); } catch { raw = []; }
+  const seen = new Map(); for (const a of raw) { const c = cleanArea(a); if (c.length >= 3 && !seen.has(c.toLowerCase())) seen.set(c.toLowerCase(), c); } return [...seen.values()].sort(); };
+export const areaSlug = (a) => slugify(a);
 function menuOf(db, rest) {
   const items = db.prepare('SELECT name, description, image_path, base_price_paise, markup_paise, diet, category_id FROM food_items WHERE restaurant_id=? AND deleted=0 AND available=1 ORDER BY name').all(rest.id)
     .map((i) => ({ ...i, price: i.base_price_paise + (i.markup_paise ?? rest.markup_paise ?? 0) }));
@@ -128,9 +133,21 @@ function restaurantPage(db, rest) {
 function restaurantsIndex(db) {
   const list = publicRestaurants(db), areas = areasOf(db);
   const body = `<section class="hero"><div class="wrap"><h1>Restaurants on Pakka Local</h1><p class="lead">Order from local kitchens and get hot food delivered to your PG, hostel or college${areas.length ? ` in ${e(areas.join(', '))}` : ' in Hyderabad'}.</p>
-<div class="btns"><a class="btn" href="/user/">Open the app</a></div></div></section>
+<div class="btns"><a class="btn" href="/user/">Open the app</a></div>${areas.length ? `<p class="meta" style="margin-top:14px">${areas.map((a) => `<a href="/food-delivery/${areaSlug(a)}"><span>Food delivery in ${e(a)}</span></a>`).join('')}</p>` : ''}</div></section>
 <div class="wrap"><ul class="rlist">${list.map((x) => `<li><a href="/restaurants/${x.slug}">${x.image_path ? `<img src="${fileUrl(x.image_path)}" alt="" loading="lazy" width="96" height="96">` : ''}<span><b>${e(x.name)}</b>${x.cuisine ? `<small>${e(x.cuisine)}</small>` : ''}</span></a></li>`).join('')}</ul></div>`;
   return page({ title: 'Restaurants – order food online | Pakka Local', desc: `Local restaurants delivering with Pakka Local: ${list.map((x) => x.name).join(', ')}.`.slice(0, 300), path: '/restaurants', body });
+}
+
+function areaPage(db, area) {
+  const list = publicRestaurants(db), slug = areaSlug(area);
+  const body = `<section class="hero"><div class="wrap"><p class="crumb"><a href="/restaurants">Restaurants</a> › ${e(area)}</p><h1>Food delivery in ${e(area)}</h1>
+<p class="lead">Order hot food from local kitchens and get it delivered to your PG, hostel, college or home in ${e(area)}. Pay online and track your rider live.</p>
+<div class="btns"><a class="btn" href="/user/">Order now</a></div></div></section>
+<div class="wrap"><h2>Restaurants delivering to ${e(area)}</h2><ul class="rlist">${list.map((x) => `<li><a href="/restaurants/${x.slug}">${x.image_path ? `<img src="${fileUrl(x.image_path)}" alt="" loading="lazy" width="96" height="96">` : ''}<span><b>${e(x.name)}</b>${x.cuisine ? `<small>${e(x.cuisine)}</small>` : ''}</span></a></li>`).join('')}</ul>
+<h2>How it works</h2><ol><li>Open Pakka Local and choose your PG, hostel or college in ${e(area)}.</li><li>Pick dishes and pay online (UPI, card, net banking or wallet).</li><li>Track your rider live until the food reaches you.</li></ol>
+<p class="note">The delivery charge depends on distance and is shown in your bill before you pay.</p></div>
+<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'FoodService', name: 'Pakka Local', url: `${SITE}/food-delivery/${slug}`, areaServed: { '@type': 'Place', name: `${area}, Hyderabad, Telangana` }, potentialAction: { '@type': 'OrderAction', target: `${SITE}/user/` } }).replace(/</g, '\u003c')}</script>`;
+  return page({ title: `Food delivery in ${area} – order online | Pakka Local`, desc: `Food delivery in ${area}, Hyderabad: order from ${list.slice(0, 4).map((x) => x.name).join(', ')} and more with Pakka Local. Online payment, live tracking.`.slice(0, 300), path: `/food-delivery/${slug}`, body });
 }
 
 // readable text placed inside the customer app's #root: shown while the app loads and replaced by it (search engines read it too)
@@ -139,6 +156,7 @@ export function userHomeSeo(db) {
   return `<div class="seo-pre"><h1>Pakka Local – food delivery from local kitchens in Hyderabad</h1>
 <p>Order hot food from restaurants near your PG, hostel or college${areas.length ? ` in ${e(areas.join(', '))}` : ''}. Biryani, curries, starters, fast food, desserts and more, paid online and delivered by our riders with live order tracking.</p>
 ${list.length ? `<h2>Restaurants</h2><ul>${list.map((x) => `<li><a href="/restaurants/${x.slug}">${e(x.name)}</a>${x.cuisine ? ` – ${e(x.cuisine)}` : ''}</li>`).join('')}</ul>` : ''}
+${areas.length ? `<h2>Areas we deliver to</h2><ul>${areas.map((a) => `<li><a href="/food-delivery/${areaSlug(a)}">Food delivery in ${e(a)}</a></li>`).join('')}</ul>` : ''}
 <h2>How it works</h2><ol><li>Pick a restaurant and add dishes to your cart.</li><li>Pay online (UPI, card, net banking or wallet).</li><li>Track your rider live until the food reaches you.</li></ol>
 <p><a href="/contact">Contact</a> · <a href="/delivery-policy">Delivery policy</a> · <a href="/refund-policy">Refunds</a></p></div>`;
 }
@@ -147,6 +165,7 @@ function sitemap(db) {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [[`${SITE}/user/`, 'daily', '1.0', today], [`${SITE}/restaurants`, 'daily', '0.9', today],
     ...publicRestaurants(db).map((x) => [`${SITE}/restaurants/${x.slug}`, 'daily', '0.8', today]),
+    ...areasOf(db).map((a) => [`${SITE}/food-delivery/${areaSlug(a)}`, 'weekly', '0.8', today]),
     [`${SITE}/contact`, null, '0.6'], ...['/terms', '/privacy', '/refund-policy', '/delivery-policy'].map((p) => [SITE + p, null, '0.4'])];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, f, p, d]) => `  <url><loc>${e(u)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}${f ? `<changefreq>${f}</changefreq>` : ''}<priority>${p}</priority></url>`).join('\n')}\n</urlset>\n`;
 }
@@ -158,6 +177,7 @@ export function siteRoutes(db, { googleVerify = '' } = {}) {
   if (db) {
     r.get('/restaurants', (req, res) => send(res, restaurantsIndex(db)));
     r.get('/restaurants/:slug', (req, res, next) => { const x = publicRestaurants(db).find((y) => y.slug === req.params.slug); return x ? send(res, restaurantPage(db, x)) : next(); });
+    r.get('/food-delivery/:slug', (req, res, next) => { const a = areasOf(db).find((x) => areaSlug(x) === req.params.slug); return a ? send(res, areaPage(db, a)) : next(); });
     r.get('/sitemap.xml', (req, res) => res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(sitemap(db)));
   }
   // Google Search Console "HTML file" check: GOOGLE_SITE_VERIFICATION=google1234abcd.html serves that file
