@@ -62,7 +62,9 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   delivery_covers_rider: process.env.NODE_ENV === 'test' ? '0' : '1',
   // A rider already carrying a delivery is offered (and may accept) another one only when its restaurant AND its drop-off are
   // within this many km of one of their current deliveries. max_active_per_rider still caps how many at once.
-  batch_radius_km: '2' };
+  batch_radius_km: '2',
+  // delivery partners get an order only when its restaurant is within this many km of where they are (empty = no limit)
+  rider_offer_radius_km: '' };
 export const SETTING_KEYS = Object.keys(DEFAULTS);
 export const getSetting = (db, k) => db.prepare('SELECT value FROM app_settings WHERE key = ?').pluck().get(k) ?? DEFAULTS[k];
 export const allSettings = (db) => Object.fromEntries(SETTING_KEYS.map(k => [k, getSetting(db, k)]));
@@ -135,6 +137,7 @@ export function quote(db, input) {
   const av = availability(db, r.id);
   if (!av.open) return { error: av.reason === 'no_location' ? 'This restaurant is not taking orders yet.' : av.reason === 'outside_hours' ? 'This restaurant is closed right now (outside its opening hours).' : 'This restaurant is currently closed.', status: 409, code: 'RESTAURANT_CLOSED', reason: av.reason, next_open_at: av.next_open_at ?? null };
   if (eligibleRiderCount(db) === 0) return { error: NO_RIDER_MSG, status: 409, code: 'NO_RIDERS' };
+  if (nearRiderCount(db, r.id) === 0) return { error: `No delivery partner is near ${r.name} right now. Please try again in a few minutes.`, status: 409, code: 'NO_RIDERS', reason: 'none_nearby' };
   const want = new Map();
   for (const it of Array.isArray(input.items) ? input.items : []) {
     const id = Number(it.id), q = Number(it.qty);
@@ -302,6 +305,19 @@ export function outsideArea(db, point) { const a = serviceArea(db); if (!a || !p
   return { km: Math.round(km * 10) / 10, message: 'Sorry, we don’t deliver to this address yet. Please choose a nearby address.' }; }
 // Is this delivery partner inside the service area? Their last position (sent by the app when going online and every few
 // minutes while online) must be inside the circle. No area set = everyone qualifies. Unknown position = not inside.
+// Is this partner close enough to the restaurant to be offered its order? Straight distance from the partner's last shared
+// position (the rider app sends it every 2 minutes while online) to the restaurant's pickup point.
+export function riderNearRestaurant(db, riderId, restaurantId) {
+  const km = Number(getSetting(db, 'rider_offer_radius_km')); if (!km) return { ok: true };
+  const pk = db.prepare('SELECT pickup_lat AS lat, pickup_lng AS lng FROM restaurants WHERE id=?').get(restaurantId); if (!pk || pk.lat == null) return { ok: true };
+  const p = db.prepare('SELECT area_lat AS lat, area_lng AS lng FROM riders WHERE user_id=?').get(riderId);
+  if (!p || p.lat == null) return { ok: false, code: 'NEED_LOCATION', message: 'Share your location to receive delivery offers.' };
+  const d = straightM(p, pk) / 1000;
+  return d <= km ? { ok: true, km: d } : { ok: false, code: 'TOO_FAR', km: Math.round(d * 10) / 10, message: `This restaurant is ${Math.round(d * 10) / 10} km from you. Orders are offered only to partners within ${km} km.` };
+}
+const nearRiderCount = (db, restaurantId) => db.prepare(`SELECT r.user_id FROM riders r JOIN users u ON u.id=r.user_id
+  WHERE u.active=1 AND r.verification_status='approved' AND r.is_online=1 AND r.last_seen_at > ?`).pluck().all(new Date(Date.now() - Number(getSetting(db, 'rider_online_ttl_sec')) * 1000).toISOString())
+  .filter((id) => riderNearRestaurant(db, id, restaurantId).ok).length;
 export function riderInArea(db, riderId) {
   const a = serviceArea(db); if (!a || getSetting(db, 'rider_area_required') !== '1') return { ok: true };
   const p = db.prepare('SELECT area_lat AS lat, area_lng AS lng, area_at FROM riders WHERE user_id=?').get(riderId);
@@ -470,6 +486,8 @@ export function claimOrder(db, riderId, orderId) {
     if (!r || !r.active || r.verification_status !== 'approved' || !r.is_online) return { error: 'You must be online and approved to accept deliveries.', status: 403 };
     const inA = riderInArea(db, riderId); if (!inA.ok) return { error: inA.message, status: 403, code: inA.code };
     const active = db.prepare("SELECT COUNT(*) FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP')").pluck().get(riderId), sole = soleRider(db);
+    const rid0 = db.prepare('SELECT restaurant_id FROM orders WHERE id=?').pluck().get(orderId), near = rid0 ? riderNearRestaurant(db, riderId, rid0) : { ok: true };
+    if (!near.ok) return { error: near.message, status: 409, code: near.code };
     if (!sole && active >= Number(getSetting(db, 'max_active_per_rider'))) return { error: 'Finish your current deliveries first.', status: 409 };
     if (!sole && active > 0) { const o0 = db.prepare('SELECT id, restaurant_id, dest_lat, dest_lng FROM orders WHERE id=?').get(orderId);
       if (o0 && !nearActive(db, riderId, o0).near) return { error: `You can add an order only when its restaurant and drop-off are within ${Number(getSetting(db, 'batch_radius_km')) || 2} km of your current delivery. Finish your current delivery first.`, status: 409, code: 'NOT_NEARBY' }; }
@@ -519,7 +537,7 @@ function offerAlerts(db, riderId, o, text) {
   if (o.rider_id || !['ACCEPTED', 'PREPARING', 'READY'].includes(o.status)) return;
   const left = db.prepare(`SELECT r.user_id FROM riders r JOIN users u ON u.id=r.user_id WHERE r.verification_status='approved' AND r.is_online=1 AND u.active=1 AND r.last_seen_at>?
     AND NOT EXISTS (SELECT 1 FROM rider_assignments a WHERE a.order_id=? AND a.rider_id=r.user_id AND a.status='DISMISSED')`).pluck().all(new Date(Date.now() - Number(getSetting(db, 'rider_online_ttl_sec')) * 1000).toISOString(), o.id)
-    .filter((id) => riderInArea(db, id).ok).length;
+    .filter((id) => riderInArea(db, id).ok && riderNearRestaurant(db, id, o.restaurant_id).ok).length;
   if (left > 0) return;
   const why = db.prepare("SELECT u.name, a.reason FROM rider_assignments a JOIN users u ON u.id=a.rider_id WHERE a.order_id=? AND a.status='DISMISSED' AND a.reason IS NOT NULL ORDER BY a.id").all(o.id)
     .map((x) => `${x.name}: ${x.reason}`).join('; ');

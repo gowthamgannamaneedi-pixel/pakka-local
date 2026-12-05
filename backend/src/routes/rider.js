@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole } from '../auth.js';
-import { riderInArea, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, saveUpload, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts } from '../services/core.js';
+import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, saveUpload, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts } from '../services/core.js';
 import { send, parse, wrap } from './util.js';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
@@ -82,11 +82,13 @@ export function riderRoutes(db) {
     const active = db.prepare("SELECT * FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP') ORDER BY id").all(req.user.id).map((o) => card(o, true)).map(restaurantMaps);
     if (!x.is_online || x.verification_status !== 'approved') return done({ offers: [], active });
     const inA = riderInArea(db, req.user.id); if (!inA.ok) return done({ offers: [], active, out_of_area: inA });
+    if (Number(getSetting(db, 'rider_offer_radius_km')) && db.prepare('SELECT area_lat FROM riders WHERE user_id=?').pluck().get(req.user.id) == null) return done({ offers: [], active, out_of_area: { ok: false, code: 'NEED_LOCATION', message: 'Share your location to receive delivery offers.' } });
     // the only partner online gets every open order, may take as many as he wants, and cannot turn them down (soleRider)
     const sole = soleRider(db), full = !sole && active.length >= Number(getSetting(db, 'max_active_per_rider'));
     // while carrying a delivery, only offers on the way (restaurant and drop-off near a current delivery) are shown, nearest first
     const offers = full ? [] : db.prepare(`SELECT * FROM orders o WHERE rider_id IS NULL AND status IN ('ACCEPTED','PREPARING','READY')
       AND (? OR NOT EXISTS (SELECT 1 FROM rider_assignments a WHERE a.order_id=o.id AND a.rider_id=? AND a.status='DISMISSED')) ORDER BY id`).all(sole ? 1 : 0, req.user.id)
+      .filter((o) => riderNearRestaurant(db, req.user.id, o.restaurant_id).ok)      // only restaurants within rider_offer_radius_km of the partner
       .map((o) => ({ o, n: nearActive(db, req.user.id, o) })).filter((x) => sole || !x.n.busy || x.n.near)
       .sort((a, b) => (a.n.busy ? a.n.pickup_m + a.n.drop_m : 0) - (b.n.busy ? b.n.pickup_m + b.n.drop_m : 0) || a.o.id - b.o.id)
       .map(({ o, n }) => ({ ...restaurantMaps(card(o, false)), on_the_way: n.busy ? { pickup_km: Math.round(n.pickup_m / 100) / 10, drop_km: Math.round(n.drop_m / 100) / 10 } : null }));

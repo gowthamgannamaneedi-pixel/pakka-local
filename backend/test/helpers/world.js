@@ -32,6 +32,7 @@ export async function makeWorld(prefix = '9400', { fixedFees = false } = {}) {
   await completeApplication(call, W.rider, 7);
   await call('POST', `/api/admin/riders/${W.riderId}/verify`, { action: 'approve', reauth_password: PW }, W.admin);
   await call('POST', '/api/rider/online', { online: true }, W.rider);
+  await call('POST', '/api/rider/position', { lat: 17.39, lng: 78.49 }, W.rider);      // near the test kitchen (riders get orders within rider_offer_radius_km)
   W.cust = await customer(ph(301), 'Asha'); W.custId = db.prepare('SELECT id FROM users WHERE phone=?').pluck().get(ph(301));
   W.cart = (o = {}) => ({ restaurant_id: W.rest, items: [{ id: W.item, qty: 1 }], location_id: W.loc, ...o });
   W.paidOrder = async (o = {}, token = W.cust) => { const r = await call('POST', '/api/customer/orders', W.cart(o), token); if (r.status !== 201) throw new Error('order ' + r.status + ' ' + JSON.stringify(r.body));
@@ -42,7 +43,7 @@ export async function makeWorld(prefix = '9400', { fixedFees = false } = {}) {
   W.addRider = async (n = 202) => { await call('POST', '/api/admin/users', { role: 'rider', name: 'Ravi', phone: ph(n), password: PW }, W.admin);
     const token = await staff('rider', ph(n)), id = db.prepare('SELECT id FROM users WHERE phone=?').pluck().get(ph(n));
     await completeApplication(call, token, 7); await call('POST', `/api/admin/riders/${id}/verify`, { action: 'approve', reauth_password: PW }, W.admin);
-    await call('POST', '/api/rider/online', { online: true }, token); return { token, id }; };
+    await call('POST', '/api/rider/online', { online: true }, token); await call('POST', '/api/rider/position', { lat: 17.39, lng: 78.49 }, token); return { token, id }; };
   W.close = () => server.close();
   return W;
 }
