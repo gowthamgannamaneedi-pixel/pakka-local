@@ -71,6 +71,7 @@ test('opening hours: restaurant sets them, customers see them', async () => {
   assert.equal((await W.call('GET', `/api/public/restaurants/${W.rest}/menu`)).body.restaurant.closes_at, '23:30');
   assert.equal((await W.call('PUT', '/api/restaurant/me', { name: me.name }, W.owner)).status, 200);
   assert.equal((await W.call('GET', '/api/restaurant/me', null, W.owner)).body.restaurant.opens_at, '10:00', 'other edits keep the hours');
+  W.db.prepare('UPDATE restaurants SET opens_at=NULL, closes_at=NULL WHERE id=?').run(W.rest); W.db.prepare('DELETE FROM restaurant_hours WHERE restaurant_id=?').run(W.rest);      // back to always open, so later tests pass at any time of day
 });
 
 test('radius lookup: lists restaurants by distance with in/out of range from the admin max distance', async () => {

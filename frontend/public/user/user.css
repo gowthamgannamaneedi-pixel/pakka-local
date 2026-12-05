@@ -1414,3 +1414,29 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 .u-fx.fx-1 .p3{bottom:12px}
 @media(max-width:699px){.u-fx.fx-1 .p1{top:16px}.u-fx.fx-1 .p2{top:92px;right:82px}.u-fx.fx-1 .p3{right:12px;bottom:14px}
   .u-fx .map,.u-fx .pay{top:50%;margin-top:-40px;right:20px}}
+/* pay page, design B: steps, countdown ring, big amount, method list */
+.u-steps{display:flex;align-items:center;gap:0;list-style:none;margin:12px 2px 4px;padding:0;font:700 .78rem var(--font);color:var(--u-mute)}
+.u-steps li{display:flex;align-items:center;gap:6px;flex:1}.u-steps li:last-child{flex:none}
+.u-steps li::after{content:'';flex:1;height:2px;margin:0 8px;border-radius:2px;background:#ece6e1}.u-steps li:last-child::after{display:none}
+.u-steps li i{width:10px;height:10px;border-radius:50%;border:2px solid #d6cfc9;flex:none}
+.u-steps li svg{width:16px;height:16px;padding:2px;border-radius:50%;background:#0f8a4f;color:#fff;flex:none}
+.u-steps li.ok{color:#0f8a4f}.u-steps li.ok::after{background:#0f8a4f}
+.u-steps li.on{color:var(--brand-d,#c2410c)}.u-steps li.on i{border-color:var(--brand);background:var(--brand);box-shadow:0 0 0 4px rgba(255,106,26,.18)}
+.u-payhead{display:flex;align-items:center;gap:14px;margin:10px 0 6px;padding:16px;border-radius:20px;background:linear-gradient(135deg,#fff7f1,#ffffff 60%);border:1px solid #f6dccb;box-shadow:0 10px 24px -16px rgba(194,65,12,.45)}
+.u-payhead .av{flex:none;width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:#ffe4d4;color:var(--brand);font:800 1.3rem var(--head)}
+.u-payhead .grow{min-width:0}.u-payhead small{display:block;font-size:.76rem;color:var(--u-mute)}
+.u-payhead .amt{display:block;font:800 1.9rem/1.1 Manrope,var(--head);color:var(--u-ink);letter-spacing:-.02em;margin:1px 0 3px}
+.u-payhead .rn{display:block;font:700 .9rem var(--font);color:var(--u-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-tchip{align-self:flex-start;flex:none;display:flex;align-items:center;gap:5px;padding:7px 11px;border-radius:999px;background:#fff1e8;border:1px solid #fbd5bd;color:#9a3412;font-size:.74rem}
+.u-tchip svg{width:15px;height:15px}.u-tchip b{font:800 .95rem Manrope,var(--head);font-variant-numeric:tabular-nums}
+.u-tchip.low{background:#fee2e2;border-color:#fca5a5;color:#b91c1c}.u-tchip.over{background:#f3f4f6;border-color:#e5e7eb;color:#6b7280}
+.u-ringnote{display:flex;align-items:center;gap:6px;margin:0 4px 10px;font-size:.78rem;color:var(--u-mute)}.u-ringnote svg{width:15px;height:15px;flex:none}
+.u-pay-m{margin-top:12px}.u-pay-m h3{margin:0 0 4px}
+.u-pmr{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:12px;border-radius:14px;border:1.5px solid #ece6e1;background:#fff;text-align:left;cursor:pointer;font:inherit;color:inherit;transition:border-color .2s,background-color .2s,transform .15s}
+.u-pmr:active{transform:scale(.985)}
+.u-pmr .ic{width:40px;height:40px;border-radius:12px;background:#fff4ec;display:grid;place-items:center;color:var(--brand);flex:none}.u-pmr .ic svg{width:21px;height:21px}
+.u-pmr .txt{flex:1;min-width:0}.u-pmr b{display:block;font:800 .93rem var(--head);color:var(--u-ink)}.u-pmr small{display:block;font-size:.76rem;color:var(--u-mute)}
+.u-pmr .tag{font:800 .66rem var(--font);letter-spacing:.04em;text-transform:uppercase;color:#0f8a4f;background:#e7f6ee;padding:3px 7px;border-radius:99px;flex:none}
+.u-pmr .rd{width:20px;height:20px;border-radius:50%;border:2px solid #cfd1d8;flex:none;transition:border .2s}
+.u-pmr.on{border-color:var(--brand);background:#fff9f5;box-shadow:0 6px 16px -10px rgba(255,106,26,.6)}.u-pmr.on .rd{border:6px solid var(--brand)}.u-pmr.on .ic{background:var(--brand);color:#fff}
+.u-secure{display:flex;align-items:center;gap:6px;margin:10px 2px 0;font-size:.76rem;color:var(--u-mute)}.u-secure svg{width:15px;height:15px;color:#0f8a4f;flex:none}
