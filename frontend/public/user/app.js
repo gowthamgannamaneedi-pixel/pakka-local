@@ -355,7 +355,7 @@
   const street = (m) => { const night = m.part === 'night' || m.part === 'late', wet = m.wx === 'rain' || m.wx === 'storm';
     const win = (x, y, w, h, k) => `<rect class="win" x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" style="--d:${(k * 0.73) % 4}s"/>`;
     const wins = (x0, y0, cols, rows, dx, dy, w = 9, h = 10, k0 = 0) => { let o = ''; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) o += win(x0 + c * dx, y0 + r * dy, w, h, k0 + r * cols + c); return o; };
-    return `<svg class="sc-st" viewBox="56 0 474 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    return `<svg class="sc-st" viewBox="50 0 512 150" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
       <g class="far">${[[40, 70], [100, 52], [150, 78], [210, 60], [300, 74], [350, 48], [420, 66], [480, 56], [540, 72]].map(([x, h]) => `<rect x="${x}" y="${118 - h}" width="${46}" height="${h}" rx="3"/>`).join('')}</g>
       ${night || wet ? '' : `<g class="cld"><path d="M30 34a10 10 0 0 1 19-4 8 8 0 0 1 12 7H30z"/><path class="c2" d="M380 22a12 12 0 0 1 23-5 9 9 0 0 1 14 8h-37z"/></g>`}
       ${m.part === 'morning' && !wet ? '<g class="birds"><path d="M0 0q4-4 8 0q4-4 8 0"/><path d="M14 8q3-3 6 0q3-3 6 0"/></g>' : ''}

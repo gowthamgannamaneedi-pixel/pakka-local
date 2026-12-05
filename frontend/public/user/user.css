@@ -1290,7 +1290,21 @@ body[data-wx=hot] .u-mood{--g1:#ffb347;--g2:#ff3d3d;--m2:#b91c1c}
 .u-scene .pk.main{background:#fff;color:var(--ac);border-color:#fff;box-shadow:0 6px 14px rgba(0,0,0,.2);font-weight:800}
 .u-scene .pk:active{transform:scale(.95)}
 @media (max-width:699px){.u-scene .pk:nth-child(n+2){display:none}}      /* phones and small tablets: only the main button, nothing floating over the street drawing */
-@media (min-width:700px) and (max-width:979px){.u-scene .pk:nth-child(n+3){display:none}}      /* tablets: the main button and one chip fit on one line beside the drawing */
+@media (min-width:700px) and (max-width:979px){.u-scene .pk:nth-child(n+3){display:none}}
+/* readable text on every sky: a soft shade behind the words (top-left), stronger shadows */
+.u-scene .sc-sky::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 90% at 0% 0%,rgba(40,8,30,.34),rgba(40,8,30,.12) 55%,rgba(40,8,30,0) 80%)}
+.u-scene h2{text-shadow:0 2px 14px rgba(0,0,0,.32),0 1px 2px rgba(0,0,0,.28)}
+.u-scene .hi,.u-scene .ln{opacity:1;text-shadow:0 1px 8px rgba(0,0,0,.35),0 1px 2px rgba(0,0,0,.25)}.u-scene .ln{font-weight:600}
+.u-scene .wx,.u-scene .live{background:rgba(60,14,40,.28);border-color:rgba(255,255,255,.35)}
+/* phones: words and the button first, then the whole street below them (kitchen, PG, hostel, college and the rider), nothing on top of it */
+@media (max-width:699px){
+  .u-scene{display:flex;flex-direction:column}
+  .u-scene .sc-top{order:1;max-width:none;padding:14px 16px 0}
+  .u-scene .sc-picks{width:auto}
+  .u-scene .sc-st{order:2;position:relative;display:block;flex:none;height:auto;aspect-ratio:512/150;margin-top:auto;padding-top:6px}
+  .u-scene .orb.sun{box-shadow:0 0 34px 8px rgba(255,209,102,.35)}
+}
+      /* tablets: the main button and one chip fit on one line beside the drawing */
 .u-scene .u-sky{z-index:2}
 @media (min-width:700px){
   .u-scene{min-height:172px}
