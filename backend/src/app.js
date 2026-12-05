@@ -97,11 +97,11 @@ export function createApp(db) {
     app.all('/pay/return/:code', (req, res) => res.redirect(303, /^[A-Z0-9]{6,40}$/.test(req.params.code) ? `/user/#/payreturn/${req.params.code}` : '/user/#/orders'));
     app.get('/', (req, res) => res.redirect(301, '/user/'));      // the customer app is the home page (guests can browse without logging in); permanent, so search engines treat them as one page
     app.use(siteRoutes(db, { googleVerify: config.googleVerify }));      // public contact, policy and restaurant pages, sitemap (no login)
-    // customer app page: readable text inside #root (replaced when the app starts) and the Search Console meta tag if set
+    // customer app page: a logo splash inside #root while the app loads (customers never see raw text), the readable text in <noscript> and the Search Console meta tag if set
     const userHtml = fs.readFileSync(path.join(root, 'user', 'index.html'), 'utf8');
     const gMeta = config.googleVerify && !/\.html$/i.test(config.googleVerify) ? `<meta name="google-site-verification" content="${config.googleVerify.replace(/[^A-Za-z0-9_-]/g, '')}">` : '';
     let seoCache = { at: 0, html: '' };
-    const userPage = () => { if (Date.now() - seoCache.at > 300_000) { let block = ''; try { block = userHomeSeo(db); } catch { block = ''; } seoCache = { at: Date.now(), html: userHtml.replace('<div id="root"></div>', `<div id="root">${block}</div>`).replace('</title>', `</title>${gMeta}`) }; } return seoCache.html; };
+    const userPage = () => { if (Date.now() - seoCache.at > 300_000) { let block = ''; try { block = userHomeSeo(db); } catch { block = ''; } seoCache = { at: Date.now(), html: userHtml.replace('<div id="root"></div>', '<div id="root"><div class="pl-splash" aria-label="Pakka Local is loading"><img src="/assets/logo.png" alt="" width="84" height="84"></div></div>').replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript>${block}</noscript>`).replace('</title>', `</title>${gMeta}`) }; } return seoCache.html; };
     for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : p === 'user' ? res.type('html').send(userPage()) : res.sendFile(path.join(root, p, 'index.html')));
   }
   // eslint-disable-next-line no-unused-vars

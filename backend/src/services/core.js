@@ -209,6 +209,11 @@ export function quote(db, input) {
     const ev = Coupons.evaluate(db, input.coupon, { customerId: input.customerId, restaurantId: r.id, subtotal: base + markup });
     if (ev.error) couponError = ev.error; else { coupon = ev.coupon; discount = ev.discount; total -= discount; }
   }
+  // Anupama 3rd-order offer (Pakka Local pays, like a coupon): the customer's 3rd Anupama order, when the cart is just one
+  // Chicken Biryani Single, costs ₹39 in total including delivery. Once per customer; replaces any coupon.
+  const offer = thirdOrderOffer(db, input.customerId, r.id, want);
+  if (offer.eligible && total + discount > offer.price) { discount = total + discount - offer.price; total = offer.price; coupon = null; couponError = null; }
+  const offerCode = offer.eligible && total === offer.price ? OFFER3_CODE : null;
   const perKm = Number(getSetting(db, 'minutes_per_km'));
   // estimate from the restaurant's saved location to this delivery point (road distance when routing measured it)
   // only a measured road distance counts as "by road"; a straight distance used for the charge is recomputed as straight
@@ -216,8 +221,23 @@ export function quote(db, input) {
   const trip = tripInfo(r.pickup_lat != null ? { lat: r.pickup_lat, lng: r.pickup_lng } : null, point, roadM);
   const deliveryMin = trip ? tripMinutes(db, trip) : loc?.distance_km ? Math.round(loc.distance_km * perKm) + 3 : Number(getSetting(db, 'default_delivery_min'));
   return { restaurant: r, lines, dest, locationId: loc?.id ?? null, feeSource: loc ? 'listed' : 'gps', baseDeliveryFee: fee, pricing,
-    distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, deliveryOffer, surge, tax, total, discount, coupon, couponError, commissionBps: r.commission_bps, commission,
+    distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, deliveryOffer, surge, tax, total, discount, coupon, couponError, offerCode, offerHint: offer.hint, commissionBps: r.commission_bps, commission,
     restaurantPayout: base - commission, riderPayout, prepMin: prep + r.packing_buffer_min, deliveryMin, trip };
+}
+// ---- Anupama 3rd-order offer ----
+// Restaurant, dish and price can be changed with app_settings keys offer3_restaurant_id / offer3_item_id / offer3_price_paise.
+export const OFFER3_CODE = 'ANUPAMA39';
+const OFFER3_LIVE = ['PLACED', 'RESTAURANT_ACCEPTED', 'ACCEPTED', 'PREPARING', 'READY', 'RIDER_ASSIGNED', 'RIDER_ACCEPTED', 'PICKED_UP', 'DELIVERED', 'ADMIN_INTERVENTION'];
+export function thirdOrderOffer(db, customerId, restaurantId, want) {
+  const rid = Number(getSetting(db, 'offer3_restaurant_id') ?? 1), itemId = Number(getSetting(db, 'offer3_item_id') ?? 5), price = Number(getSetting(db, 'offer3_price_paise') ?? 3900);
+  if (!customerId || restaurantId !== rid || !price) return { eligible: false };
+  const delivered = db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, rid, OFFER3_CODE);
+  const used = db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, OFFER3_CODE, ...OFFER3_LIVE);
+  if (delivered !== 2 || used) return { eligible: false };
+  const onlyBiryani = want && want.size === 1 && want.get(itemId) === 1;
+  const name = db.prepare('SELECT name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').pluck().get(itemId, rid);
+  if (!name) return { eligible: false };
+  return onlyBiryani ? { eligible: true, price } : { eligible: false, hint: `Your 3rd order offer: 1 ${name} for ₹${price / 100} including delivery. Keep only 1 ${name} in your cart to get it.` };
 }
 // What the rider earns for one delivery: distance from the restaurant to the customer (road when measured, else the straight GPS
 // distance) x the rider rate per km, rounded off to the nearest rupee; never below the optional minimum. Without a rate: fixed pay.
@@ -318,7 +338,7 @@ export function createOrder(db, customer, input) {
       instructions, customer.name, customer.phone, q.base, q.markup, q.delivery, q.surge, q.tax, q.total, q.commissionBps, q.commission, q.restaurantPayout, q.riderPayout,
       a.id, a.label, q.dest.locationName || a.place_name, a.building, a.block, a.floor, a.room, a.entrance, a.landmark,
       q.dest.coordSource === 'customer_gps' ? a.accuracy_m : null, q.dest.coordSource === 'customer_gps' ? a.captured_at : null, iso(),
-      q.dest.kind, q.dest.locationName, q.dest.coordSource, q.pricing, q.distanceM, q.band, q.routeSource, q.discount, q.coupon?.code ?? null).lastInsertRowid;
+      q.dest.kind, q.dest.locationName, q.dest.coordSource, q.pricing, q.distanceM, q.band, q.routeSource, q.discount, q.coupon?.code ?? q.offerCode ?? null).lastInsertRowid;
     if (q.coupon) Coupons.reserve(db, q.coupon.id, id, customer.id, q.discount);
     for (const l of q.lines) db.prepare('INSERT INTO order_items (order_id,food_item_id,name,qty,base_price_paise,customer_price_paise,prep_time_min) VALUES (?,?,?,?,?,?,?)').run(id, l.food_item_id, l.name, l.qty, l.base, l.price, l.prep);
     db.prepare('INSERT INTO payments (order_id,provider,merchant_order_id,amount_paise) VALUES (?,?,?,?)').run(id, config.paymentProvider, code, q.total);
