@@ -230,6 +230,17 @@
     const path = linkPath(o.deep_link);
     PL.modal(`<div class="u-offerpop">${o.image ? `<img src="${e(o.image)}" alt="">` : `<span class="ic">${I('percent')}</span>`}<h3>${e(o.title)}</h3><p>${e(o.body)}</p></div>
       <div class="row mt"><button class="btn ghost grow" data-act="close-modal">Close</button>${path ? `<button class="btn grow" data-act="ban-open" data-id="${o.id}" data-path="${e(path)}">Order now</button>` : `<button class="btn grow" data-act="ban-open" data-id="${o.id}" data-path="">Got it</button>`}</div>`, { cls: 'u-offer-ov' }); };
+  // ₹39 3rd-order offer popup: once per phone when the customer first sees the offer, and once more when it is ready (2 orders done)
+  const o3Pop = (o) => { const k = 'pl.o3pop.' + (o.ready ? 'ready' : 'intro'); try { if (localStorage.getItem(k)) return; } catch {} if (document.querySelector('.ov')) return;
+    try { localStorage.setItem(k, '1'); } catch {}
+    const pic = dishPic(o.item_name), done = o.guest ? 0 : o.done;
+    const steps = [1, 2, 3].map((n) => `<li class="${n <= done ? 'on' : n === 3 ? 'gift' : ''}"><i>${n <= done ? I('check') : n === 3 ? '₹39' : n}</i><span>${n === 3 ? `${o.ready ? 'Now: ' : ''}${e(o.item_name)} for ${rs(o.price_paise)}` : `Order ${n}${n <= done ? ' done' : ''}`}</span></li>`).join('');
+    PL.modal(`<div class="u-offerpop u-o3pop">${pic ? `<img src="${e(pic)}" alt="${e(o.item_name)}">` : `<span class="ic">${I('percent')}</span>`}
+      <h3>${o.ready ? 'Your ₹39 biryani is ready!' : `3rd order: biryani for ${rs(o.price_paise)}`}</h3>
+      <p>${o.ready ? `Your 3rd order from ${e(o.restaurant_name)}: 1 ${e(o.item_name)} for just ${rs(o.price_paise)} + delivery fee. Keep only this biryani in your cart.` : `Order from ${e(o.restaurant_name)} and your 3rd order is 1 ${e(o.item_name)} for just ${rs(o.price_paise)} + delivery fee.`}</p>
+      <ol class="o3steps">${steps}</ol><small class="o3fine">Once per customer · only 1 ${e(o.item_name)} in the cart, nothing else</small></div>
+      <div class="row mt"><button class="btn ghost grow" data-act="close-modal">Later</button><button class="btn grow" data-act="o3-go" data-path="/r/${o.restaurant_id}">${o.ready ? 'Get it for ₹39' : 'Order now'}</button></div>`, { cls: 'u-offerpop-m' }); };
+  PL.actions['o3-go'] = async (el) => { if (document.querySelector('.ov .u-o3pop')) await PL.closeModalAsync(); PL.go(el.dataset.path); };
   // the "zero extra fees" promise at the top of Home (everyone sees it, logged in or not). Honest: the bill is the menu price
   // + a delivery charge by distance; anything else (e.g. a bad-weather surge, if admin turns one on) is shown in the bill before paying.
   const ZERO = [['Platform fee', 'platform'], ['Packaging charge', 'packing'], ['Convenience fee', 'convenience']];
@@ -463,7 +474,15 @@
     document.body.append(el); setTimeout(() => el.querySelector('.go')?.focus(), 300); };
   PL.actions['intro-go'] = () => { try { localStorage.setItem(INTRO_KEY, String(Date.now())); } catch {} const el = document.getElementById('u-intro'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 480); };
   showIntro();
+  // Anupama 3rd-order offer: guests and customers with 0-2 delivered orders see it; it disappears once used or past the 3rd order
+  const offer3 = () => PL.api(`/api/${PL.isGuest() || !PL.session() ? 'public' : 'customer'}/offers/third`).then((x) => (x.offer?.show ? x.offer : null)).catch(() => null);
+  const o3Text = (o) => o.ready ? [`Your 3rd order offer is ready: ${e(o.item_name)} for ${rs(o.price_paise)}`, `Plus the delivery fee. Keep only 1 ${e(o.item_name)} in your cart.`]
+    : o.guest ? [`3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)}`, `Your 3rd order from ${e(o.restaurant_name)} is just ${rs(o.price_paise)} + delivery fee.`]
+    : [`${o.left} more order${o.left > 1 ? 's' : ''} to unlock ${e(o.item_name)} for ${rs(o.price_paise)}`, `Your 3rd order from ${e(o.restaurant_name)} is just ${rs(o.price_paise)} + delivery fee.`];
+  const o3Dots = (o) => `<span class="dots" aria-label="${o.guest ? 0 : o.done} of 2 orders done">${[0, 1, 2].map((k) => `<i class="${k < (o.guest ? 0 : o.done) ? 'on' : k === 2 ? 'gift' : ''}">${k < (o.guest ? 0 : o.done) ? I('check') : k === 2 ? '₹39' : k + 1}</i>`).join('')}</span>`;
+  const o3Card = (o) => { const [b, s2] = o3Text(o); return `<button class="u-o3 ${o.ready ? 'ready' : ''}" data-act="go" data-path="/r/${o.restaurant_id}"><span class="txt"><b>${b}</b><small>${s2}</small></span>${o3Dots(o)}</button>`; };
   async function home() {
+    const o3p = offer3();
     const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null })), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
     // signed-in customers get suggestions from their own orders; guests get popular and well-rated dishes
     const hd = await PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
@@ -522,7 +541,7 @@
         ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
       ${liveStrip(all)}
-      ${notes}
+      ${notes}${(S.o3 = await o3p) ? o3Card(S.o3) : ''}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       ${cats.length ? `<div class="u-sec"><h2>${name ? `${e(name)}, what’s on your mind?` : 'What’s on your mind?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${catPic(k)}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
@@ -604,7 +623,7 @@
       sp = sp.filter((p) => p.a > 0);
       if (!rainStill) requestAnimationFrame(frame); };
     requestAnimationFrame(frame); });
-  const homeAfter = () => { filterHome(); showBand(); startRain(); startTick(); if (S.offerNow) setTimeout(() => S.offerNow && offerPop(S.offerNow), 600);
+  const homeAfter = () => { filterHome(); showBand(); startRain(); startTick(); if (S.offerNow) setTimeout(() => S.offerNow && offerPop(S.offerNow), 600); else if (S.o3) setTimeout(() => S.o3 && o3Pop(S.o3), 700);
     const w = PL.$('#u-word'), words = S.words?.length ? S.words : ['your favourite food']; let wi = 0;
     if (w && words.length > 1 && !reduce()) { const iv = setInterval(() => { if (!w.isConnected) return clearInterval(iv); wi = (wi + 1) % words.length; w.textContent = words[wi]; w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }, 2600); }
     const b = PL.$('#u-bans'), dots = PL.$('#u-bdots'); if (b && dots) { let touched = false; const sync = () => { const i = Math.round(b.scrollLeft / (b.firstElementChild?.offsetWidth + 12 || 1)); [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); };
@@ -644,7 +663,7 @@
 
   // ---------- restaurant menu ----------
   async function menu({ id }) {
-    const [c, m] = await Promise.all([PL.api('/api/public/config'), PL.api(`/api/public/restaurants/${id}/menu`)]); const r = m.restaurant, inCart = (i) => (S.cart.rid === r.id && S.cart.items[i]?.qty) || 0;
+    const [c, m, o3] = await Promise.all([PL.api('/api/public/config'), PL.api(`/api/public/restaurants/${id}/menu`), offer3()]); const r = m.restaurant, inCart = (i) => (S.cart.rid === r.id && S.cart.items[i]?.qty) || 0;
     S.dOff = c.deliveryOffers || S.dOff || null; S.menuR = r; S.menuItems = Object.fromEntries(m.items.map((i) => [i.id, i]));
     const addAttrs = (i) => `data-id="${i.id}" data-rid="${r.id}" data-rn="${e(r.name)}" data-n="${e(i.name)}" data-p="${i.price_paise}" data-dt="${e(i.diet || '')}" data-im="${e(i.image_path || '')}"`;
     const ctl = (i) => (!i.available ? '<span class="u-so">Sold out</span>' : !r.is_open ? '' : inCart(i.id) ? `<div class="u-step ${S.popId == i.id ? 'pop' : ''}"><button data-act="dec" data-id="${i.id}" aria-label="Remove one ${e(i.name)}">−</button><span>${inCart(i.id)}</span><button data-act="inc" ${addAttrs(i)} aria-label="Add one ${e(i.name)}">+</button></div>` : `<button class="u-add" data-act="inc" ${addAttrs(i)} aria-label="Add ${e(i.name)}">ADD</button>`);
@@ -666,6 +685,7 @@
         ${r.description ? `<div class="ds">${e(r.description)}</div>` : ''}${r.operating_info ? `<div class="ds">${e(r.operating_info)}</div>` : ''}
         <div class="facts"><div>${I('clock')}<span class="txt"><b>${prep ? `${prep + (r.packing_buffer_min || 0)} mins` : '–'}</b><small>to prepare</small></span></div><div>${I(r.is_open ? 'check' : 'clock')}<span class="txt"><b>${r.is_open ? 'Open now' : r.closed_reason === 'no_location' ? 'Not taking orders' : 'Closed'}</b><small>${!r.is_open && r.next_open_at ? opensTxt(r.next_open_at) : hoursOf(r) ? `Today ${hoursOf(r)}` : r.is_open ? 'Taking orders' : 'Not taking orders'}</small></span></div></div></div>
       ${maintNote(c)}${noRiders(c)}${r.is_open ? '' : `<div class="u-note bad">${I('clock')}<span>${r.closed_reason === 'no_location' ? 'This restaurant is not taking orders yet (it is still being set up). You can browse the menu.' : `${whyClosed(r)}${r.next_open_at ? ` · ${opensTxt(r.next_open_at)}` : ''}. You can browse the menu; ordering opens when it reopens.`}</span></div>`}
+      ${o3 && o3.restaurant_id === r.id ? o3Card(o3) : ''}
       ${offers.length ? `<div class="u-offers">${offers.map(([ic, b, s]) => `<div class="u-offer"><span class="ic">${ic}</span><span class="txt"><b>${b}</b><small>${s}</small></span></div>`).join('')}</div>` : ''}
       ${m.items.length ? `<div class="u-mbar"><label class="u-search">${I('search')}<input id="m-q" type="search" value="${e(S.mq || '')}" placeholder="Search for dishes" autocomplete="off" aria-label="Search dishes"></label>${hasDiet ? `<button class="u-veg ${S.veg ? 'on' : ''}" data-act="veg" aria-pressed="${!!S.veg}">${dietMark('veg')}<span>Veg</span><span class="tg"></span></button>` : ''}</div>` : ''}
       ${groups.map(([n, list], gi) => `<section class="u-msec ${col[gi] ? 'shut' : ''}" id="cat-${gi}"><button data-act="col" data-i="${gi}" data-r="${r.id}" aria-expanded="${!col[gi]}"><h2>${e(n)}<small>${list.length}</small></h2>${I('chev')}</button><div class="u-dishes" data-g="${gi}">${list.map(dish).join('')}</div></section>`).join('') || empty('bowl', 'Menu coming soon', 'This kitchen hasn’t added dishes yet.')}
@@ -756,7 +776,7 @@
       ${choice('/addresses/new?back=cart', 'pin', places.length ? 'Somewhere else' : 'My current location', 'Use your phone’s location')}
       ${sel && sel.kind !== 'listed' ? `<button class="u-lnk" data-act="go" data-path="/addresses/${sel.id}?back=cart&gps=1">${I('refresh')} I’ve moved: update my location</button>` : ''}`;
     const offTxt = (c) => (c.discount_type === 'percent' ? `${c.value / 100}% off` : `${rs(c.value)} off`) + (c.max_discount_paise ? ` up to ${rs(c.max_discount_paise)}` : '') + (c.min_order_paise ? ` on orders above ${rs(c.min_order_paise)}` : '');
-    const coupon = `<div class="u-box u-coupon"><h3>${I('receipt')} Offers & coupons</h3>${q?.offer ? `<div class="u-capplied"><span class="tk">${I('check')}</span><span class="txt"><b>3rd order offer applied</b><small>Your biryani for ${rs(q.total_paise)} including delivery · you save ${rs(q.discount_paise)}</small></span></div>`
+    const coupon = `<div class="u-box u-coupon"><h3>${I('receipt')} Offers & coupons</h3>${q?.offer ? `<div class="u-capplied"><span class="tk">${I('check')}</span><span class="txt"><b>3rd order offer applied</b><small>Your biryani for ${rs(q.items_paise - q.discount_paise)} + delivery fee · you save ${rs(q.discount_paise)}</small></span></div>`
       : q?.coupon_code ? `<div class="u-capplied"><span class="tk">${I('check')}</span><span class="txt"><b>${e(q.coupon_code)} applied</b><small>You save ${rs(q.discount_paise)} on this order</small></span><button class="btn ghost sm" data-act="coupon-off">Remove</button></div>`
       : `<form class="u-cform" data-form="coupon"><input name="code" data-bind="couponTry" placeholder="Enter coupon code" autocomplete="off" autocapitalize="characters" maxlength="24" aria-label="Coupon code" value="${e(S.couponTry || '')}"><button class="btn sm" type="submit">Apply</button></form>
         ${q?.offer_hint ? `<div class="u-cchip"><span class="txt"><b>3rd order offer</b><small>${e(q.offer_hint)}</small></span></div>` : ''}

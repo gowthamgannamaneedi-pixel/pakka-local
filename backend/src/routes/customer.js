@@ -6,7 +6,7 @@ import { perKmRate, straightM, quote, createOrder, settlePayment, eligibleRiderC
 import { send, parse, wrap, wrapA } from './util.js';
 import * as Pricing from '../services/distancePricing.js';
 import { addressPoint } from '../services/core.js';
-import { iso, serviceArea } from '../services/core.js';
+import { iso, serviceArea, thirdOrderStatus } from '../services/core.js';
 import * as Addr from '../services/addresses.js';
 import { customerRefund, submitUpi } from '../services/refunds.js';
 import * as Coupons from '../services/coupons.js';
@@ -38,6 +38,7 @@ export function publicRoutes(db) {
   const r = Router();
   // connection check: answers after s seconds (max 25), to see whether the hosting keeps long requests open
   r.get('/wait', async (req, res) => { const s = Math.min(Math.max(Number(req.query.s) || 0, 0), 25); await new Promise((ok) => setTimeout(ok, s * 1000)); res.json({ waited: s }); });
+  r.get('/offers/third', (req, res) => res.json({ offer: thirdOrderStatus(db, null) }));      // guests: the Anupama 3rd-order offer
   r.get('/config', (req, res) => res.json({ deliveryOffers: { half_above_paise: Number(getSetting(db, 'delivery_half_above_paise')) || null, free_above_paise: Number(getSetting(db, 'delivery_free_above_paise')) || null }, maintenance: maintenance(db), loginChannel: loginChannel(), emailLogin: !!config.emailOtp.enabled, testPayments: config.sandboxPayments, paymentsAvailable: config.sandboxPayments || config.onlinePayments, gateway: config.onlinePayments ? { provider: config.paymentProvider, test: config.gatewayTest } : null, ridersAvailable: eligibleRiderCount(db) > 0, noRiderMessage: NO_RIDER_MSG, business: { name: BUSINESS.name, phone: BUSINESS.phone, email: BUSINESS.email, address: BUSINESS.address || null } }));
   // weather at the service area (cached on the server), only to set the app's look; null when unknown
   r.get('/weather', async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json({ weather: await currentWeather(db).catch(() => null) }); });
@@ -100,6 +101,7 @@ export function customerRoutes(db) {
   // Road distance (only when distance pricing is on): restaurant pickup point -> the address's map point, looked up here on the server.
   // road distance: for distance pricing, and also for the delivery-time estimate whenever a routing service exists
   const routeFor = async (d, a) => { if (!Pricing.getConfig(db).enabled && providerName() === 'none') return undefined; const ap = addressPoint(db, a); if (ap.error) return { distance_m: null, reason: 'invalid_delivery_point' }; return Pricing.routeFor(db, d.restaurant_id, ap.point); };
+  r.get('/offers/third', wrap((req, res) => res.json({ offer: thirdOrderStatus(db, req.user.id) })));
   r.get('/coupons', wrap((req, res) => res.json({ coupons: Coupons.visibleCoupons(db, req.user.id, req.query.restaurant_id ? Number(req.query.restaurant_id) : null) })));
   const inMaint = (res) => { const m = maintenance(db); if (m) res.status(503).json({ error: m.message, code: 'MAINTENANCE' }); return !!m; };
   r.post('/quote', wrapA(async (req, res) => { if (inMaint(res)) return; const d = parse(cartSchema, req, res); if (!d) return; const a = withAddress(d, req, res); if (!a) return; const q = quote(db, { ...qIn(d, a, await routeFor(d, a)), customerId: req.user.id }); q.error ? send(res, q) : res.json(breakdown(q)); }));

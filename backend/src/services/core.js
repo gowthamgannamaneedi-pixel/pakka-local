@@ -210,10 +210,10 @@ export function quote(db, input) {
     if (ev.error) couponError = ev.error; else { coupon = ev.coupon; discount = ev.discount; total -= discount; }
   }
   // Anupama 3rd-order offer (Pakka Local pays, like a coupon): the customer's 3rd Anupama order, when the cart is just one
-  // Chicken Biryani Single, costs ₹39 in total including delivery. Once per customer; replaces any coupon.
+  // Chicken Biryani Single: the biryani costs ₹39, plus the normal delivery fee. Once per customer; replaces any coupon.
   const offer = thirdOrderOffer(db, input.customerId, r.id, want);
-  if (offer.eligible && total + discount > offer.price) { discount = total + discount - offer.price; total = offer.price; coupon = null; couponError = null; }
-  const offerCode = offer.eligible && total === offer.price ? OFFER3_CODE : null;
+  let offerCode = null;
+  if (offer.eligible && base + markup > offer.price) { total += discount; discount = base + markup - offer.price; total -= discount; coupon = null; couponError = null; offerCode = OFFER3_CODE; }
   const perKm = Number(getSetting(db, 'minutes_per_km'));
   // estimate from the restaurant's saved location to this delivery point (road distance when routing measured it)
   // only a measured road distance counts as "by road"; a straight distance used for the charge is recomputed as straight
@@ -237,7 +237,21 @@ export function thirdOrderOffer(db, customerId, restaurantId, want) {
   const onlyBiryani = want && want.size === 1 && want.get(itemId) === 1;
   const name = db.prepare('SELECT name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').pluck().get(itemId, rid);
   if (!name) return { eligible: false };
-  return onlyBiryani ? { eligible: true, price } : { eligible: false, hint: `Your 3rd order offer: 1 ${name} for ₹${price / 100} including delivery. Keep only 1 ${name} in your cart to get it.` };
+  return onlyBiryani ? { eligible: true, price } : { eligible: false, hint: `Your 3rd order offer: 1 ${name} for ₹${price / 100} + delivery fee. Keep only 1 ${name} in your cart to get it.` };
+}
+// What a customer (or a guest, customerId null) is told about the offer: shown to guests and to customers with 0, 1 or 2
+// delivered orders from the restaurant; hidden once the offer order is placed (paid) or they are past their 3rd order.
+export function thirdOrderStatus(db, customerId) {
+  const rid = Number(getSetting(db, 'offer3_restaurant_id') ?? 1), itemId = Number(getSetting(db, 'offer3_item_id') ?? 5), price = Number(getSetting(db, 'offer3_price_paise') ?? 3900);
+  const r = db.prepare('SELECT id, name FROM restaurants WHERE id=? AND approved=1 AND admin_visible=1').get(rid);
+  const item = db.prepare('SELECT id, name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').get(itemId, rid);
+  if (!price || !r || !item) return { show: false };
+  const base = { show: true, restaurant_id: r.id, restaurant_name: r.name, item_id: item.id, item_name: item.name, price_paise: price };
+  if (!customerId) return { ...base, done: 0, left: 2, ready: false, guest: true };
+  const done = db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, rid, OFFER3_CODE);
+  const used = db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, OFFER3_CODE, ...OFFER3_LIVE);
+  if (used || done > 2) return { show: false };
+  return { ...base, done, left: 2 - done, ready: done === 2 };
 }
 // What the rider earns for one delivery: distance from the restaurant to the customer (road when measured, else the straight GPS
 // distance) x the rider rate per km, rounded off to the nearest rupee; never below the optional minimum. Without a rate: fixed pay.
