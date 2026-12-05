@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import rateLimit from 'express-rate-limit';
+import { apiLimiters } from './limits.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
@@ -39,7 +39,7 @@ export function createApp(db) {
     defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://checkout.razorpay.com', 'https://*.razorpay.com'], frameSrc: ['https://api.razorpay.com', 'https://checkout.razorpay.com', 'https://*.razorpay.com'], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], fontSrc: ["'self'", 'https://fonts.gstatic.com'],
     imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', ...tileSrc], mediaSrc: ["'self'"], connectSrc: ["'self'", 'https://*.razorpay.com'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
   app.use(cors({ origin: (o, cb) => cb(null, !o || config.allowedOrigins.includes(o)), allowedHeaders: ['Authorization', 'Content-Type'], maxAge: 600 }));
-  if (!config.isTest) app.use('/api', rateLimit({ windowMs: 60_000, max: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please slow down.' } }));
+  if (!config.isTest) app.use('/api', ...apiLimiters({ jwtSecret: config.jwtSecret }));      // per person, not per Wi-Fi (see limits.js)
   // WhatsApp delivery reports for login codes (Meta webhook). Raw body is needed to check Meta's signature, so this sits
   // before the JSON parser. Off (404) until WHATSAPP_WEBHOOK_VERIFY_TOKEN and WHATSAPP_APP_SECRET are set.
   // Razorpay webhook (Dashboard > Webhooks: URL /api/webhooks/razorpay, events payment.captured + order.paid, a secret =
