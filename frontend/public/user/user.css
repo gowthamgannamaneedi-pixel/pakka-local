@@ -1440,3 +1440,6 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 .u-pmr .rd{width:20px;height:20px;border-radius:50%;border:2px solid #cfd1d8;flex:none;transition:border .2s}
 .u-pmr.on{border-color:var(--brand);background:#fff9f5;box-shadow:0 6px 16px -10px rgba(255,106,26,.6)}.u-pmr.on .rd{border:6px solid var(--brand)}.u-pmr.on .ic{background:var(--brand);color:#fff}
 .u-secure{display:flex;align-items:center;gap:6px;margin:10px 2px 0;font-size:.76rem;color:var(--u-mute)}.u-secure svg{width:15px;height:15px;color:#0f8a4f;flex:none}
+/* text shown while the app loads (also read by search engines); the app replaces it */
+.seo-pre{max-width:720px;margin:0 auto;padding:24px 18px;font:15px/1.55 'DM Sans',system-ui,sans-serif;color:#3b352d}
+.seo-pre h1{font-size:1.4rem;color:#d4500f;margin:0 0 8px}.seo-pre h2{font-size:1.05rem;margin:18px 0 6px}.seo-pre a{color:#d4500f}

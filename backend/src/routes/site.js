@@ -15,7 +15,7 @@ export const BUSINESS = {
 const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const YEAR = () => new Date().getFullYear();
 
-const NAV = [['/user/', 'Home'], ['/contact', 'Contact'], ['/user/', 'Order now']];
+const NAV = [['/user/', 'Home'], ['/restaurants', 'Restaurants'], ['/contact', 'Contact'], ['/user/', 'Order now']];
 const POLICIES = [['/terms', 'Terms & conditions'], ['/privacy', 'Privacy policy'], ['/refund-policy', 'Refund & cancellation'], ['/delivery-policy', 'Delivery policy']];
 
 function page({ title, desc, path, body }) {
@@ -78,9 +78,89 @@ const PAGES = {
 <h2>Contact</h2>${contactLines()}`),
 };
 
-export function siteRoutes() {
+// ---- search engines: restaurant pages, home-page text and the sitemap (built from the live menus) ----
+const SITE = 'https://pakkalocal.online';
+const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'restaurant';
+const rupees = (p) => `₹${(p / 100).toFixed(p % 100 ? 2 : 0)}`;
+const fileUrl = (p) => `/api/files/public/${encodeURIComponent(p)}`;
+
+// visible restaurants only (approved and shown by the admin, the same rule as the customer app); each gets a stable slug
+export function publicRestaurants(db) {
+  const rows = db.prepare(`SELECT id, name, description, cuisine, address, image_path, logo_path, markup_paise, rating, rating_count, created_at
+    FROM restaurants WHERE approved=1 AND admin_visible=1 ORDER BY id`).all();
+  const used = new Set();
+  for (const x of rows) { let s = slugify(x.name); if (used.has(s)) s = `${s}-${x.id}`; used.add(s); x.slug = s; }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+const areasOf = (db) => { try { return db.prepare("SELECT DISTINCT area FROM delivery_locations WHERE active=1 AND area IS NOT NULL AND trim(area)<>'' ORDER BY area").pluck().all(); } catch { return []; } };
+function menuOf(db, rest) {
+  const items = db.prepare('SELECT name, description, image_path, base_price_paise, markup_paise, diet, category_id FROM food_items WHERE restaurant_id=? AND deleted=0 AND available=1 ORDER BY name').all(rest.id)
+    .map((i) => ({ ...i, price: i.base_price_paise + (i.markup_paise ?? rest.markup_paise ?? 0) }));
+  const cats = db.prepare('SELECT id, name FROM food_categories WHERE restaurant_id=? ORDER BY sort_order, name').all(rest.id);
+  const groups = cats.map((c) => ({ name: c.name, items: items.filter((i) => i.category_id === c.id) })).filter((g) => g.items.length);
+  const rest2 = items.filter((i) => !cats.some((c) => c.id === i.category_id));
+  if (rest2.length) groups.push({ name: groups.length ? 'More dishes' : 'Menu', items: rest2 });
+  return groups;
+}
+const diet = (d) => (d === 'veg' ? '<span class="dt veg" title="Veg">Veg</span>' : d === 'egg' ? '<span class="dt egg" title="Egg">Egg</span>' : d ? '<span class="dt nv" title="Non-veg">Non-veg</span>' : '');
+
+function restaurantPage(db, rest) {
+  const groups = menuOf(db, rest), n = groups.reduce((a, g) => a + g.items.length, 0);
+  const order = `/user/#/r/${rest.id}`, cuisine = rest.cuisine ? `${rest.cuisine} food` : 'food';
+  const top = groups.flatMap((g) => g.items).slice(0, 4).map((i) => i.name).join(', ');
+  const desc = `Order ${cuisine} from ${rest.name} online with Pakka Local${top ? `: ${top} and more` : ''}. Delivered to your PG, hostel or college with live tracking.`.slice(0, 300);
+  const ld = { '@context': 'https://schema.org', '@type': 'Restaurant', '@id': `${SITE}/restaurants/${rest.slug}#restaurant`, name: rest.name, url: `${SITE}/restaurants/${rest.slug}`,
+    ...(rest.cuisine ? { servesCuisine: rest.cuisine } : {}), ...(rest.address ? { address: { '@type': 'PostalAddress', streetAddress: rest.address, addressLocality: 'Hyderabad', addressCountry: 'IN' } } : {}),
+    ...(rest.image_path ? { image: SITE + fileUrl(rest.image_path) } : {}), ...(rest.rating && rest.rating_count >= 5 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: Number(rest.rating).toFixed(1), ratingCount: rest.rating_count } } : {}),
+    hasMenu: { '@type': 'Menu', hasMenuSection: groups.map((g) => ({ '@type': 'MenuSection', name: g.name, hasMenuItem: g.items.map((i) => ({ '@type': 'MenuItem', name: i.name, ...(i.description ? { description: i.description } : {}), offers: { '@type': 'Offer', price: (i.price / 100).toFixed(2), priceCurrency: 'INR' } })) })) },
+    potentialAction: { '@type': 'OrderAction', target: SITE + order, deliveryMethod: 'http://purl.org/goodrelations/v1#DeliveryModeOwnFleet' } };
+  const body = `<section class="hero rh"><div class="wrap"><p class="crumb"><a href="/restaurants">Restaurants</a> › ${e(rest.name)}</p>
+<h1>${e(rest.name)}</h1><p class="lead">${e(rest.description || `${rest.cuisine ? `${rest.cuisine} ` : ''}kitchen on Pakka Local.`)}</p>
+<p class="meta">${rest.cuisine ? `<span>${e(rest.cuisine)}</span>` : ''}<span>${n} dishes</span><span>Online payment only</span><span>Live order tracking</span></p>
+<div class="btns"><a class="btn" href="${order}">Order from ${e(rest.name)}</a><a class="btn ghost" href="/user/">See all restaurants</a></div></div></section>
+<div class="wrap menu">${groups.map((g) => `<section><h2>${e(g.name)}</h2><ul class="dishes">${g.items.map((i) => `<li>${i.image_path ? `<img src="${fileUrl(i.image_path)}" alt="${e(i.name)}" loading="lazy" width="88" height="88">` : ''}<div><h3>${e(i.name)} ${diet(i.diet)}</h3>${i.description ? `<p>${e(i.description)}</p>` : ''}</div><b>${rupees(i.price)}</b></li>`).join('')}</ul></section>`).join('') || '<p>The menu is being updated. Please check the app.</p>'}
+<p class="note">Prices are menu prices in Indian Rupees. The delivery charge depends on distance and is shown in your bill before you pay.</p>
+<p><a class="btn" href="${order}">Order now</a></p></div>
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+  return page({ title: `${rest.name} – order ${cuisine} online | Pakka Local`, desc, path: `/restaurants/${rest.slug}`, body });
+}
+
+function restaurantsIndex(db) {
+  const list = publicRestaurants(db), areas = areasOf(db);
+  const body = `<section class="hero"><div class="wrap"><h1>Restaurants on Pakka Local</h1><p class="lead">Order from local kitchens and get hot food delivered to your PG, hostel or college${areas.length ? ` in ${e(areas.join(', '))}` : ' in Hyderabad'}.</p>
+<div class="btns"><a class="btn" href="/user/">Open the app</a></div></div></section>
+<div class="wrap"><ul class="rlist">${list.map((x) => `<li><a href="/restaurants/${x.slug}">${x.image_path ? `<img src="${fileUrl(x.image_path)}" alt="" loading="lazy" width="96" height="96">` : ''}<span><b>${e(x.name)}</b>${x.cuisine ? `<small>${e(x.cuisine)}</small>` : ''}</span></a></li>`).join('')}</ul></div>`;
+  return page({ title: 'Restaurants – order food online | Pakka Local', desc: `Local restaurants delivering with Pakka Local: ${list.map((x) => x.name).join(', ')}.`.slice(0, 300), path: '/restaurants', body });
+}
+
+// readable text placed inside the customer app's #root: shown while the app loads and replaced by it (search engines read it too)
+export function userHomeSeo(db) {
+  const list = publicRestaurants(db), areas = areasOf(db);
+  return `<div class="seo-pre"><h1>Pakka Local – food delivery from local kitchens in Hyderabad</h1>
+<p>Order hot food from restaurants near your PG, hostel or college${areas.length ? ` in ${e(areas.join(', '))}` : ''}. Biryani, curries, starters, fast food, desserts and more, paid online and delivered by our riders with live order tracking.</p>
+${list.length ? `<h2>Restaurants</h2><ul>${list.map((x) => `<li><a href="/restaurants/${x.slug}">${e(x.name)}</a>${x.cuisine ? ` – ${e(x.cuisine)}` : ''}</li>`).join('')}</ul>` : ''}
+<h2>How it works</h2><ol><li>Pick a restaurant and add dishes to your cart.</li><li>Pay online (UPI, card, net banking or wallet).</li><li>Track your rider live until the food reaches you.</li></ol>
+<p><a href="/contact">Contact</a> · <a href="/delivery-policy">Delivery policy</a> · <a href="/refund-policy">Refunds</a></p></div>`;
+}
+
+function sitemap(db) {
+  const today = new Date().toISOString().slice(0, 10);
+  const urls = [[`${SITE}/user/`, 'daily', '1.0', today], [`${SITE}/restaurants`, 'daily', '0.9', today],
+    ...publicRestaurants(db).map((x) => [`${SITE}/restaurants/${x.slug}`, 'daily', '0.8', today]),
+    [`${SITE}/contact`, null, '0.6'], ...['/terms', '/privacy', '/refund-policy', '/delivery-policy'].map((p) => [SITE + p, null, '0.4'])];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, f, p, d]) => `  <url><loc>${e(u)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}${f ? `<changefreq>${f}</changefreq>` : ''}<priority>${p}</priority></url>`).join('\n')}\n</urlset>\n`;
+}
+
+export function siteRoutes(db, { googleVerify = '' } = {}) {
   const r = Router();
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html);
   for (const [p, fn] of Object.entries(PAGES)) r.get(p, (req, res) => send(res, fn()));
+  if (db) {
+    r.get('/restaurants', (req, res) => send(res, restaurantsIndex(db)));
+    r.get('/restaurants/:slug', (req, res, next) => { const x = publicRestaurants(db).find((y) => y.slug === req.params.slug); return x ? send(res, restaurantPage(db, x)) : next(); });
+    r.get('/sitemap.xml', (req, res) => res.set('Cache-Control', 'public, max-age=3600').type('application/xml').send(sitemap(db)));
+  }
+  // Google Search Console "HTML file" check: GOOGLE_SITE_VERIFICATION=google1234abcd.html serves that file
+  if (/^google[a-z0-9]+\.html$/i.test(googleVerify)) r.get(`/${googleVerify}`, (req, res) => res.type('html').send(`google-site-verification: ${googleVerify}`));
   return r;
 }

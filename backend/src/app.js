@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { authRoutes } from './routes/auth.js';
 import { publicRoutes, customerRoutes } from './routes/customer.js';
-import { siteRoutes } from './routes/site.js';
+import { siteRoutes, userHomeSeo } from './routes/site.js';
 import { restaurantRoutes } from './routes/restaurant.js';
 import { riderRoutes } from './routes/rider.js';
 import { adminRoutes } from './routes/admin.js';
@@ -95,9 +95,14 @@ export function createApp(db) {
     app.use(express.static(root, { index: false, setHeaders: (res, f) => { if (f.endsWith('sw.js')) res.set('Cache-Control', 'no-cache'); } }));
     // PhonePe sends the customer back here after paying; the customer app then checks the payment with the server
     app.all('/pay/return/:code', (req, res) => res.redirect(303, /^[A-Z0-9]{6,40}$/.test(req.params.code) ? `/user/#/payreturn/${req.params.code}` : '/user/#/orders'));
-    app.get('/', (req, res) => res.redirect(302, '/user/'));      // the customer app is the home page (guests can browse without logging in)
-    app.use(siteRoutes());      // public contact and policy pages (no login)
-    for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : res.sendFile(path.join(root, p, 'index.html')));
+    app.get('/', (req, res) => res.redirect(301, '/user/'));      // the customer app is the home page (guests can browse without logging in); permanent, so search engines treat them as one page
+    app.use(siteRoutes(db, { googleVerify: config.googleVerify }));      // public contact, policy and restaurant pages, sitemap (no login)
+    // customer app page: readable text inside #root (replaced when the app starts) and the Search Console meta tag if set
+    const userHtml = fs.readFileSync(path.join(root, 'user', 'index.html'), 'utf8');
+    const gMeta = config.googleVerify && !/\.html$/i.test(config.googleVerify) ? `<meta name="google-site-verification" content="${config.googleVerify.replace(/[^A-Za-z0-9_-]/g, '')}">` : '';
+    let seoCache = { at: 0, html: '' };
+    const userPage = () => { if (Date.now() - seoCache.at > 300_000) { let block = ''; try { block = userHomeSeo(db); } catch { block = ''; } seoCache = { at: Date.now(), html: userHtml.replace('<div id="root"></div>', `<div id="root">${block}</div>`).replace('</title>', `</title>${gMeta}`) }; } return seoCache.html; };
+    for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : p === 'user' ? res.type('html').send(userPage()) : res.sendFile(path.join(root, p, 'index.html')));
   }
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
