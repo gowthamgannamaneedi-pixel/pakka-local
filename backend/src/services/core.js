@@ -228,33 +228,40 @@ export function quote(db, input) {
     restaurantPayout: base - commission, riderPayout, prepMin: prep + r.packing_buffer_min, deliveryMin, trip };
 }
 // ---- Anupama 3rd-order offer ----
-// Restaurant, dish and price can be changed with app_settings keys offer3_restaurant_id / offer3_item_id / offer3_price_paise.
+// Restaurant, dishes and price can be changed with app_settings keys offer3_restaurant_id / offer3_item_id (one id or a comma
+// list: the customer picks any ONE of them, e.g. chicken or veg) / offer3_price_paise.
 export const OFFER3_CODE = 'ANUPAMA39';
 const OFFER3_LIVE = ['PLACED', 'RESTAURANT_ACCEPTED', 'ACCEPTED', 'PREPARING', 'READY', 'RIDER_ASSIGNED', 'RIDER_ACCEPTED', 'PICKED_UP', 'DELIVERED', 'ADMIN_INTERVENTION'];
+const offer3Cfg = (db) => {
+  const rid = Number(getSetting(db, 'offer3_restaurant_id') ?? 1), price = Number(getSetting(db, 'offer3_price_paise') ?? 3900);
+  const ids = String(getSetting(db, 'offer3_item_id') ?? '5,17').split(',').map((x) => Number(x.trim())).filter(Number.isInteger);
+  const items = ids.map((id) => db.prepare('SELECT id, name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').get(id, rid)).filter(Boolean);
+  return { rid, price, items, label: offer3Label(items.map((i) => i.name)) };
+};
+// "Chicken Biryani Single" + "Veg Biryani Single" -> "Chicken or Veg Biryani Single"
+const offer3Label = (names) => { if (names.length < 2) return names[0] || '';
+  const rest = names.map((n) => n.split(' ').slice(1).join(' '));
+  return rest.every((x) => x && x === rest[0]) ? `${names.map((n) => n.split(' ')[0]).join(' or ')} ${rest[0]}` : names.join(' or '); };
+const offer3Progress = (db, customerId, rid) => ({
+  done: db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, rid, OFFER3_CODE),
+  used: !!db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, OFFER3_CODE, ...OFFER3_LIVE) });
 export function thirdOrderOffer(db, customerId, restaurantId, want) {
-  const rid = Number(getSetting(db, 'offer3_restaurant_id') ?? 1), itemId = Number(getSetting(db, 'offer3_item_id') ?? 5), price = Number(getSetting(db, 'offer3_price_paise') ?? 3900);
-  if (!customerId || restaurantId !== rid || !price) return { eligible: false };
-  const delivered = db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, rid, OFFER3_CODE);
-  const used = db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, OFFER3_CODE, ...OFFER3_LIVE);
-  if (delivered !== 2 || used) return { eligible: false };
-  const onlyBiryani = want && want.size === 1 && want.get(itemId) === 1;
-  const name = db.prepare('SELECT name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').pluck().get(itemId, rid);
-  if (!name) return { eligible: false };
-  return onlyBiryani ? { eligible: true, price } : { eligible: false, hint: `Your 3rd order offer: 1 ${name} for ₹${price / 100} + delivery fee. Keep only 1 ${name} in your cart to get it.` };
+  const c = offer3Cfg(db);
+  if (!customerId || restaurantId !== c.rid || !c.price || !c.items.length) return { eligible: false };
+  const pr = offer3Progress(db, customerId, c.rid); if (pr.done !== 2 || pr.used) return { eligible: false };
+  const one = want && want.size === 1 && [...want.values()][0] === 1 && c.items.some((i) => want.has(i.id));
+  return one ? { eligible: true, price: c.price } : { eligible: false, hint: `Your 3rd order offer: 1 ${c.label} for ₹${c.price / 100} + delivery fee. Keep only 1 ${c.label} in your cart to get it.` };
 }
 // What a customer (or a guest, customerId null) is told about the offer: shown to guests and to customers with 0, 1 or 2
 // delivered orders from the restaurant; hidden once the offer order is placed (paid) or they are past their 3rd order.
 export function thirdOrderStatus(db, customerId) {
-  const rid = Number(getSetting(db, 'offer3_restaurant_id') ?? 1), itemId = Number(getSetting(db, 'offer3_item_id') ?? 5), price = Number(getSetting(db, 'offer3_price_paise') ?? 3900);
-  const r = db.prepare('SELECT id, name FROM restaurants WHERE id=? AND approved=1 AND admin_visible=1').get(rid);
-  const item = db.prepare('SELECT id, name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').get(itemId, rid);
-  if (!price || !r || !item) return { show: false };
-  const base = { show: true, restaurant_id: r.id, restaurant_name: r.name, item_id: item.id, item_name: item.name, price_paise: price };
+  const c = offer3Cfg(db), r = db.prepare('SELECT id, name FROM restaurants WHERE id=? AND approved=1 AND admin_visible=1').get(c.rid);
+  if (!c.price || !r || !c.items.length) return { show: false };
+  const base = { show: true, restaurant_id: r.id, restaurant_name: r.name, item_id: c.items[0].id, item_ids: c.items.map((i) => i.id), item_name: c.label, items: c.items, price_paise: c.price };
   if (!customerId) return { ...base, done: 0, left: 2, ready: false, guest: true };
-  const done = db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, rid, OFFER3_CODE);
-  const used = db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, OFFER3_CODE, ...OFFER3_LIVE);
-  if (used || done > 2) return { show: false };
-  return { ...base, done, left: 2 - done, ready: done === 2 };
+  const pr = offer3Progress(db, customerId, c.rid);
+  if (pr.used || pr.done > 2) return { show: false };
+  return { ...base, done: pr.done, left: 2 - pr.done, ready: pr.done === 2 };
 }
 // What the rider earns for one delivery: distance from the restaurant to the customer (road when measured, else the straight GPS
 // distance) x the rider rate per km, rounded off to the nearest rupee; never below the optional minimum. Without a rate: fixed pay.

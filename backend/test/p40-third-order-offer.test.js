@@ -60,3 +60,18 @@ test('offer card: guests and customers with 0-2 orders see it; hidden once used 
   for (let k = 0; k < 3; k++) { await W.paidOrder({ items: [{ id: W.item, qty: 2 }] }, m); deliverAll(custId()); }
   assert.equal((await card(m)).show, false, 'hidden after a 3rd order without the offer');
 });
+
+test('veg option: the 3rd order can be 1 Chicken OR 1 Veg Biryani Single, never both', async () => {
+  const cols = W.db.prepare('PRAGMA table_info(food_items)').all().map((c) => c.name).filter((c) => c !== 'id');
+  const vegId = W.db.prepare(`INSERT INTO food_items (${cols.join(',')}) SELECT ${cols.map((c) => (c === 'name' ? "'Veg Biryani Single'" : c)).join(',')} FROM food_items WHERE id=?`).run(W.item).lastInsertRowid;
+  W.db.prepare("UPDATE food_items SET name='Chicken Biryani Single' WHERE id=?").run(W.item);
+  setSetting(W.db, 'offer3_restaurant_id', W.rest); setSetting(W.db, 'offer3_item_id', `${W.item},${vegId}`);
+  const card = (await W.call('GET', '/api/public/offers/third')).body.offer;
+  assert.equal(card.item_name, 'Chicken or Veg Biryani Single'); assert.deepEqual(card.item_ids, [W.item, Number(vegId)]);
+  const v = await W.customer(W.ph(420), 'V');
+  for (let k = 0; k < 2; k++) { await W.paidOrder({ items: [{ id: Number(vegId), qty: 1 }] }, v); deliverAll(custId()); }
+  const both = (await W.call('POST', '/api/customer/quote', W.cart({ items: [{ id: W.item, qty: 1 }, { id: Number(vegId), qty: 1 }] }), v)).body;
+  assert.equal(both.offer, null, 'chicken + veg together: normal prices');
+  const veg = (await W.call('POST', '/api/customer/quote', W.cart({ items: [{ id: Number(vegId), qty: 1 }] }), v)).body;
+  assert.equal(veg.offer.code, 'ANUPAMA39'); assert.equal(veg.items_paise - veg.discount_paise, 3900);
+});

@@ -233,7 +233,7 @@
   // ₹39 3rd-order offer popup: once per phone when the customer first sees the offer, and once more when it is ready (2 orders done)
   const o3Pop = (o) => { const k = 'pl.o3pop.' + (o.ready ? 'ready' : 'intro'); try { if (localStorage.getItem(k)) return; } catch {} if (document.querySelector('.ov')) return;
     try { localStorage.setItem(k, '1'); } catch {}
-    const pic = dishPic(o.item_name), done = o.guest ? 0 : o.done;
+    const pic = dishPic(o.items?.[0]?.name || o.item_name), done = o.guest ? 0 : o.done;
     const steps = [1, 2, 3].map((n) => `<li class="${n <= done ? 'on' : n === 3 ? 'gift' : ''}"><i>${n <= done ? I('check') : n === 3 ? '₹39' : n}</i><span>${n === 3 ? `${o.ready ? 'Now: ' : ''}${e(o.item_name)} for ${rs(o.price_paise)}` : `Order ${n}${n <= done ? ' done' : ''}`}</span></li>`).join('');
     PL.modal(`<div class="u-offerpop u-o3pop">${pic ? `<img src="${e(pic)}" alt="${e(o.item_name)}">` : `<span class="ic">${I('percent')}</span>`}
       <h3>${o.ready ? 'Your ₹39 biryani is ready!' : `3rd order: biryani for ${rs(o.price_paise)}`}</h3>
