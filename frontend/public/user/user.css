@@ -1470,3 +1470,7 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 .u-o3pop .o3steps li.on{color:#15803d}.u-o3pop .o3steps li.on i{background:#1f9d55;border-color:#1f9d55;color:#fff}.u-o3pop .o3steps li.on i svg{width:14px;height:14px}
 .u-o3pop .o3steps li.gift{color:#c2410c;font-weight:700}.u-o3pop .o3steps li.gift i{background:#ea580c;border-color:#ea580c;color:#fff;font-size:10px}
 .u-o3pop .o3fine{display:block;font-size:12px;color:#8a7b70}
+
+/* small Install button at the top right of Home (browser tab only) */
+.u-hinst{flex:none;display:inline-flex;align-items:center;gap:4px;padding:7px 12px 7px 9px;border-radius:999px;border:0;background:#fff;color:#d4500f;font:700 .82rem var(--font);box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer}
+.u-hinst svg{width:15px;height:15px}.u-hinst.busy{opacity:.6;pointer-events:none}

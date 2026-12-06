@@ -337,7 +337,7 @@
   // prompt (beforeinstallprompt, which only fires when the app is NOT installed); iPhone Safari and others get the exact manual steps.
   const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
   const ss = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} }, del: (k) => { try { sessionStorage.removeItem(k); } catch {} } };
-  PL.installEvt = null;
+  PL.installEvt = window.__plBip || null;      // caught by the page's first script if it came before this file loaded
   addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); PL.installEvt = ev; ls.del('pl.installed.' + PL.portal); document.dispatchEvent(new Event('pl-installable')); });
   addEventListener('appinstalled', () => { ls.set('pl.installed.' + PL.portal, '1'); PL.installEvt = null; document.querySelectorAll('.pl-install').forEach((x) => x.closest('.ov') ? PL.closeModal() : x.remove()); PL.toast('Installed. Open it from your home screen.', 'ok'); });
   PL.isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

@@ -538,7 +538,7 @@
     const bandOf = (p) => BANDS.find(([hi]) => p <= hi * 100)?.[0], bands = BANDS.map(([hi, label]) => [hi, label, mixKitchens(hd.budget.filter((d) => vegOk(d.diet) && bandOf(d.price_paise) === hi))]).filter((b) => b[2].length);
     S.budBands = bands.map(([hi, , l]) => [hi, l.length]);
     const sug = (hd.suggest || []).filter((d) => vegOk(d.diet)).map(asCard);
-    return `<div class="u-head ${S.veg ? 'veg' : ''}" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button><button class="u-vegsw ${S.veg ? 'on' : ''}" data-act="vegmode" role="switch" aria-checked="${S.veg}" aria-label="Veg mode"><span>VEG</span><i></i></button>${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
+    return `<div class="u-head ${S.veg ? 'veg' : ''}" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button><button class="u-vegsw ${S.veg ? 'on' : ''}" data-act="vegmode" role="switch" aria-checked="${S.veg}" aria-label="Veg mode"><span>VEG</span><i></i></button>${inApp() ? '' : `<button class="u-hinst" data-act="install-top" aria-label="Install the Pakka Local app">${I('plus')}<span>Install</span></button>`}${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
         <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a>
         ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
@@ -1128,6 +1128,18 @@
     PL.modal(`<div class="cf u-gate"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="64" height="64" style="border-radius:16px"></span>
       <h3>Order from the Pakka Local app</h3><p class="small mute">Pakka Local is on this phone. Open it from your home screen. Your cart is kept.</p></div>
       <button class="btn block mt" data-act="close-modal">OK</button>`); }
+  // the small Install button at the top right: one tap installs. Where the browser cannot install (Instagram / WhatsApp /
+  // Facebook in-app browser on Android) the same tap opens this page in Chrome, where Install works.
+  const inAppBrowser = () => /\bwv\b|FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|LinkedInApp|GSA\//i.test(navigator.userAgent);
+  const relatedInstalled = async () => { try { return (await navigator.getInstalledRelatedApps?.())?.length > 0; } catch { return false; } };
+  PL.actions['install-top'] = async (el) => {
+    if (PL.canInstall()) return PL.actions['install-now']();
+    el?.classList.add('busy');
+    const ready = await waitInstallable(2500); el?.classList.remove('busy');
+    if (ready) return PL.actions['install-now']();
+    if (/android/i.test(navigator.userAgent) && inAppBrowser()) { location.href = `intent://${location.host}${location.pathname}${location.hash}#Intent;scheme=https;package=com.android.chrome;end`; return; }
+    if (isInstalled() || await relatedInstalled()) return PL.toast('Pakka Local is already installed on this phone. Open it from your home screen.', 'ok');
+    PL.toast('Getting the app ready. Tap Install again in a moment.', 'info'); };
   PL.actions['install-now'] = async () => { if (document.querySelector('.ov')) await PL.closeModalAsync(); await PL.install(); syncBar(); };
   PL.actions['install-gate'] = () => installGate();
   const barHtml = () => PL.canInstall()
