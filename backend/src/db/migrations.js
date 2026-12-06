@@ -850,5 +850,11 @@ UPDATE food_items SET deleted=1, available=0 WHERE name GLOB 'TEST *' AND delete
     id: 'p35_001_launch_signups',
     sql: `CREATE TABLE launch_signups (id INTEGER PRIMARY KEY, contact TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('phone','email')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));`
+  },
+  {
+    // New-order alerts in a browser (no Restaurant app): the phone notification repeats every minute while the order
+    // still waits, so a missed first alert (phone in a pocket, screen locked) rings again. This counts the repeats.
+    id: 'p42_001_push_repeat',
+    sql: `ALTER TABLE push_deliveries ADD COLUMN repeats INTEGER NOT NULL DEFAULT 0;`
   }
 ];

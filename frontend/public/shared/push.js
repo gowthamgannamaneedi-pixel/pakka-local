@@ -29,7 +29,7 @@
     async boot() { try { if (supported && Notification.permission === 'granted' && PL.session()) { const k = await PL.api('/api/push/key'); if (k.enabled) { const r = await reg(); const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.publicKey) })); const j = sub.toJSON(); await PL.post('/api/push/subscribe', { endpoint: j.endpoint, keys: j.keys, label: label() }); } } } catch {} await P.refresh(); PL.rerender && PL.$('#view') && PL.rerender(); },
     // compact status card; `who` tunes the wording
     card(who) {
-      const t = { restaurant: ['New-order alerts when the app is closed', 'Get a notification the moment an order arrives, even if this app is closed.'], rider: [tr('Delivery offers when the app is closed'), tr('Get a notification when a delivery is available, even if this app is closed.')], user: ['Order updates', 'Get a notification when your order is accepted, picked up and delivered.'], admin: ['Admin alerts', 'Get notified about rejected orders and cashout requests.'] }[who] || ['Notifications', ''];
+      const t = { restaurant: ['New-order alerts when the app is closed', 'Get a notification the moment an order arrives, even with the phone locked or this page closed. It rings again every minute until you accept.'], rider: [tr('Delivery offers when the app is closed'), tr('Get a notification when a delivery is available, even if this app is closed.')], user: ['Order updates', 'Get a notification when your order is accepted, picked up and delivered.'], admin: ['Admin alerts', 'Get notified about rejected orders and cashout requests.'] }[who] || ['Notifications', ''];
       const s = S.push; if (s === 'unknown') return '';
       // customer app: notifications are always on (asked automatically on the first tap); no enable/disable buttons
       if (who === 'user') {
@@ -50,14 +50,16 @@
   // customer app: turn notifications on by itself. Browsers only allow the permission question after a tap, so it is asked
   // on the customer's first tap once signed in (and again on a later visit if they closed the question without answering).
   let asking = false;
+  // customers, and restaurants using a browser (the Restaurant app rings by itself), get notifications switched on by their first tap
+  const auto = () => PL.portal === 'user' || (PL.portal === 'restaurant' && !window.Capacitor?.isNativePlatform?.());
   const autoOn = async () => {
-    if (PL.portal !== 'user' || asking || !supported || !PL.session() || (ios && !standalone)) return;
+    if (!auto() || asking || !supported || !PL.session() || (ios && !standalone)) return;
     if (Notification.permission === 'denied') return;
     if (Notification.permission === 'granted' && S.push === 'on') return;
     asking = true; try { await P.enable(); PL.rerender && PL.rerender(); } catch {} finally { asking = false; }
   };
   ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => { if (S.push !== 'on') autoOn(); }, { passive: true }));
   // already allowed earlier but this device is not registered (new browser data, expired registration): register without asking
-  setTimeout(async () => { if (PL.portal === 'user' && supported && PL.session() && Notification.permission === 'granted') { await P.refresh(); if (S.push !== 'on') autoOn(); } }, 2500);
+  setTimeout(async () => { if (auto() && supported && PL.session() && Notification.permission === 'granted') { await P.refresh(); if (S.push !== 'on') autoOn(); } }, 2500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { const m = ev.data || {}; if (m.type === 'goto' && m.path) PL.go(m.path); if (m.type === 'push') PL.rerender && PL.rerender(); });
 })();

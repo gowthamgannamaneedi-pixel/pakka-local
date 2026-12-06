@@ -55,7 +55,15 @@ export async function dispatchPush(db) {
       db.prepare('UPDATE notifications SET push_state=? WHERE id=?').run(state, n.id);
     }
   })();
-  const due = db.prepare(`SELECT d.id AS did, d.attempts, d.subscription_id, s.endpoint, s.keys_json, s.channel, n.* FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
+  // New order still waiting: ring the restaurant's browser again (same notification, re-alerting) every restaurant_repeat_sec,
+  // up to restaurant_repeat_alerts times, until someone accepts or rejects it (stale() then skips it). The Restaurant app
+  // (fcm) rings on its own until accepted, so only browser devices are repeated.
+  const reps = Number(getSetting(db, 'restaurant_repeat_alerts')) || 0, every = Math.max(30, Number(getSetting(db, 'restaurant_repeat_sec')) || 60);
+  if (reps > 0) db.prepare(`UPDATE push_deliveries SET status='pending', repeats=repeats+1, attempts=0, next_attempt_at=NULL, last_error=NULL
+      WHERE status='sent' AND repeats<? AND sent_at<=? AND subscription_id IN (SELECT id FROM push_subscriptions WHERE channel='webpush')
+      AND notification_id IN (SELECT n.id FROM notifications n JOIN orders o ON o.id=n.order_id WHERE n.kind='restaurant_new' AND o.status='PLACED')`)
+    .run(reps, new Date(Date.now() - every * 1000).toISOString());
+  const due = db.prepare(`SELECT d.id AS did, d.repeats, d.attempts, d.subscription_id, s.endpoint, s.keys_json, s.channel, n.* FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
     LEFT JOIN push_subscriptions s ON s.id=d.subscription_id WHERE d.status='pending' AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=?) ORDER BY d.id LIMIT 100`).all(iso());
   let sent = 0;
   // Several app processes may share this database (Hostinger runs one per hostname, e.g. with and without www).
@@ -68,7 +76,7 @@ export async function dispatchPush(db) {
       .run(status, extra.attempt ? 1 : 0, extra.err ?? null, extra.next ?? null, status === 'sent' ? iso() : null, r.did);
     if (!r.endpoint) { set('gone'); continue; }
     if (stale(db, r)) { set('skipped', { err: 'stale' }); continue; }
-    try { await withLimit(sender(r, payloadFor(db, r))); set('sent', { attempt: true }); sent++; }
+    try { await withLimit(sender(r, payloadFor(db, r.repeats ? { ...r, title: 'New order waiting', body: `${r.body} is still waiting. Tap to accept.` } : r))); set('sent', { attempt: true }); sent++; }
     catch (e) {
       const code = e.statusCode || 0;
       if (code === 404 || code === 410) { db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(r.subscription_id); set('gone', { attempt: true, err: String(code) }); }

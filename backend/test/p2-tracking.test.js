@@ -192,6 +192,21 @@ test('restaurant push: only the right restaurant, once, with a deep link and no 
   assert.equal((await call('GET', `/api/restaurant/orders/${o.id}`, null, S.restB)).status, 404);     // and the link is useless to another restaurant
 });
 
+test('browser alert for a waiting new order rings again every minute (up to the limit) and stops once it is accepted', async () => {
+  const o = S.o3, back = () => db.prepare("UPDATE push_deliveries SET sent_at=? WHERE status='sent'").run(new Date(Date.now() - 120_000).toISOString());
+  const mine = () => pushesFor('restA').filter((x) => x.kind === 'restaurant_new' && x.url === `/restaurant/#/order/${o.id}`);
+  sent.length = 0; await dispatchPush(db); assert.equal(mine().length, 0);                            // not yet a minute
+  back(); await dispatchPush(db); assert.equal(mine().length, 1);
+  assert.equal(mine()[0].title, 'New order waiting'); assert.equal(mine()[0].urgent, true); assert.ok(/still waiting/.test(mine()[0].body));
+  assert.equal(pushesFor('restB').length, 0);
+  db.prepare("INSERT INTO app_settings (key,value) VALUES ('restaurant_repeat_alerts','2') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+  back(); await dispatchPush(db); back(); await dispatchPush(db); assert.equal(mine().length, 2);   // limit 2 repeats
+  db.prepare("DELETE FROM app_settings WHERE key='restaurant_repeat_alerts'").run();
+  const o2 = await place(S.ridA, S.itemA); await dispatchPush(db); await call('POST', `/api/restaurant/orders/${o2.id}/accept`, {}, S.restA);
+  sent.length = 0; back(); await dispatchPush(db);
+  assert.equal(pushesFor('restA').filter((x) => x.url === `/restaurant/#/order/${o2.id}`).length, 0);  // accepted: no more ringing
+});
+
 test('the order is stored even when every push fails; expired subscriptions are removed', async () => {
   fail['https://push.example/restA'] = 410; sent.length = 0;
   const o = await place(S.ridA, S.itemA); await dispatchPush(db);
