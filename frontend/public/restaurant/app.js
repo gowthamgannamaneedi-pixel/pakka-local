@@ -77,7 +77,7 @@
       <div class="row between mt2 wrap">${PL.code(o.order_code)}<span class="small mute">Placed ${e(PL.time(o.placed_at || o.created_at))}</span></div>
       <div class="timer" data-placed="${e(o.placed_at || o.created_at)}" aria-live="polite"></div>
       <div class="rq-items">${o.items.map((it) => `<div class="kv"><span>${it.qty} × ${e(it.name)}</span><span class="mute small">~${it.prep_time_min} min</span></div>`).join('')}</div>
-      <div class="kv tot"><span>Order amount</span><span>${rs(o.total_items_paise)}</span></div><div class="small mute">You receive ${rs(o.payout_paise)} after commission</div>
+      <div class="kv tot"><span>Order amount</span><span>${rs(o.total_items_paise)}</span></div><div class="small mute">${o.pl_offer ? "Pakka Local 3rd-order offer: the amount for this order goes to Pakka Local, you receive ₹0" : `You receive ${rs(o.payout_paise)} after commission`}</div>
       ${soundBtn}<div class="row mt2"><button class="btn danger grow" data-act="reject" data-id="${o.id}">Reject</button><button class="btn green grow" data-act="accept" data-id="${o.id}">${PL.icon('check')} Accept</button></div></div>`;
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
     // on the Orders screen the "New orders" box is the alert (same buttons); the pop-up is for the other screens. The ring plays everywhere.
@@ -128,7 +128,7 @@
       ${o.rider?.phone ? `<a class="btn ghost sm k-call" href="tel:${e(o.rider.phone)}">${PL.icon('phone', 'width="16" height="16"')} Call ${e(String(o.rider.name || 'rider').split(' ')[0])}</a>` : ''}`;
   const itemsList = (o) => `<ul class="k-items">${o.items.map((i) => `<li><b>${i.qty}×</b><span>${e(i.name)}</span></li>`).join('')}</ul>`;
   const newCard = (o) => `<div class="k-card k-new"><div class="k-top"><b class="k-code">${sc(o)}</b><span class="timer" data-placed="${e(o.placed_at || o.created_at)}"></span></div>
-      ${ids(o, 'Assigned after you accept')}${itemsList(o)}<div class="k-pay"><span>You get</span><b>${rs(o.payout_paise)}</b></div>
+      ${ids(o, 'Assigned after you accept')}${itemsList(o)}<div class="k-pay"><span>You get</span><b>${rs(o.payout_paise)}</b></div>${o.pl_offer ? '<div class="small mute">Pakka Local 3rd-order offer: the amount for this order goes to Pakka Local.</div>' : ""}
       <div class="k-acts"><button class="btn danger" data-act="reject" data-id="${o.id}">Reject</button><button class="btn green lg" data-act="accept" data-id="${o.id}">${PL.icon('check')} Accept</button></div></div>`;
   const cookCard = (o) => `<div class="k-card k-cook"><div class="k-top"><b class="k-code">${sc(o)}</b><span class="small mute">Accepted ${e(PL.ago(o.created_at))}</span></div>
       ${ids(o, 'Finding a rider…')}${itemsList(o)}<button class="btn block lg k-big" data-act="step" data-step="ready" data-id="${o.id}">${PL.icon('box')} Food is ready</button></div>`;

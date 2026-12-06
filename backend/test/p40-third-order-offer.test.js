@@ -1,5 +1,6 @@
 // Anupama 3rd-order offer: the customer's 3rd order from the restaurant, with only 1 Chicken Biryani Single in the cart,
-// costs ₹39 plus the normal delivery fee. Once per customer, Pakka Local pays (restaurant and rider payouts unchanged).
+// costs ₹39 plus the normal delivery fee. Once per customer. The money goes to Pakka Local: the restaurant is paid ₹0 for it
+// (owner, 2026-12-06); the delivery partner is paid as normal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld } from './helpers/world.js';
@@ -29,7 +30,10 @@ test('3rd order with only the biryani costs ₹39 plus delivery fee, once', asyn
   assert.equal(o.total_paise, 3900 + fee); assert.equal(o.coupon_code, 'ANUPAMA39');
   assert.equal(W.db.prepare('SELECT amount_paise FROM payments WHERE order_id=?').pluck().get(o.id), 3900 + fee);
   const ref = W.db.prepare("SELECT restaurant_payout_paise, rider_payout_paise FROM orders WHERE customer_id=? AND coupon_code IS NULL LIMIT 1").get(cid);
-  assert.deepEqual({ r: o.restaurant_payout_paise, d: o.rider_payout_paise }, { r: ref.restaurant_payout_paise, d: ref.rider_payout_paise }, 'payouts unchanged');
+  assert.equal(o.restaurant_payout_paise, 0, 'owner: the offer order pays the restaurant nothing');
+  assert.equal(o.commission_paise, o.items_base_paise, 'the food amount goes to Pakka Local');
+  assert.equal(o.rider_payout_paise, ref.rider_payout_paise, 'delivery partner paid as normal');
+  const rv = (await W.call('GET', `/api/restaurant/orders/${o.id}`, null, W.owner)).body; const ro = rv.order || rv; assert.equal(ro.payout_paise, 0); assert.equal(ro.pl_offer, true);
   assert.equal((await quote()).offer, null, 'not again while that order is on its way');
   deliverAll(cid);
   assert.equal((await quote()).offer, null, 'not on the 4th order');

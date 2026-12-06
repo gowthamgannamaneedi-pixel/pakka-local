@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole, audit } from '../auth.js';
-import { restaurantStep, balances, requestCashout, derivedOtp, saveUpload, iso, getSetting } from '../services/core.js';
+import { restaurantStep, balances, requestCashout, derivedOtp, saveUpload, iso, getSetting, OFFER3_CODE } from '../services/core.js';
 import { send, parse, wrap, money, img } from './util.js';
 import * as Hours from '../services/hours.js';
 
@@ -123,7 +123,7 @@ export function restaurantRoutes(db) {
 
   // orders
   const placedAt = (o) => db.prepare("SELECT created_at FROM order_events WHERE order_id=? AND event_type='PAYMENT_SUCCESS' ORDER BY id LIMIT 1").pluck().get(o.id) || o.created_at;
-  const serialize = (o) => ({ id: o.id, order_code: o.order_code, status: o.status, created_at: o.created_at, placed_at: o.status === 'PLACED' ? placedAt(o) : undefined, total_items_paise: o.items_base_paise, commission_paise: o.commission_paise, payout_paise: o.restaurant_payout_paise,
+  const serialize = (o) => ({ id: o.id, order_code: o.order_code, status: o.status, created_at: o.created_at, placed_at: o.status === 'PLACED' ? placedAt(o) : undefined, total_items_paise: o.items_base_paise, commission_paise: o.commission_paise, payout_paise: o.restaurant_payout_paise, pl_offer: o.coupon_code === OFFER3_CODE,
     rejection_reason: o.rejection_reason, eta_at: o.eta_at, instructions: null,
     items: db.prepare('SELECT name,qty,base_price_paise,prep_time_min FROM order_items WHERE order_id=?').all(o.id),
     pickup_otp: o.status === 'READY' ? derivedOtp('pickup', o.order_code) : undefined,

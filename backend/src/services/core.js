@@ -205,7 +205,7 @@ export function quote(db, input) {
   for (const s of db.prepare(`SELECT * FROM surge_charge_rules WHERE active=1 AND (starts_at IS NULL OR starts_at<=?) AND (ends_at IS NULL OR ends_at>=?)
       AND (location_id IS NULL OR location_id=?)`).all(now, now, loc?.id ?? -1)) surge += s.kind === 'fixed' ? s.value : Math.round((base + markup) * s.value / 10000);
   const tax = Math.round((base + markup) * Number(getSetting(db, 'tax_bps')) / 10000);
-  const commission = Math.round(base * r.commission_bps / 10000);
+  let commission = Math.round(base * r.commission_bps / 10000);
   let total = base + markup + delivery + surge + tax;
   // Coupon (Pakka Local pays): only the customer's total goes down; commission and both payouts stay as calculated above.
   let discount = 0, coupon = null, couponError = null;
@@ -217,7 +217,8 @@ export function quote(db, input) {
   // Chicken Biryani Single: the biryani costs ₹39, plus the normal delivery fee. Once per customer; replaces any coupon.
   const offer = thirdOrderOffer(db, input.customerId, r.id, want);
   let offerCode = null;
-  if (offer.eligible && base + markup > offer.price) { total += discount; discount = base + markup - offer.price; total -= discount; coupon = null; couponError = null; offerCode = OFFER3_CODE; }
+  if (offer.eligible && base + markup > offer.price) { total += discount; discount = base + markup - offer.price; total -= discount; coupon = null; couponError = null; offerCode = OFFER3_CODE;
+    commission = base; }      // owner's rule: the offer order's money goes to Pakka Local; the restaurant is paid ₹0 for it
   const perKm = Number(getSetting(db, 'minutes_per_km'));
   // estimate from the restaurant's saved location to this delivery point (road distance when routing measured it)
   // only a measured road distance counts as "by road"; a straight distance used for the charge is recomputed as straight
