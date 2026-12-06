@@ -485,7 +485,8 @@
       <span class="body"><b>${e(o.item_name)} at ${rs(o.price_paise)}</b><small>${e(o.restaurant_name)} · plus delivery fee</small><span class="bars">${bars}</span><em>${line}</em></span></button>`; };
   async function home() {
     const o3p = offer3();
-    const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null })), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
+    const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), ...(PL.session() ? [PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null }))]
+      : [{ orders: [] }, { user: {} }, { addresses: [] }, { banner: null }]), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
     // signed-in customers get suggestions from their own orders; guests get popular and well-rated dishes
     const hd = await PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
     const mood = moodNow(wxr.weather); applyMood(mood);
@@ -839,7 +840,7 @@
   document.addEventListener('change', (ev) => { const t = ev.target;
     if (t.name === 'addr' && t.closest('.addr-pick')) { S.addrId = Number(t.value); save('pl.addr', S.addrId); S.confirmed = false; S.addrOpen = false; PL.rerender(); }      // picking an address keeps its method
     if (t.id === 'confirm-dest') { S.confirmed = t.checked; PL.rerender(); } });
-  PL.actions.place = async (el) => { if (!inApp()) return installGate(); if (!S.confirmed) return PL.toast('Confirm the delivery point first.', true); el.disabled = true; el.classList.add('busy');
+  PL.actions.place = async (el) => { if (!inApp()) return PL.actions['install-top'](); if (!S.confirmed) return PL.toast('Confirm the delivery point first.', true); el.disabled = true; el.classList.add('busy');
     const r = await PL.run(() => PL.post('/api/customer/orders', { ...body(), confirm_destination: true })); if (r) { S.confirmed = false; S.coupon = null; S.couponTry = ''; S.couponErr = null; PL.go('/pay/' + r.order_code, true); } else { el.disabled = false; el.classList.remove('busy'); } };
 
   // ---------- delivery addresses (GPS-first) ----------
@@ -1121,32 +1122,32 @@
   const inApp = () => PL.isStandalone();
   // Install is always the browser's own one-tap install: no steps, no "how to". The Install button is shown only while the
   // browser offers that (PL.canInstall). If the app is already on the phone, the bar just says so.
-  const waitInstallable = (ms) => new Promise((ok) => { if (PL.installEvt) return ok(true); const f = () => { clearTimeout(t); ok(true); }; const t = setTimeout(() => { document.removeEventListener('pl-installable', f); ok(!!PL.installEvt); }, ms); document.addEventListener('pl-installable', f, { once: true }); });
-  async function installGate() {
-    if (PL.canInstall()) return PL.actions['install-now']();
-    if (!isInstalled() && await waitInstallable(2500)) return PL.actions['install-now']();
-    PL.modal(`<div class="cf u-gate"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="64" height="64" style="border-radius:16px"></span>
-      <h3>Order from the Pakka Local app</h3><p class="small mute">Pakka Local is on this phone. Open it from your home screen. Your cart is kept.</p></div>
-      <button class="btn block mt" data-act="close-modal">OK</button>`); }
-  // the small Install button at the top right: one tap installs. Where the browser cannot install (Instagram / WhatsApp /
-  // Facebook in-app browser on Android) the same tap opens this page in Chrome, where Install works.
+  // ONE install action for both Install buttons (top right of Home and the bar at the bottom):
+  //  - the browser offers its one-tap install -> it opens at once (the browser's own "Install" box);
+  //  - Instagram / WhatsApp / Facebook in-app browser on Android -> the page opens in Chrome;
+  //  - the browser is not ready yet (Chrome offers install only after a tap and ~30 s on a first visit) -> a small sheet
+  //    waits and turns into a single Install button the moment it is possible; if the app is on the phone, it says so.
   const inAppBrowser = () => /\bwv\b|FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|LinkedInApp|GSA\//i.test(navigator.userAgent);
   const relatedInstalled = async () => { try { return (await navigator.getInstalledRelatedApps?.())?.length > 0; } catch { return false; } };
-  PL.actions['install-top'] = async (el) => {
+  PL.actions['install-top'] = async () => {
     if (PL.canInstall()) return PL.actions['install-now']();
-    el?.classList.add('busy');
-    const ready = await waitInstallable(2500); el?.classList.remove('busy');
-    if (ready) return PL.actions['install-now']();
     if (/android/i.test(navigator.userAgent) && inAppBrowser()) { location.href = `intent://${location.host}${location.pathname}${location.hash}#Intent;scheme=https;package=com.android.chrome;end`; return; }
-    if (isInstalled() || await relatedInstalled()) return PL.toast('Pakka Local is already installed on this phone. Open it from your home screen.', 'ok');
-    PL.toast('Getting the app ready. Tap Install again in a moment.', 'info'); };
-  PL.actions['install-now'] = async () => { if (document.querySelector('.ov')) await PL.closeModalAsync(); await PL.install(); syncBar(); };
-  PL.actions['install-gate'] = () => installGate();
-  const barHtml = () => PL.canInstall()
-    ? `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Install Pakka Local to order</b><small>Free · one tap · live order alerts</small></span><button class="btn sm" data-act="install-now">Install</button>`
-    : `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Pakka Local is on this phone</b><small>Open it from your home screen to order</small></span>`;
+    if (await relatedInstalled()) { S.appOnPhone = true; syncBar(); return PL.modal(`<div class="cf u-gate"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="64" height="64" style="border-radius:16px"></span><h3>Pakka Local is already installed</h3><p class="small mute">It is on this phone’s home screen.</p></div><button class="btn block mt" data-act="close-modal">OK</button>`); }
+    PL.modal(`<div class="cf u-gate u-iwait"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="64" height="64" style="border-radius:16px"></span><h3>Install Pakka Local</h3><p class="small mute" id="u-iwait-t">Getting the app ready…</p></div><button class="btn block lg mt busy" id="u-iwait-b" data-act="install-now" disabled>${I('plus')} Install</button>`);
+    const ready = () => { const b = document.getElementById('u-iwait-b'); if (!b) return; b.disabled = false; b.classList.remove('busy'); const t = document.getElementById('u-iwait-t'); if (t) t.textContent = 'Free · one tap · live order alerts'; };
+    if (PL.installEvt) return ready();
+    document.addEventListener('pl-installable', ready, { once: true });
+    // still nothing after 40 s: the app is almost certainly on the phone already (Chrome never offers to install it twice)
+    setTimeout(() => { if (PL.installEvt || !document.getElementById('u-iwait-b')) return; const t = document.getElementById('u-iwait-t'), b = document.getElementById('u-iwait-b');
+      if (t) t.textContent = 'Pakka Local looks already installed on this phone. Open it from your home screen.'; if (b) { b.disabled = false; b.classList.remove('busy'); b.dataset.act = 'close-modal'; b.textContent = 'OK'; } }, 40000); };
+  // the browser's install box opens straight from the tap (it needs the tap itself); then any open sheet closes
+  PL.actions['install-now'] = async () => { const p = PL.install(); if (document.querySelector('.ov')) PL.closeModalAsync(); await p; syncBar(); };
+  PL.actions['install-gate'] = () => PL.actions['install-top']();
+  const barHtml = () => S.appOnPhone && !PL.canInstall()
+    ? `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Pakka Local is installed</b><small>Open it from your home screen to order</small></span>`
+    : `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Install Pakka Local to order</b><small>Free · one tap · live order alerts</small></span><button class="btn sm" data-act="install-top">Install</button>`;
   // everyone in a browser tab, signed in or not: the Install button while the browser offers one-tap install, or a note when it is installed
-  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp() && (PL.canInstall() || isInstalled());
+  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp();
     document.body.classList.toggle('has-ibar', need);
     if (!need) { b?.remove(); return; }
     if (!b) { b = document.createElement('div'); b.id = 'u-installbar'; b.className = 'u-ibar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Install the app'); document.body.append(b); }
@@ -1154,10 +1155,10 @@
   document.addEventListener('pl-installable', syncBar); window.addEventListener('appinstalled', () => setTimeout(syncBar, 300));
   setInterval(syncBar, 1500); setTimeout(syncBar, 300);
   function installCard(where = 'account') {
-    if (isInstalled() || !PL.canInstall()) return '';
+    if (inApp() || S.appOnPhone) return '';
     return `<div class="u-install" data-where="${where}"><div class="row1"><span class="ic"><img src="/assets/icon-192.png" alt=""></span><span class="txt"><b>Install the Pakka Local app</b><small>One tap. Opens from your home screen, full screen, with order alerts.</small></span></div><div class="row2"><button class="btn sm" data-act="install-go">${I('plus')} Install app</button></div></div>`;
   }
-  PL.actions['install-go'] = async () => { await PL.install(); if (isInstalled()) document.querySelectorAll('.u-install').forEach((c) => c.remove()); };
+  PL.actions['install-go'] = () => PL.actions['install-top']();
   PL.actions['install-later'] = (el) => { try { sessionStorage.setItem('pl.install.later', '1'); } catch {} el.closest('.u-install')?.remove(); };
   // (notifications are switched on automatically on the first tap: see shared/push.js)
 
@@ -1242,7 +1243,7 @@
 
   PL.start({ portal: 'user', name: 'Pakka Local', home: '/home', loginView, guest: { routes: ['/home', '/search', '/r/:id'], prompt: guestPrompt },
     tabs: [{ path: '/home', label: 'Home', icon: 'home' }, { path: '/search', label: 'Search', icon: 'search' }, { path: '/orders', label: 'Orders', icon: 'orders' }, { path: '/me', label: 'Account', icon: 'avatar' }],
-    onReady: () => { checkName(); const tick = async () => { if (document.hidden) return; try { const { orders } = await PL.api('/api/customer/orders'); PL.badge('/orders', orders.filter((o) => ACTIVE.includes(o.status)).length); } catch {} }; tick(); const iv = setInterval(tick, 20000); PL.hooks.stop = [() => clearInterval(iv)]; },
+    onReady: () => { checkName(); const tick = async () => { if (document.hidden || !PL.session()) return; try { const { orders } = await PL.api('/api/customer/orders'); PL.badge('/orders', orders.filter((o) => ACTIVE.includes(o.status)).length); } catch {} }; tick(); const iv = setInterval(tick, 20000); PL.hooks.stop = [() => clearInterval(iv)]; },
     routes: { '/home': { title: 'Home', render: home, poll: 15000, after: homeAfter, skel: 'cards' }, '/search': { title: 'Search', render: search, after: () => { runSearch(); const i = PL.$('#s-q'); if (i && !S.sq) i.focus(); }, skel: 'list' },
       '/payreturn/:code': { title: 'Payment', render: payReturn, noNav: true, after: () => { if (S.prCode) prCheck(S.prCode); } },
       '/r/:id': { title: 'Menu', render: menu, poll: 15000, noNav: true, after: () => { filterMenu(); S.popId = null; focusDish(); }, skel: 'menu' }, '/cart': { title: 'Cart', render: cart, poll: 15000, noNav: true, after: () => { S.popId = null; }, skel: 'detail' }, '/pay/:code': { title: 'Payment', render: pay, noNav: true, skel: 'detail' },
