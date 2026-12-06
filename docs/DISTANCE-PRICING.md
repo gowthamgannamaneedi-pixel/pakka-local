@@ -19,9 +19,11 @@ Nothing was deployed or purchased.
    still apply afterwards, as before.
 5. **Beyond the maximum distance** (or beyond the last range when it is not open-ended): the order is refused with the
    distance shown ("…37.6 km by road… Pakka Local delivers up to 8 km").
-6. **Distance not available** (engine not set up, unreachable, timeout, no route, restaurant without a pickup point):
-   the admin's **fallback charge** applies and the order records `distance_fallback` and the reason; **no distance is
-   invented**. If no fallback is set, the order is refused ("try again in a few minutes").
+6. **Road distance not available** (engine not set up, unreachable, timeout, no route): the **straight distance** between
+   the restaurant's pickup point and the delivery point is used with the same ranges, labelled as such ("2–3 km: ₹20
+   (straight distance)", route source `gps_straight`), the same rule as per-km pricing. Changed 6 Dec 2026: no routing
+   engine was set up, so every order was getting the fallback charge. The **fallback charge** now applies only when a
+   point is missing (a restaurant without a pickup point takes no orders anyway); with no fallback set, such an order is refused.
 7. The checkout shows "4.27 km by road from Spice Route Biryani ₹30", or "Standard charge" with a notice for the fallback.
 8. The order stores `delivery_paise`, `delivery_pricing` (distance / distance_fallback / listed / gps_fixed),
    `delivery_distance_m`, `delivery_band` (e.g. "4–5 km: ₹30") and `delivery_route_source` (osrm / cache / none:reason).

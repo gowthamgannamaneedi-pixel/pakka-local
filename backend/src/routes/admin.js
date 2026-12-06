@@ -194,7 +194,7 @@ export function adminRoutes(db) {
       { key: 'support', level: 'warn', n: one("SELECT COUNT(*) FROM support_tickets WHERE status='open'"), text: 'customer support ticket(s) waiting for a reply', path: '/support' },
       { key: 'pay_failed', level: 'info', n: one("SELECT COUNT(*) FROM payments WHERE status IN ('FAILED','EXPIRED') AND substr(datetime(created_at,'+330 minutes'),1,10)=?", today), text: 'payment(s) failed or expired today', path: '/orders' },
       { key: 'closed', level: 'info', n: one('SELECT COUNT(*) FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.admin_visible=1 AND r.approved=1 AND COALESCE(s.is_open,0)=0'), text: 'visible restaurant(s) are closed right now', path: '/restaurants' },
-      { key: 'routing_off', level: 'bad', n: Pricing.getConfig(db).enabled && Routing.providerName() === 'none' ? 1 : 0, text: 'Distance pricing is on but no routing engine is set up (OSRM_URL), so every order uses the fallback charge or is refused', path: '/distance', flag: true },
+      { key: 'routing_off', level: 'info', n: Pricing.getConfig(db).enabled && Routing.providerName() === 'none' ? 1 : 0, text: 'Distance pricing is on without a routing engine (OSRM_URL), so orders are charged by the straight distance from the restaurant', path: '/distance', flag: true },
       { key: 'no_pickup', level: 'warn', n: Pricing.getConfig(db).enabled ? one('SELECT COUNT(*) FROM restaurants WHERE admin_visible=1 AND approved=1 AND pickup_lat IS NULL') : 0, text: 'visible restaurant(s) have no pickup point, so distance cannot be calculated for them', path: '/distance' },
       { key: 'no_photo', level: 'info', n: one('SELECT COUNT(*) FROM food_items WHERE deleted=0 AND available=1 AND image_path IS NULL'), text: 'dish(es) shown without a photo (added before photos were required)', path: '/restaurants' }
     ].filter((x) => x.n > 0);
@@ -380,8 +380,8 @@ export function adminRoutes(db) {
     for (const x of db.prepare('SELECT id, name, pickup_lat, pickup_lng, admin_visible, approved FROM restaurants WHERE approved=1 ORDER BY name').all()) {
       if (x.pickup_lat == null) { out.push({ id: x.id, name: x.name, visible: !!x.admin_visible, straight_km: null, road_km: null, within: null, note: 'No pickup point set' }); continue; }
       const straight = crow({ lat: x.pickup_lat, lng: x.pickup_lng });
-      const route = await Pricing.routeFor(db, x.id, point), price = Pricing.priceFor(cfg, route);
-      const road = route?.distance_m == null ? null : Math.round(route.distance_m / 10) / 100, km = road ?? straight;
+      const route = await Pricing.routeOrStraight(db, x.id, point), price = Pricing.priceFor(cfg, route);
+      const road = route?.distance_m == null || route.source === 'gps_straight' ? null : Math.round(route.distance_m / 10) / 100, km = road ?? straight;
       out.push({ id: x.id, name: x.name, visible: !!x.admin_visible, straight_km: straight, road_km: road, within: cfg.max_km == null ? true : km <= cfg.max_km,
         fee_paise: price.error ? null : price.fee, band: price.error ? null : price.band, note: price.error || (road == null ? 'Road distance not available; straight-line distance used' : null) });
     }
@@ -392,7 +392,7 @@ export function adminRoutes(db) {
     let point = null; if (d.location_id) { const l = db.prepare('SELECT lat, lng FROM delivery_locations WHERE id=?').get(d.location_id); if (!l) return res.status(404).json({ error: 'Place not found.' }); point = l.lat == null ? null : { lat: l.lat, lng: l.lng }; }
     else if (d.lat != null && d.lng != null) point = { lat: d.lat, lng: d.lng };
     if (!point) return res.status(400).json({ error: 'Choose a place with a map point, or enter latitude and longitude.' });
-    const route = await Pricing.routeFor(db, d.restaurant_id, point), cfg = Pricing.getConfig(db), price = Pricing.priceFor(cfg, route);
+    const route = await Pricing.routeOrStraight(db, d.restaurant_id, point), cfg = Pricing.getConfig(db), price = Pricing.priceFor(cfg, route);
     res.json({ distance_km: route.distance_m == null ? null : Math.round(route.distance_m / 10) / 100, source: route.source || null, reason: route.reason || null, price: price.error ? null : { fee_paise: price.fee, band: price.band, pricing: price.pricing }, error: price.error || null, enabled: cfg.enabled }); }));
 
   // ---------- delivery locations (PGs, hostels, colleges...) with their own delivery charges ----------

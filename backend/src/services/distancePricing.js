@@ -1,5 +1,5 @@
 // Distance-based delivery charges. Admin-configured ranges [from_km, to_km) -> charge. No price is built into the code.
-import { getSetting, setSetting } from './core.js';
+import { getSetting, setSetting, straightM } from './core.js';
 import { roadDistance } from './routing.js';
 
 export const MAX_FEE_PAISE = 100_000;
@@ -65,16 +65,27 @@ export function priceFor(cfg, route) {
     if (cfg.fallback_fee_paise == null) return fail('We can’t work out the delivery distance right now, so this order can’t be placed. Please try again in a few minutes.', 503, 'DISTANCE_UNAVAILABLE');
     return { fee: cfg.fallback_fee_paise, pricing: 'distance_fallback', distance_m: null, band: 'Standard charge (distance not available)', reason: route?.reason || 'unknown' };
   }
-  const km = route.distance_m / 1000;
-  if (cfg.max_km != null && km > cfg.max_km) return fail(`This address is ${km.toFixed(1)} km by road from the restaurant. Pakka Local delivers up to ${cfg.max_km} km.`, 409, 'OUT_OF_RANGE');
+  const km = route.distance_m / 1000, straight = route.source === 'gps_straight', how = straight ? 'from the restaurant' : 'by road from the restaurant';
+  if (cfg.max_km != null && km > cfg.max_km) return fail(`This address is ${km.toFixed(1)} km ${how}. Pakka Local delivers up to ${cfg.max_km} km.`, 409, 'OUT_OF_RANGE');
   const b = cfg.bands.find((x) => km >= x.from_km && (x.to_km == null || km < x.to_km));
-  if (!b) return fail(`This address is ${km.toFixed(1)} km by road from the restaurant, beyond Pakka Local’s delivery ranges.`, 409, 'OUT_OF_RANGE');
+  if (!b) return fail(`This address is ${km.toFixed(1)} km ${how}, beyond Pakka Local’s delivery ranges.`, 409, 'OUT_OF_RANGE');
   const fee = Math.max(b.fee_paise, cfg.min_fee_paise ?? 0);
-  return { fee, pricing: 'distance', distance_m: Math.round(route.distance_m), band: `${bandLabel(b)}: ₹${(b.fee_paise / 100).toFixed(b.fee_paise % 100 ? 2 : 0)}${fee > b.fee_paise ? ` (minimum ₹${fee / 100})` : ''}`, source: route.source };
+  return { fee, pricing: 'distance', distance_m: Math.round(route.distance_m), band: `${bandLabel(b)}: ₹${(b.fee_paise / 100).toFixed(b.fee_paise % 100 ? 2 : 0)}${fee > b.fee_paise ? ` (minimum ₹${fee / 100})` : ''}${straight ? ' (straight distance)' : ''}`, source: route.source };
 }
 
 // Async step before pricing an order: look up the road distance from the restaurant's pickup point to the delivery point.
+const pickupOf = (db, restaurantId) => { const r = db.prepare('SELECT pickup_lat AS lat, pickup_lng AS lng FROM restaurants WHERE id=?').get(restaurantId); return r && r.lat != null ? { lat: r.lat, lng: r.lng } : null; };
 export async function routeFor(db, restaurantId, point) {
-  const r = db.prepare('SELECT pickup_lat AS lat, pickup_lng AS lng FROM restaurants WHERE id=?').get(restaurantId);
-  return roadDistance(db, r && r.lat != null ? { lat: r.lat, lng: r.lng } : null, point);
+  return roadDistance(db, pickupOf(db, restaurantId), point);
+}
+// No road distance (routing engine not set up, not answering, or no route): the straight distance between the restaurant's
+// pickup point and the delivery point, labelled 'gps_straight' as for per-km pricing. Without both points the route is
+// returned unchanged, so the fallback charge (or a refusal) still applies.
+const okPt = (p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && !(p.lat === 0 && p.lng === 0);
+export function orStraight(route, from, to) {
+  if (Number.isFinite(route?.distance_m) || !okPt(from) || !okPt(to)) return route;
+  return { distance_m: straightM(from, to), source: 'gps_straight', reason: route?.reason || 'unknown' };
+}
+export async function routeOrStraight(db, restaurantId, point) {
+  const from = pickupOf(db, restaurantId); return orStraight(await roadDistance(db, from, point), from, point);
 }

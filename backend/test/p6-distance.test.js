@@ -95,18 +95,22 @@ test('minimum charge applies when set', async () => {
   await call('PUT', '/api/admin/distance-pricing', { min_fee_paise: null }, S.admin);
 });
 
-test('routing failure: fallback charge if configured and clearly recorded; refused if no fallback; no invented distance', async () => {
-  const id = await addr(17.0222); DIST.set('17.022200', 2200);
+test('routing failure: priced by the straight distance (labelled), not the flat fallback, while both points are known', async () => {
+  const id = await addr(17.082);                      // 0.018 degrees south of restaurant 1 = 2.00 km in a straight line
   failMode = 'unreachable';
-  const no = await quote(id); assert.equal(no.status, 503); assert.equal(no.body.code, 'DISTANCE_UNAVAILABLE');
-  const n0 = db.prepare('SELECT COUNT(*) FROM orders').pluck().get();
-  assert.equal((await call('POST', '/api/customer/orders', cart(id, { confirm_destination: true }), S.c)).status, 503); assert.equal(db.prepare('SELECT COUNT(*) FROM orders').pluck().get(), n0);
   await call('PUT', '/api/admin/distance-pricing', { fallback_fee_paise: 3500 }, S.admin);
-  const fb = (await quote(id)).body; assert.deepEqual([fb.delivery_paise, fb.delivery_fallback, fb.delivery_distance_km, fb.delivery_pricing], [3500, true, null, 'distance_fallback']);
-  const o = await call('POST', '/api/customer/orders', cart(id, { confirm_destination: true }), S.c); assert.equal(o.status, 201);
-  const row = db.prepare('SELECT delivery_paise, delivery_pricing, delivery_distance_m, delivery_route_source FROM orders WHERE order_code=?').get(o.body.order_code);
-  assert.deepEqual([row.delivery_paise, row.delivery_pricing, row.delivery_distance_m, row.delivery_route_source], [3500, 'distance_fallback', null, 'none:unreachable']);
+  const q = await quote(id); assert.equal(q.status, 200, JSON.stringify(q.body));
+  assert.deepEqual([q.body.delivery_pricing, q.body.delivery_fallback, q.body.delivery_distance_km], ['distance', false, 2]);
+  const o = await call('POST', '/api/customer/orders', cart(id, { confirm_destination: true }), S.c); assert.equal(o.status, 201, JSON.stringify(o.body));
+  const row = db.prepare('SELECT delivery_pricing, delivery_distance_m, delivery_band, delivery_route_source FROM orders WHERE order_code=?').get(o.body.order_code);
+  assert.deepEqual([row.delivery_pricing, row.delivery_route_source], ['distance', 'gps_straight']);
+  assert.ok(Math.abs(row.delivery_distance_m - 2001) <= 2, String(row.delivery_distance_m));
+  assert.match(row.delivery_band, /^2–3 km: .*\(straight distance\)/);
+  // the admin "Try it" check gives the same straight distance and says where it came from
+  const chk = await call('POST', '/api/admin/distance-pricing/check', { restaurant_id: S.r1, lat: 17.082, lng: 78.3 }, S.admin);
+  assert.deepEqual([chk.status, chk.body.source, chk.body.distance_km], [200, 'gps_straight', 2]);
   failMode = null;
+  await call('PUT', '/api/admin/distance-pricing', { fallback_fee_paise: null }, S.admin);
   // a restaurant without a confirmed location takes no new orders at all (nothing is guessed for it)
   const q3 = await quote(id, { restaurant_id: S.r3, items: [{ id: S.i3, qty: 1 }] }); assert.equal(q3.status, 409); assert.deepEqual([q3.body.code, q3.body.reason], ['RESTAURANT_CLOSED', 'no_location']);
 });

@@ -1,4 +1,4 @@
-import { getConfig as getDistanceConfig, priceFor } from './distancePricing.js';
+import { getConfig as getDistanceConfig, priceFor, orStraight } from './distancePricing.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -172,7 +172,8 @@ export function quote(db, input) {
   const dcfg = getDistanceConfig(db); let fee, pricing, priced = null;
   if (dcfg.enabled) {
     if (input.route === undefined) return { error: 'Delivery distance was not calculated.', status: 500 };
-    priced = priceFor(dcfg, input.route); if (priced.error) return priced;
+    // no road distance (routing engine not set up or not answering): the straight distance between the two saved points, labelled as such
+    priced = priceFor(dcfg, orStraight(input.route, r.pickup_lat != null ? { lat: r.pickup_lat, lng: r.pickup_lng } : null, point)); if (priced.error) return priced;
     fee = priced.fee; pricing = priced.pricing;
   } else if (getSetting(db, 'fixed_place_fees') === '1' && (loc || !Number(getSetting(db, 'gps_per_km_paise')))) {
     // older rule, only if switched back on: each listed place's own charge; unlisted GPS addresses the fixed GPS charge
@@ -220,7 +221,7 @@ export function quote(db, input) {
   const perKm = Number(getSetting(db, 'minutes_per_km'));
   // estimate from the restaurant's saved location to this delivery point (road distance when routing measured it)
   // only a measured road distance counts as "by road"; a straight distance used for the charge is recomputed as straight
-  const roadM = Number.isFinite(input.route?.distance_m) ? input.route.distance_m : priced?.pricing === 'distance' ? priced.distance_m : undefined;
+  const roadM = Number.isFinite(input.route?.distance_m) ? input.route.distance_m : priced?.pricing === 'distance' && priced.source !== 'gps_straight' ? priced.distance_m : undefined;
   const trip = tripInfo(r.pickup_lat != null ? { lat: r.pickup_lat, lng: r.pickup_lng } : null, point, roadM);
   const deliveryMin = trip ? tripMinutes(db, trip) : loc?.distance_km ? Math.round(loc.distance_km * perKm) + 3 : Number(getSetting(db, 'default_delivery_min'));
   return { restaurant: r, lines, dest, locationId: loc?.id ?? null, feeSource: loc ? 'listed' : 'gps', baseDeliveryFee: fee, pricing,
