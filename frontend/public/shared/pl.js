@@ -370,8 +370,11 @@
   PL.install = async () => { const ev = PL.installEvt; if (!ev) return PL.isIOS() ? PL.iosGuide() : PL.toast('Open your browser menu (⋮) and tap Install app.', 'info');
     PL.installEvt = null; ev.prompt(); const r = await ev.userChoice.catch(() => null); if (r?.outcome === 'accepted') ls.set('pl.installed.' + PL.portal, '1'); if (document.querySelector('.ov .pl-install')) PL.closeModal(); };
   PL.actions['pl-install'] = () => PL.install();
+  // customers are asked even before signing in (guests); staff portals after sign-in. If another pop-up is open, try again a bit later.
+  let askTries = 0;
   const installAsk = () => {
-    if (!APPNAME[PL.portal] || !PL.session() || PL.isInstalled() || ss.get('pl.install.asked.' + PL.portal) || document.querySelector('.ov')) return;
+    if (!APPNAME[PL.portal] || (!PL.session() && PL.portal !== 'user') || PL.isInstalled() || ss.get('pl.install.asked.' + PL.portal)) return;
+    if (document.querySelector('.ov')) { if (++askTries < 40) setTimeout(installAsk, 4000); return; }
     ss.set('pl.install.asked.' + PL.portal, '1');
     const how = PL.installEvt || PL.isIOS() ? '' : `<p class="small mt2" style="text-align:left">${PL.isIOS() ? 'In Safari, tap the <b>Share</b> button (square with an arrow), then <b>Add to Home Screen</b>.' : 'Open your browser menu (<b>⋮</b> at the top right) and tap <b>Install app</b> or <b>Add to Home screen</b>.'}</p>`;
     PL.modal(`<div class="cf pl-install"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="56" height="56" style="border-radius:14px"></span><h3>Install ${APPNAME[PL.portal]}</h3>
@@ -385,7 +388,7 @@
     const guest = PL.isGuest();
     if (!PL.session() && !guest) { clearInterval(pollT); root.innerHTML = ''; return cfg.loginView(root); }
     routes = Object.entries({ ...cfg.routes, ...(PL.extraRoutes || {}) }).map(([p, def]) => ({ ...compile(p), p, def }));
-    if (!guest) PL.installAskSoon();
+    PL.installAskSoon();
     const s = PL.session(), who = s?.user?.name || '';
     root.innerHTML = `<header class="top" id="top"><button class="back" data-act="back" aria-label="Back">${PL.icon('chev', 'class="flip"')}<span>Back</span></button><div class="title"></div><div class="side"><div class="row" id="side" style="gap:4px">${cfg.right ? cfg.right() : ''}</div>${guest ? '' : PL.inbox.btn()}</div></header>
       <div class="shell"><main id="view"></main></div>

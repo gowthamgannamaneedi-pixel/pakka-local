@@ -476,11 +476,13 @@
   showIntro();
   // Anupama 3rd-order offer: guests and customers with 0-2 delivered orders see it; it disappears once used or past the 3rd order
   const offer3 = () => PL.api(`/api/${PL.isGuest() || !PL.session() ? 'public' : 'customer'}/offers/third`).then((x) => (x.offer?.show ? x.offer : null)).catch(() => null);
-  const o3Text = (o) => o.ready ? [`Your 3rd order offer is ready: ${e(o.item_name)} for ${rs(o.price_paise)}`, `Plus the delivery fee. Keep only 1 ${e(o.item_name)} in your cart.`]
-    : o.guest ? [`3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)}`, `Your 3rd order from ${e(o.restaurant_name)} is just ${rs(o.price_paise)} + delivery fee.`]
-    : [`${o.left} more order${o.left > 1 ? 's' : ''} to unlock ${e(o.item_name)} for ${rs(o.price_paise)}`, `Your 3rd order from ${e(o.restaurant_name)} is just ${rs(o.price_paise)} + delivery fee.`];
-  const o3Dots = (o) => `<span class="dots" aria-label="${o.guest ? 0 : o.done} of 2 orders done">${[0, 1, 2].map((k) => `<i class="${k < (o.guest ? 0 : o.done) ? 'on' : k === 2 ? 'gift' : ''}">${k < (o.guest ? 0 : o.done) ? I('check') : k === 2 ? '₹39' : k + 1}</i>`).join('')}</span>`;
-  const o3Card = (o) => { const [b, s2] = o3Text(o); return `<button class="u-o3 ${o.ready ? 'ready' : ''}" data-act="go" data-path="/r/${o.restaurant_id}"><span class="txt"><b>${b}</b><small>${s2}</small></span>${o3Dots(o)}</button>`; };
+  // design A (owner's pick): a coupon ticket. Left stub "3RD ORDER ₹39 biryani", right: dish, restaurant, 3-segment progress.
+  const o3Card = (o) => { const done = o.guest ? 0 : o.done;
+    const line = o.ready ? 'Ready now · keep only this biryani in your cart' : o.guest ? 'Order 3 times · the 3rd biryani is ₹39' : `${done} of 2 orders done · ${o.left} more to go`;
+    const bars = [0, 1, 2].map((k) => `<span class="${k < done ? 'on' : k === 2 && o.ready ? 'go' : ''}"></span>`).join('');
+    return `<button class="u-o3 ${o.ready ? 'ready' : ''}" data-act="go" data-path="/r/${o.restaurant_id}" aria-label="3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)} plus delivery fee. ${line}">
+      <span class="stub"><small>3RD ORDER</small><b>${rs(o.price_paise)}</b><small>biryani</small></span>
+      <span class="body"><b>${e(o.item_name)} at ${rs(o.price_paise)}</b><small>${e(o.restaurant_name)} · plus delivery fee</small><span class="bars">${bars}</span><em>${line}</em></span></button>`; };
   async function home() {
     const o3p = offer3();
     const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null })), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
@@ -1137,7 +1139,7 @@
   const barHtml = () => { const done = isInstalled();
     return `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>${done ? 'Open the Pakka Local app to order' : 'Install Pakka Local to order'}</b><small>${done ? 'Ordering works in the app, not in this browser tab' : 'Free · takes a few seconds · live order alerts'}</small></span>
       <button class="btn sm" data-act="${done ? 'install-gate' : 'install-now'}">${done ? 'How?' : 'Install'}</button>`; };
-  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp() && (!!PL.session() || isIOS());
+  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp();      // everyone in a browser tab, signed in or not (guests too)
     document.body.classList.toggle('has-ibar', need);
     if (!need) { b?.remove(); return; }
     if (!b) { b = document.createElement('div'); b.id = 'u-installbar'; b.className = 'u-ibar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Install the app'); document.body.append(b); }

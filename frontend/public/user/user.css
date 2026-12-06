@@ -1448,16 +1448,22 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 .pl-splash img{border-radius:20px;animation:plPulse 1.2s ease-in-out infinite}
 @keyframes plPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.92);opacity:.75}}
 @media (prefers-reduced-motion:reduce){.pl-splash img{animation:none}}
-/* Anupama 3rd-order offer card (home + that restaurant's menu) */
-.u-o3{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:12px 16px;padding:14px 16px;border:1px dashed #f3a46b;border-radius:16px;background:linear-gradient(135deg,#fff4ea,#fffaf5);text-align:left;font:inherit;color:inherit;cursor:pointer}
-.u-o3.ready{border-style:solid;border-color:#1f9d55;background:linear-gradient(135deg,#e9f8ef,#f6fdf8)}
-.u-o3 .txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.u-o3 b{font-size:15px;line-height:1.3;color:#c2410c}.u-o3.ready b{color:#15803d}
-.u-o3 small{font-size:12.5px;color:#6b5b4f;line-height:1.35}
-.u-o3 .dots{display:flex;gap:4px;flex-shrink:0}
-.u-o3 .dots i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:#fff;border:1.5px solid #f3c7a6;color:#c2410c}
-.u-o3 .dots i.on{background:#1f9d55;border-color:#1f9d55;color:#fff}.u-o3 .dots i.on svg{width:14px;height:14px}
-.u-o3 .dots i.gift{background:#ea580c;border-color:#ea580c;color:#fff;font-size:10px}
+/* Anupama 3rd-order offer card (home + that restaurant's menu): design A, coupon ticket */
+.u-o3{display:flex;align-items:stretch;width:calc(100% - 32px);margin:12px 16px;padding:0;border:1px solid #f1d9c6;border-radius:16px;background:#fff;overflow:hidden;text-align:left;font:inherit;color:#2a1a10;cursor:pointer;box-shadow:0 2px 10px rgba(194,65,12,.07);transition:transform .15s}
+.u-o3:active{transform:scale(.985)}
+.u-o3 .stub{position:relative;width:96px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:12px 6px;background:#c2410c;color:#fff;border-right:2px dashed rgba(255,255,255,.85)}
+.u-o3 .stub::before,.u-o3 .stub::after{content:"";position:absolute;right:-9px;width:16px;height:16px;border-radius:50%;background:var(--u-bg,#fffaf5)}
+.u-o3 .stub::before{top:-8px}.u-o3 .stub::after{bottom:-8px}
+.u-o3 .stub small{font-size:10.5px;letter-spacing:.06em;opacity:.95}.u-o3 .stub b{font:800 1.75rem/1.05 var(--head);color:#fff}
+.u-o3 .body{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 14px}
+.u-o3 .body b{font:700 .98rem/1.3 var(--head);color:#2a1a10}
+.u-o3 .body small{font-size:12px;color:#7a6556;margin-top:2px}
+.u-o3 .bars{display:flex;gap:4px;margin:10px 0 6px}.u-o3 .bars span{flex:1;height:6px;border-radius:3px;background:#f1e3d8}
+.u-o3 .bars span.on{background:#1f9d55}.u-o3 .bars span.go{background:#c2410c;animation:o3pulse 1.4s ease-in-out infinite}
+.u-o3 .body em{font-style:normal;font-size:12px;font-weight:600;color:#c2410c}
+.u-o3.ready{border-color:#9bd3b0}.u-o3.ready .stub{background:#15803d}.u-o3.ready .body em{color:#15803d}
+@keyframes o3pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.u-o3 .bars span.go{animation:none}}
 .u-o3pop .o3steps{list-style:none;margin:14px 0 6px;padding:0;display:flex;flex-direction:column;gap:8px;text-align:left}
 .u-o3pop .o3steps li{display:flex;align-items:center;gap:10px;font-size:14px;color:#6b5b4f}
 .u-o3pop .o3steps i{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:#fff;border:1.5px solid #f3c7a6;color:#c2410c}
