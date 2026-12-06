@@ -1,5 +1,5 @@
-// Search engines (owner's request 2026-12-05): each visible restaurant has a real page with its menu and prices,
-// a restaurants list, a sitemap built from the live data, and the customer app page carries readable text.
+// Search engines: the customer app page carries readable text and the sitemap lists the app and policy pages.
+// The separate restaurant / area web pages were removed on the owner's request (2026-12-06); old links open the app.
 // Hidden restaurants never appear. A Search Console file can be served from GOOGLE_SITE_VERIFICATION.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,26 +12,23 @@ const app = express(); app.use(siteRoutes(W.db, { googleVerify: 'google0a1b2c3d.
 test.after(() => { srv.close(); W.close(); });
 const get = async (p) => { const r = await fetch(base + p); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; };
 
-test('a visible restaurant has a page with its dishes, prices and structured data; the list and sitemap link it', async () => {
+test('restaurant and area web pages are gone (owner, 6 Dec 2026): old links open the app; the sitemap lists only the app and policies', async () => {
   const rest = publicRestaurants(W.db).find((x) => x.id === W.rest); assert.ok(rest?.slug);
-  const p = await get(`/restaurants/${rest.slug}`); assert.equal(p.status, 200);
-  assert.ok(p.text.includes(`<h1>${rest.name.replace(/&/g, '&amp;')}</h1>`));
-  assert.ok(p.text.includes('₹160'), 'menu price (base + markup) shown');
-  assert.ok(p.text.includes(`/user/#/r/${W.rest}`), 'order link into the app');
-  const ld = JSON.parse(p.text.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
-  assert.equal(ld['@type'], 'Restaurant'); assert.equal(ld.hasMenu.hasMenuSection[0].hasMenuItem[0].offers.priceCurrency, 'INR');
-  assert.ok((await get('/restaurants')).text.includes(`/restaurants/${rest.slug}`));
-  const sm = await get('/sitemap.xml'); assert.match(sm.type, /xml/); assert.ok(sm.text.includes(`https://pakkalocal.online/restaurants/${rest.slug}</loc>`)); assert.ok(sm.text.includes('https://pakkalocal.online/user/</loc>'));
-  assert.ok(userHomeSeo(W.db).includes(`/restaurants/${rest.slug}`));
+  const go = async (p) => { const r = await fetch(base + p, { redirect: 'manual' }); return { status: r.status, to: r.headers.get('location') }; };
+  assert.deepEqual(await go(`/restaurants/${rest.slug}`), { status: 301, to: `/user/#/r/${W.rest}` });
+  assert.deepEqual(await go('/restaurants'), { status: 301, to: '/user/' });
+  assert.deepEqual(await go('/food-delivery/anywhere'), { status: 301, to: '/user/' });
+  const sm = await get('/sitemap.xml'); assert.match(sm.type, /xml/); assert.ok(sm.text.includes('https://pakkalocal.online/user/</loc>'));
+  assert.ok(!sm.text.includes('/restaurants') && !sm.text.includes('/food-delivery'));
+  assert.ok(userHomeSeo(W.db).includes(`/user/#/r/${W.rest}`)); assert.ok(!userHomeSeo(W.db).includes('/restaurants/'));
+  assert.ok(!(await get('/contact')).text.includes('href="/restaurants"'));
 });
 
-test('hidden restaurants have no page and are left out of the list, sitemap and home text', async () => {
+test('hidden restaurants are left out of the home text', async () => {
   W.db.prepare('UPDATE restaurants SET admin_visible=0 WHERE id=?').run(W.rest);
   try {
     const name = W.db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(W.rest);
     assert.equal(publicRestaurants(W.db).some((x) => x.id === W.rest), false);
-    assert.equal((await get('/restaurants/' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))).status, 404);
-    assert.ok(!(await get('/sitemap.xml')).text.includes('/restaurants/' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-')));
     assert.ok(!userHomeSeo(W.db).includes(name));
   } finally { W.db.prepare('UPDATE restaurants SET admin_visible=1 WHERE id=?').run(W.rest); }
 });
@@ -39,16 +36,4 @@ test('hidden restaurants have no page and are left out of the list, sitemap and 
 test('Search Console HTML-file check is served only for the configured file name', async () => {
   const g = await get('/google0a1b2c3d.html'); assert.equal(g.status, 200); assert.equal(g.text, 'google-site-verification: google0a1b2c3d.html');
   assert.equal((await get('/google99999.html')).status, 404);
-});
-
-test('each served area gets a clean "Food delivery in <area>" page, linked from the sitemap and home text', async () => {
-  const ins = W.db.prepare("INSERT INTO delivery_locations (name, kind, address, area, active) VALUES (?, 'college', 'x', ?, 1)");
-  const a = ins.run('Test College', 'College Testpur').lastInsertRowid, b = ins.run('Test School', 'NEAR IITA testpur').lastInsertRowid;
-  try {
-    const p = await get('/food-delivery/testpur'); assert.equal(p.status, 200);
-    assert.ok(p.text.includes('<h1>Food delivery in Testpur</h1>')); assert.ok(!p.text.includes('College Testpur'));
-    const sm = (await get('/sitemap.xml')).text; assert.equal(sm.split('/food-delivery/testpur<').length - 1, 1, 'one entry, duplicates merged');
-    assert.ok(userHomeSeo(W.db).includes('/food-delivery/testpur'));
-    assert.equal((await get('/food-delivery/nowhere')).status, 404);
-  } finally { W.db.prepare('DELETE FROM delivery_locations WHERE id IN (?, ?)').run(a, b); }
 });
