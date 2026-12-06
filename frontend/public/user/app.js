@@ -539,7 +539,7 @@
     const bandOf = (p) => BANDS.find(([hi]) => p <= hi * 100)?.[0], bands = BANDS.map(([hi, label]) => [hi, label, mixKitchens(hd.budget.filter((d) => vegOk(d.diet) && bandOf(d.price_paise) === hi))]).filter((b) => b[2].length);
     S.budBands = bands.map(([hi, , l]) => [hi, l.length]);
     const sug = (hd.suggest || []).filter((d) => vegOk(d.diet)).map(asCard);
-    return `<div class="u-head ${S.veg ? 'veg' : ''}" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button><button class="u-vegsw ${S.veg ? 'on' : ''}" data-act="vegmode" role="switch" aria-checked="${S.veg}" aria-label="Veg mode"><span>VEG</span><i></i></button>${inApp() ? '' : `<button class="u-hinst" data-act="install-top" aria-label="Install the Pakka Local app">${I('plus')}<span>Install</span></button>`}${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
+    return `<div class="u-head ${S.veg ? 'veg' : ''}" id="u-head"><div class="row1"><button class="u-loc" data-act="go" data-path="/addresses"><span class="pin">${I('pin')}</span><span class="txt"><b>${cur ? e(cur.kind === 'listed' ? cur.place_name || 'Selected place' : LBL[cur.label] || 'Home') : 'Set delivery location'}${I('chev')}</b><small>${c.testPayments ? '<i class="u-test">TEST</i>' : ''}${cur ? e(addrLine(cur, cur.kind === 'listed')) : 'Choose your PG, hostel or college'}</small></span></button><button class="u-vegsw ${S.veg ? 'on' : ''}" data-act="vegmode" role="switch" aria-checked="${S.veg}" aria-label="Veg mode"><span>VEG</span><i></i></button>${hasApp() ? '' : `<button class="u-hinst" data-act="install-top" aria-label="Install the Pakka Local app">${I('plus')}<span>Install</span></button>`}${PL.isGuest() ? '<button class="u-glog" data-act="to-login">Log in</button>' : `${PL.inbox.btn()}<button class="u-av" data-act="go" data-path="/me" aria-label="Account">${e((name || 'P').charAt(0).toUpperCase())}</button>`}</div>
         <a class="u-search" href="#/search" aria-label="Search for restaurants and dishes">${I('search')}<span class="ph">Search for ‘<i id="u-word">${e(S.words[0] || 'your favourite food')}</i>’</span></a>
         ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
@@ -1143,19 +1143,21 @@
   // the browser's install box opens straight from the tap (it needs the tap itself); then any open sheet closes
   PL.actions['install-now'] = async () => { const p = PL.install(); if (document.querySelector('.ov')) PL.closeModalAsync(); await p; syncBar(); };
   PL.actions['install-gate'] = () => PL.actions['install-top']();
-  const barHtml = () => S.appOnPhone && !PL.canInstall()
-    ? `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Pakka Local is installed</b><small>Open it from your home screen to order</small></span>`
-    : `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Install Pakka Local to order</b><small>Free · one tap · live order alerts</small></span><button class="btn sm" data-act="install-top">Install</button>`;
-  // everyone in a browser tab, signed in or not: the Install button while the browser offers one-tap install, or a note when it is installed
-  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp();
-    document.body.classList.toggle('has-ibar', need);
-    if (!need) { b?.remove(); return; }
+  // Installed on this phone (the browser said so after the install, or Chrome lists the app) -> every Install button goes away.
+  // If the app is removed later, Chrome offers the install again and the buttons come back.
+  const hasApp = () => inApp() || (!PL.installEvt && (S.appOnPhone || PL.isInstalled()));
+  const barHtml = () => `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Install Pakka Local to order</b><small>Free · one tap · live order alerts</small></span><button class="btn sm" data-act="install-top">Install</button>`;
+  // everyone in a browser tab, signed in or not, until the app is installed
+  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !hasApp();
+    document.body.classList.toggle('has-ibar', need); document.body.classList.toggle('pl-has-app', hasApp());
+    if (!need) { b?.remove(); document.querySelectorAll('.u-install').forEach((c) => c.remove()); return; }
     if (!b) { b = document.createElement('div'); b.id = 'u-installbar'; b.className = 'u-ibar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Install the app'); document.body.append(b); }
     const h = barHtml(); if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; } };
-  document.addEventListener('pl-installable', syncBar); window.addEventListener('appinstalled', () => setTimeout(syncBar, 300));
+  document.addEventListener('pl-installable', syncBar); window.addEventListener('appinstalled', () => { S.appOnPhone = true; syncBar(); setTimeout(syncBar, 300); });
   setInterval(syncBar, 1500); setTimeout(syncBar, 300);
+  if (!inApp()) relatedInstalled().then((y) => { if (y) { S.appOnPhone = true; syncBar(); } });
   function installCard(where = 'account') {
-    if (inApp() || S.appOnPhone) return '';
+    if (hasApp()) return '';
     return `<div class="u-install" data-where="${where}"><div class="row1"><span class="ic"><img src="/assets/icon-192.png" alt=""></span><span class="txt"><b>Install the Pakka Local app</b><small>One tap. Opens from your home screen, full screen, with order alerts.</small></span></div><div class="row2"><button class="btn sm" data-act="install-go">${I('plus')} Install app</button></div></div>`;
   }
   PL.actions['install-go'] = () => PL.actions['install-top']();

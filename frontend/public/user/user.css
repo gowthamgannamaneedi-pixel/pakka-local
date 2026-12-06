@@ -1473,4 +1473,5 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 
 /* small Install button at the top right of Home (browser tab only) */
 .u-hinst{flex:none;display:inline-flex;align-items:center;gap:4px;padding:7px 12px 7px 9px;border-radius:999px;border:0;background:#fff;color:#d4500f;font:700 .82rem var(--font);box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer}
+.pl-has-app .u-hinst,.pl-has-app .u-install{display:none!important}
 .u-hinst svg{width:15px;height:15px}.u-hinst.busy{opacity:.6;pointer-events:none}
