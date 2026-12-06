@@ -674,7 +674,9 @@
         ${i.description ? `<div class="ds">${e(i.description)}</div>` : ''}<div class="fine">~${i.prep_time_min} min to prepare</div></div>
       <div class="side ${i.image_path || repPic(i) ? '' : 'noimg'}">${i.image_path ? img(pubImg(i.image_path), '', i.name) : repPic(i) ? `<span class="rep">${img(repPic(i), '', '')}<i>Representative image</i></span>` : ''}<div class="ctl">${ctl(i)}</div></div></div>`;
     const known = new Set(m.categories.map((x) => x.id));
-    const groups = [...m.categories.map((x) => [x.name, m.items.filter((i) => i.category_id === x.id)]), [m.categories.length ? 'More dishes' : 'Menu', m.items.filter((i) => !known.has(i.category_id))]].filter((g) => g[1].length);
+    const groups = [...m.categories.map((x) => [x.name, m.items.filter((i) => i.category_id === x.id)]), [m.categories.length ? 'More dishes' : 'Menu', m.items.filter((i) => !known.has(i.category_id))]].filter((g) => g[1].length)
+      .map(([n, l]) => [n, [...l].sort((a, b) => (b.available ? 1 : 0) - (a.available ? 1 : 0))])      // sold-out dishes at the bottom of each section
+      .sort((a, b) => (a[1].some((i) => i.available) ? 0 : 1) - (b[1].some((i) => i.available) ? 0 : 1));      // and fully sold-out sections at the end
     S.menuGroups = groups.map(([n, l]) => [n, l.length]);
     const prep = m.items.length ? Math.round(m.items.reduce((a, i) => a + (i.prep_time_min || 0), 0) / m.items.length) : 0;
     const inThis = S.cart.rid === r.id && cartCount(), hasDiet = m.items.some((i) => i.diet), col = (S.col ||= {})[r.id] ||= {};
