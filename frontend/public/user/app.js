@@ -1119,27 +1119,22 @@
   // Customers order only from the installed Pakka Local app. In a browser tab they can browse and fill the cart; the bar below
   // stays on every page (no close button) and the order button opens the install steps instead of payment.
   const inApp = () => PL.isStandalone();
-  const howTo = () => (PL.isIOS() ? 'In Safari, tap the <b>Share</b> button (square with an arrow), then <b>Add to Home Screen</b>, then <b>Add</b>.'
-    : 'Open your browser menu (<b>⋮</b> at the top right) and tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.');
-  function installGate() {
-    const done = isInstalled();
+  // Install is always the browser's own one-tap install: no steps, no "how to". The Install button is shown only while the
+  // browser offers that (PL.canInstall). If the app is already on the phone, the bar just says so.
+  const waitInstallable = (ms) => new Promise((ok) => { if (PL.installEvt) return ok(true); const f = () => { clearTimeout(t); ok(true); }; const t = setTimeout(() => { document.removeEventListener('pl-installable', f); ok(!!PL.installEvt); }, ms); document.addEventListener('pl-installable', f, { once: true }); });
+  async function installGate() {
+    if (PL.canInstall()) return PL.actions['install-now']();
+    if (!isInstalled() && await waitInstallable(2500)) return PL.actions['install-now']();
     PL.modal(`<div class="cf u-gate"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="64" height="64" style="border-radius:16px"></span>
-      <h3>${done ? 'Open the Pakka Local app to order' : 'Install Pakka Local to order'}</h3>
-      <p class="small mute">${done ? 'Pakka Local is installed on this phone. Orders are placed from the app: open <b>Pakka Local</b> from your home screen (your cart is kept).' : 'Orders are placed from the Pakka Local app, so you get live order updates and delivery alerts. It takes a few seconds and your cart is kept.'}</p>
-      <p class="small u-how hide" style="text-align:left;margin-top:10px">${howTo()}</p></div>
-      ${done ? `<button class="btn block mt" data-act="close-modal">OK</button>` : `<button class="btn block lg mt u-installbtn" data-act="install-now">${I('plus')} Install</button>`}`); }
-  // Install: Chrome / Edge / Samsung Internet install straight away (the browser's own "Install app?" box, one more tap).
-  // Only where the browser offers no direct install (iPhone Safari, some in-app browsers) do the steps appear.
-  PL.actions['install-now'] = async (el) => {
-    if (PL.installEvt) { await PL.install(); if (isInstalled()) { await PL.closeModalAsync(); syncBar(); } return; }
-    if (isIOS()) { if (document.querySelector('.ov')) await PL.closeModalAsync(); return PL.iosGuide(); }      // iPhone: picture guide (Apple allows no one-tap install)
-    const how = el.closest('.sheet')?.querySelector('.u-how'); if (how) { how.classList.remove('hide'); el.textContent = 'OK'; el.dataset.act = 'close-modal'; return; }
-    installGate(); };
+      <h3>Order from the Pakka Local app</h3><p class="small mute">Pakka Local is on this phone. Open it from your home screen. Your cart is kept.</p></div>
+      <button class="btn block mt" data-act="close-modal">OK</button>`); }
+  PL.actions['install-now'] = async () => { if (document.querySelector('.ov')) await PL.closeModalAsync(); await PL.install(); syncBar(); };
   PL.actions['install-gate'] = () => installGate();
-  const barHtml = () => { const done = isInstalled();
-    return `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>${done ? 'Open the Pakka Local app to order' : 'Install Pakka Local to order'}</b><small>${done ? 'Ordering works in the app, not in this browser tab' : 'Free · takes a few seconds · live order alerts'}</small></span>
-      <button class="btn sm" data-act="${done ? 'install-gate' : 'install-now'}">${done ? 'How?' : 'Install'}</button>`; };
-  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp();      // everyone in a browser tab, signed in or not (guests too)
+  const barHtml = () => PL.canInstall()
+    ? `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Install Pakka Local to order</b><small>Free · one tap · live order alerts</small></span><button class="btn sm" data-act="install-now">Install</button>`
+    : `<img src="/assets/icon-192.png" alt=""><span class="txt"><b>Pakka Local is on this phone</b><small>Open it from your home screen to order</small></span>`;
+  // everyone in a browser tab, signed in or not: the Install button while the browser offers one-tap install, or a note when it is installed
+  const syncBar = () => { let b = document.getElementById('u-installbar'); const need = !inApp() && (PL.canInstall() || isInstalled());
     document.body.classList.toggle('has-ibar', need);
     if (!need) { b?.remove(); return; }
     if (!b) { b = document.createElement('div'); b.id = 'u-installbar'; b.className = 'u-ibar'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', 'Install the app'); document.body.append(b); }
@@ -1147,12 +1142,8 @@
   document.addEventListener('pl-installable', syncBar); window.addEventListener('appinstalled', () => setTimeout(syncBar, 300));
   setInterval(syncBar, 1500); setTimeout(syncBar, 300);
   function installCard(where = 'account') {
-    if (isInstalled()) return '';
-    const head = `<span class="ic"><img src="/assets/icon-192.png" alt=""></span><span class="txt"><b>Install the Pakka Local app</b><small>Opens in one tap from your home screen, full screen, with order alerts.</small></span>`;
-    const notNow = '';      // installing is required to order: no "Not now"
-    if (PL.installEvt || isIOS()) return `<div class="u-install" data-where="${where}"><div class="row1">${head}</div><div class="row2">${notNow}<button class="btn sm" data-act="install-go">${I('plus')} Install app</button></div></div>`;
-    const how = isIOS() ? 'In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.' : 'Open your browser menu (<b>⋮</b>) and tap <b>Install app</b> or <b>Add to Home screen</b>.';
-    return `<div class="u-install" data-where="${where}"><div class="row1">${head}</div><p class="how">${how}</p>${notNow ? `<div class="row2">${notNow}</div>` : ''}</div>`;
+    if (isInstalled() || !PL.canInstall()) return '';
+    return `<div class="u-install" data-where="${where}"><div class="row1"><span class="ic"><img src="/assets/icon-192.png" alt=""></span><span class="txt"><b>Install the Pakka Local app</b><small>One tap. Opens from your home screen, full screen, with order alerts.</small></span></div><div class="row2"><button class="btn sm" data-act="install-go">${I('plus')} Install app</button></div></div>`;
   }
   PL.actions['install-go'] = async () => { await PL.install(); if (isInstalled()) document.querySelectorAll('.u-install').forEach((c) => c.remove()); };
   PL.actions['install-later'] = (el) => { try { sessionStorage.setItem('pl.install.later', '1'); } catch {} el.closest('.u-install')?.remove(); };

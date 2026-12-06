@@ -367,19 +367,24 @@
     const gone = () => { if (!document.querySelector('.ov .pl-ios')) { arrow.remove(); clearInterval(t); } }, t = setInterval(gone, 400); };
   PL.actions['pl-ios-copy'] = async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname); PL.toast('Link copied. Open Safari and paste it.', 'ok'); } catch { PL.toast(location.origin + location.pathname, 'info'); } };
   const APPNAME = { user: 'Pakka Local', restaurant: 'Pakka Local Restaurant', admin: 'Pakka Local Admin' };
-  PL.install = async () => { const ev = PL.installEvt; if (!ev) return PL.isIOS() ? PL.iosGuide() : PL.toast('Open your browser menu (⋮) and tap Install app.', 'info');
-    PL.installEvt = null; ev.prompt(); const r = await ev.userChoice.catch(() => null); if (r?.outcome === 'accepted') ls.set('pl.installed.' + PL.portal, '1'); if (document.querySelector('.ov .pl-install')) PL.closeModal(); };
+  // Install = the browser's own one-tap install (no instructions). The button is only shown when the browser offers it
+  // (PL.canInstall); iPhone is the one exception: Apple allows no direct install, so there the Share-button guide opens.
+  PL.canInstall = () => !!PL.installEvt || PL.isIOS();
+  PL.install = async () => { const ev = PL.installEvt; if (!ev) { if (PL.isIOS()) PL.iosGuide(); return; }
+    PL.installEvt = null; ev.prompt(); const r = await ev.userChoice.catch(() => null); if (r?.outcome === 'accepted') ls.set('pl.installed.' + PL.portal, '1'); if (document.querySelector('.ov .pl-install')) PL.closeModal();
+    document.dispatchEvent(new Event('pl-installable')); };
   PL.actions['pl-install'] = () => PL.install();
   // customers are asked even before signing in (guests); staff portals after sign-in. If another pop-up is open, try again a bit later.
   let askTries = 0;
   const installAsk = () => {
     if (!APPNAME[PL.portal] || (!PL.session() && PL.portal !== 'user') || PL.isInstalled() || ss.get('pl.install.asked.' + PL.portal)) return;
+    if (!PL.canInstall()) { if (++askTries < 40) setTimeout(installAsk, 4000); return; }      // wait for the browser's install offer: never show steps
     if (document.querySelector('.ov')) { if (++askTries < 40) setTimeout(installAsk, 4000); return; }
     ss.set('pl.install.asked.' + PL.portal, '1');
-    const how = PL.installEvt || PL.isIOS() ? '' : `<p class="small mt2" style="text-align:left">${PL.isIOS() ? 'In Safari, tap the <b>Share</b> button (square with an arrow), then <b>Add to Home Screen</b>.' : 'Open your browser menu (<b>⋮</b> at the top right) and tap <b>Install app</b> or <b>Add to Home screen</b>.'}</p>`;
+    const how = '';
     PL.modal(`<div class="cf pl-install"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="56" height="56" style="border-radius:14px"></span><h3>Install ${APPNAME[PL.portal]}</h3>
       <p class="small mute">Open it in one tap from your home screen, full screen, with alerts.</p>${how}</div>
-      ${PL.installEvt || PL.isIOS() ? `<button class="btn block lg mt" data-act="pl-install">${PL.icon('plus')} Install</button>` : '<button class="btn block mt" data-act="close-modal">OK</button>'}${PL.portal === 'user' ? '' : '<button class="btn ghost block mt2" data-act="close-modal">Not now</button>'}`); };
+      <button class="btn block lg mt" data-act="pl-install">${PL.icon('plus')} Install</button>${PL.portal === 'user' ? '' : '<button class="btn ghost block mt2" data-act="close-modal">Not now</button>'}`); };
   // Chrome sends its install event a moment after the page loads: wait a little so the real Install button can be offered
   PL.installAskSoon = () => setTimeout(installAsk, PL.installEvt ? 800 : 3500);
   PL.boot = () => {
