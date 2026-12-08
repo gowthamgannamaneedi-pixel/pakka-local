@@ -7,7 +7,12 @@
   const u8 = (b64) => { const p = '='.repeat((4 - (b64.length % 4)) % 4), r = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
   const label = () => (/Android/.test(navigator.userAgent) ? 'Android' : ios ? 'iPhone/iPad' : /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'Mac' : 'Browser') + (standalone ? ' app' : '');
   // never wait forever: if the service worker can't start (blocked, private mode, some WebViews), fail after 4 s instead of hanging sign-out
-  const reg = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('Notifications are not available in this browser right now.')), 4000))]);
+  const ready = async () => { const sc = PL.swScope(); if (sc === '/') return navigator.serviceWorker.ready;
+    for (let i = 0; i < 50; i++) { const r = await navigator.serviceWorker.getRegistration(sc); if (r && r.active && new URL(r.scope).pathname === sc) return r; await new Promise((ok) => setTimeout(ok, 200)); }
+    throw new Error('Notifications are not available in this browser right now.'); };
+  // this account's older shared registration, once the portal's own one is in place (otherwise every alert would come twice)
+  const dropShared = async () => { if (PL.swScope() === '/') return; const r = await navigator.serviceWorker.getRegistration('/'); const s = r && new URL(r.scope).pathname === '/' && await r.pushManager.getSubscription(); if (s) await PL.post('/api/push/unsubscribe', { endpoint: s.endpoint }); };
+  const reg = () => Promise.race([ready(), new Promise((_, no) => setTimeout(() => no(new Error('Notifications are not available in this browser right now.')), PL.swScope() === '/' ? 4000 : 10_000))]);
   const P = (PL.push = {
     async refresh() {
       if (!supported) S.push = ios && !standalone ? 'ios-install' : 'unsupported';
@@ -22,14 +27,14 @@
       if (perm !== 'granted') { await P.refresh(); throw new Error('Notifications were blocked. You can allow them in your browser or phone settings.'); }
       const k = await PL.api('/api/push/key'); if (!k.enabled) throw new Error('Notifications are not switched on for this server yet.');
       const r = await reg(); const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.publicKey) }));
-      const j = sub.toJSON(); await PL.post('/api/push/subscribe', { endpoint: j.endpoint, keys: j.keys, label: label() }); await P.refresh();
+      const j = sub.toJSON(); await PL.post('/api/push/subscribe', { endpoint: j.endpoint, keys: j.keys, label: label() }); await dropShared().catch(() => {}); await P.refresh();
     },
     async disable() { const sub = await (await reg()).pushManager.getSubscription(); if (sub) { await PL.post('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } await P.refresh(); },
     // on every app open: silently re-register if the browser rotated/expired the subscription (never prompts)
-    async boot() { try { if (supported && Notification.permission === 'granted' && PL.session()) { const k = await PL.api('/api/push/key'); if (k.enabled) { const r = await reg(); const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.publicKey) })); const j = sub.toJSON(); await PL.post('/api/push/subscribe', { endpoint: j.endpoint, keys: j.keys, label: label() }); } } } catch {} await P.refresh(); PL.rerender && PL.$('#view') && PL.rerender(); },
+    async boot() { try { if (supported && Notification.permission === 'granted' && PL.session()) { const k = await PL.api('/api/push/key'); if (k.enabled) { const r = await reg(); const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.publicKey) })); const j = sub.toJSON(); await PL.post('/api/push/subscribe', { endpoint: j.endpoint, keys: j.keys, label: label() }); await dropShared(); } } } catch {} await P.refresh(); PL.rerender && PL.$('#view') && PL.rerender(); },
     // compact status card; `who` tunes the wording
     card(who) {
-      const t = { restaurant: ['New-order alerts when the app is closed', 'Get a notification the moment an order arrives, even with the phone locked or this page closed. It rings again every minute until you accept.'], rider: [tr('Delivery offers when the app is closed'), tr('Get a notification when a delivery is available, even if this app is closed.')], user: ['Order updates', 'Get a notification when your order is accepted, picked up and delivered.'], admin: ['Admin alerts', 'Get notified about rejected orders and cashout requests.'] }[who] || ['Notifications', ''];
+      const t = { restaurant: ['New-order alerts when the app is closed', 'Get a notification the moment an order arrives, even with the phone locked or this page closed. It rings again every minute until you accept.'], rider: [tr('Delivery offers when the app is closed'), tr('Get a notification when a delivery is available, even if this app is closed.')], user: ['Order updates', 'Get a notification when your order is accepted, picked up and delivered.'], admin: ['Admin alerts', 'Get a notification for every successful payment, rejected orders and more, even with the phone locked.'] }[who] || ['Notifications', ''];
       const s = S.push; if (s === 'unknown') return '';
       // customer app: notifications are always on (asked automatically on the first tap); no enable/disable buttons
       if (who === 'user') {
@@ -50,8 +55,8 @@
   // customer app: turn notifications on by itself. Browsers only allow the permission question after a tap, so it is asked
   // on the customer's first tap once signed in (and again on a later visit if they closed the question without answering).
   let asking = false;
-  // customers, and restaurants using a browser (the Restaurant app rings by itself), get notifications switched on by their first tap
-  const auto = () => PL.portal === 'user' || (PL.portal === 'restaurant' && !window.Capacitor?.isNativePlatform?.());
+  // customers, admins, and restaurants using a browser (the Restaurant app rings by itself), get notifications switched on by their first tap
+  const auto = () => PL.portal === 'user' || PL.portal === 'admin' || (PL.portal === 'restaurant' && !window.Capacitor?.isNativePlatform?.());
   const autoOn = async () => {
     if (!auto() || asking || !supported || !PL.session() || (ios && !standalone)) return;
     if (Notification.permission === 'denied') return;

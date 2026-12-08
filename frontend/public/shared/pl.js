@@ -325,13 +325,16 @@
   // cfg: { portal, name, home, tabs:[{path,label,icon,badge?}], routes:{path:{title,render,after,poll,noNav}}, loginView(), onReady(), right() }
   // An open page picks up a new release by itself: when the new service worker takes over, reload (now if nothing is being
   // typed, otherwise the next time the page is shown) so riders and kitchens never keep running old screens.
+  // Admin and restaurant get their own registration, so their alerts are not taken over when another portal (for example the
+  // customer app) is opened in the same browser: one registration can only alert one account.
+  PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   const swReload = () => { let done = false; const go = () => { if (done) return; const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
       if (!document.hidden && (typing || document.querySelector('.ov [role=dialog]'))) { document.addEventListener('visibilitychange', go, { once: true }); return; } done = true; location.reload(); };
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', go); };
   // no zooming (iPhone Safari ignores user-scalable=no): block pinch gestures and two-finger zoom; ctrl+wheel stays for desktop accessibility
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
   document.addEventListener('touchmove', (ev) => { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
-  PL.start = (c) => { cfg = c; PL.portal = c.portal; document.body.classList.add("p-" + c.portal); try { navigator.storage?.persist?.().catch(() => {}); } catch {} { const s0 = PL.session(); if (s0 && !ckGet()) ckSet(JSON.stringify(s0)); } if ('serviceWorker' in navigator) { swReload(); navigator.serviceWorker.register('/sw.js').then((r) => { setInterval(() => r.update().catch(() => {}), 10 * 60_000); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); } PL.boot(); };
+  PL.start = (c) => { cfg = c; PL.portal = c.portal; document.body.classList.add("p-" + c.portal); try { navigator.storage?.persist?.().catch(() => {}); } catch {} { const s0 = PL.session(); if (s0 && !ckGet()) ckSet(JSON.stringify(s0)); } if ('serviceWorker' in navigator) { swReload(); navigator.serviceWorker.register('/sw.js', { scope: PL.swScope() }).then((r) => { setInterval(() => r.update().catch(() => {}), 10 * 60_000); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); } PL.boot(); };
   // ---------- "Install the app" sheet (customer, restaurant and admin portals) ----------
   // Shown after every sign-in and once on every new visit, unless the app is already installed. Chrome/Edge give a real install
   // prompt (beforeinstallprompt, which only fires when the app is NOT installed); iPhone Safari and others get the exact manual steps.

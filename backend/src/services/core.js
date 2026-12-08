@@ -388,6 +388,17 @@ export function createOrder(db, customer, input) {
   })();
 }
 
+// Every successful payment is sent to every active admin's devices: amount, restaurant, order code, dishes and customer name.
+// It can show on a locked screen, so never the customer's phone number or address.
+function paymentAlert(db, o, p, test) {
+  const rest = db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id) || 'Restaurant';
+  const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}× ${i.name}`).join(', ');
+  const late = o.status !== 'PAYMENT_PENDING' ? 'Paid after the order expired: refund started. ' : '';
+  for (const id of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().all())
+    notify(db, id, 'transactional', `${test ? 'TEST: ' : ''}${PLrs(p.amount_paise)} received · ${rest}`, `${late}${o.order_code} · ${items.length > 160 ? items.slice(0, 159) + '…' : items}${o.customer_name ? ` · ${o.customer_name}` : ''}`,
+      '/admin/#/orders', o.id, `pay:${p.id}:${id}`, 'admin_payment');
+}
+
 export function settlePayment(db, merchantOrderId, outcome, providerTxn, raw) {
   return db.transaction(() => {
     const p = db.prepare('SELECT * FROM payments WHERE merchant_order_id=?').get(merchantOrderId);
@@ -397,6 +408,7 @@ export function settlePayment(db, merchantOrderId, outcome, providerTxn, raw) {
     db.prepare('UPDATE payments SET status=?, provider_txn_id=?, raw_response=?, updated_at=? WHERE id=? AND status=\'PENDING\'').run(next, providerTxn ?? null, raw ? JSON.stringify(raw).slice(0, 2000) : null, iso(), p.id);
     const o = db.prepare('SELECT * FROM orders WHERE id=?').get(p.order_id);
     if (next === 'SUCCESS') {
+      paymentAlert(db, o, p, !!raw?.sandbox);
       if (o.status === 'PAYMENT_PENDING') {
         db.prepare("UPDATE orders SET status='PLACED', updated_at=? WHERE id=?").run(iso(), o.id);
         Coupons.markUsed(db, o.id);

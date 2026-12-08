@@ -9,7 +9,7 @@ import { loadFcm, fcmEnabled, sendFcm } from './fcm.js';
 let web = null, override = null;
 if (config.vapid.publicKey && config.vapid.privateKey) {
   webpush.setVapidDetails(config.vapid.subject, config.vapid.publicKey, config.vapid.privateKey);
-  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: 3600, urgency: 'high', timeout: 10_000 });
+  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: sub.kind === 'admin_payment' ? 86400 : 3600, urgency: 'high', timeout: 10_000 });
 }
 loadFcm(config.fcmFile);
 export const pushEnabled = () => !!(override || web || fcmEnabled());
@@ -38,7 +38,7 @@ function stale(db, n) {
   return false;
 }
 const payloadFor = (db, n) => JSON.stringify({ title: n.title, body: n.body, url: n.deep_link || '/', tag: n.event_id, nid: n.id, t: clickToken(n.id), kind: n.kind,
-  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new', click: `${config.publicApiUrl}/api/push/click`,
+  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment', click: `${config.publicApiUrl}/api/push/click`,
   image: n.campaign_id ? (db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id) ? `${config.publicApiUrl}/api/files/public/${db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id)}` : undefined) : undefined });
 
 // Fan out new notifications to each registered device, then send due deliveries (batched, with retry + cleanup).
