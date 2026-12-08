@@ -1,9 +1,13 @@
 // Coupons. All checks happen on the server; the browser only sends a code. The discount is paid by Pakka Local:
 // restaurant payout and rider earnings are calculated exactly as before.
 import { iso } from './core.js';
+import { normalizePhone } from './loginOtp.js';
 
 export const CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,23}$/;
 const used = (db, couponId, customerId) => db.prepare(`SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id=? AND status IN ('reserved','used')${customerId ? ' AND customer_id=?' : ''}`).pluck().get(...(customerId ? [couponId, customerId] : [couponId]));
+// a coupon for chosen customers (only_phones = JSON list of numbers); null = everyone
+const phonesOf = (c) => (c.only_phones ? JSON.parse(c.only_phones) : null);
+const allowed = (db, c, customerId) => { const l = phonesOf(c); return !l || (!!customerId && l.includes(db.prepare('SELECT phone FROM users WHERE id=?').pluck().get(customerId))); };
 const rupees = (p) => '₹' + (p / 100).toFixed(2).replace(/\.00$/, '');
 
 // Is this code usable for this customer, restaurant and food subtotal right now? Returns { coupon, discount } or { error }.
@@ -12,6 +16,7 @@ export function evaluate(db, rawCode, { customerId, restaurantId, subtotal }) {
   if (!CODE_RE.test(code)) return { error: 'That coupon code is not valid.' };
   const c = db.prepare('SELECT * FROM coupons WHERE code=? AND deleted_at IS NULL').get(code), now = iso();
   if (!c || !c.active) return { error: 'That coupon code is not valid.' };
+  if (!allowed(db, c, customerId)) return { error: 'This coupon is only for selected customers.' };
   if (c.starts_at && now < c.starts_at) return { error: 'This coupon is not active yet.' };
   if (c.ends_at && now > c.ends_at) return { error: 'This coupon has expired.' };
   if (c.restaurant_id && c.restaurant_id !== restaurantId) return { error: 'This coupon is not valid for this restaurant.' };
@@ -32,9 +37,9 @@ export const release = (db, orderId) => db.prepare("UPDATE coupon_redemptions SE
 export function visibleCoupons(db, customerId, restaurantId) {
   const now = iso();
   return db.prepare(`SELECT * FROM coupons WHERE deleted_at IS NULL AND active=1 AND (starts_at IS NULL OR starts_at<=?) AND (ends_at IS NULL OR ends_at>=?)
-      AND (restaurant_id IS NULL OR restaurant_id=?) ORDER BY id DESC LIMIT 20`).all(now, now, restaurantId ?? -1)
-    .filter((c) => (c.max_uses == null || used(db, c.id) < c.max_uses) && (!customerId || used(db, c.id, customerId) < c.per_customer_limit))
-    .map((c) => ({ code: c.code, description: c.description, discount_type: c.discount_type, value: c.value, min_order_paise: c.min_order_paise, max_discount_paise: c.max_discount_paise, ends_at: c.ends_at }));
+      AND (restaurant_id IS NULL OR restaurant_id=?) ORDER BY id DESC`).all(now, now, restaurantId ?? -1)
+    .filter((c) => allowed(db, c, customerId) && (c.max_uses == null || used(db, c.id) < c.max_uses) && (!customerId || used(db, c.id, customerId) < c.per_customer_limit))
+    .slice(0, 20).map((c) => ({ code: c.code, description: c.description, discount_type: c.discount_type, value: c.value, min_order_paise: c.min_order_paise, max_discount_paise: c.max_discount_paise, ends_at: c.ends_at }));
 }
 
 // ---- admin ----
@@ -43,7 +48,8 @@ export function adminList(db) {
     const st = db.prepare("SELECT COUNT(*) AS uses, COUNT(DISTINCT customer_id) AS customers, COALESCE(SUM(discount_paise),0) AS discount FROM coupon_redemptions WHERE coupon_id=? AND status='used'").get(c.id);
     const pending = db.prepare("SELECT COUNT(*) FROM coupon_redemptions WHERE coupon_id=? AND status='reserved'").pluck().get(c.id);
     const now = iso(), state = !c.active ? 'disabled' : c.ends_at && c.ends_at < now ? 'expired' : c.starts_at && c.starts_at > now ? 'scheduled' : c.max_uses != null && st.uses + pending >= c.max_uses ? 'used_up' : 'live';
-    return { ...c, uses: st.uses, customers: st.customers, discount_given_paise: st.discount, reserved: pending, state, restaurant: c.restaurant_id ? db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(c.restaurant_id) : null };
+    const only = phonesOf(c)?.map((phone) => ({ phone, name: db.prepare("SELECT name FROM users WHERE phone=? AND role='customer'").pluck().get(phone) || null })) || null;
+    return { ...c, only_phones: phonesOf(c), only, uses: st.uses, customers: st.customers, discount_given_paise: st.discount, reserved: pending, state, restaurant: c.restaurant_id ? db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(c.restaurant_id) : null };
   });
 }
 export function validateInput(db, b, existingId) {
@@ -62,7 +68,16 @@ export function validateInput(db, b, existingId) {
   if (sa && ea && ea <= sa) return { error: 'Expiry must be after the start date.' };
   const rid = b.restaurant_id ? Number(b.restaurant_id) : null;
   if (rid && !db.prepare('SELECT 1 FROM restaurants WHERE id=?').get(rid)) return { error: 'Unknown restaurant.' };
-  return { ok: { code, description: String(b.description || '').trim().slice(0, 160) || null, discount_type: type, value, min_order_paise: min, max_discount_paise: maxD, max_uses: maxU, per_customer_limit: per,
+  // who can use it: left out = keep what is saved (an older admin page never opens a private coupon to everyone); null = everyone
+  let only = existingId ? db.prepare('SELECT only_phones FROM coupons WHERE id=?').pluck().get(existingId) ?? null : null;
+  if (b.only_phones === null) only = null;
+  else if (b.only_phones !== undefined) {
+    if (!Array.isArray(b.only_phones) || !b.only_phones.length) return { error: 'Choose at least one customer, or pick “All customers”.' };
+    if (b.only_phones.length > 1000) return { error: 'Choose at most 1,000 customers.' };
+    const list = []; for (const raw of b.only_phones) { const p = normalizePhone(raw); if (!p) return { error: `${String(raw).slice(0, 20)} is not a 10-digit mobile number.` }; list.push(p); }
+    only = JSON.stringify([...new Set(list)]);
+  }
+  return { ok: { only_phones: only, code, description: String(b.description || '').trim().slice(0, 160) || null, discount_type: type, value, min_order_paise: min, max_discount_paise: maxD, max_uses: maxU, per_customer_limit: per,
     starts_at: sa ? sa.toISOString() : null, ends_at: ea ? ea.toISOString() : null, active: b.active === false || b.active === 0 ? 0 : 1, restaurant_id: rid } };
 }
 export function save(db, admin, b, id) {
@@ -70,12 +85,12 @@ export function save(db, admin, b, id) {
   const c = v.ok;
   if (id) {
     if (!db.prepare('SELECT 1 FROM coupons WHERE id=? AND deleted_at IS NULL').get(id)) return { error: 'Coupon not found.', status: 404 };
-    db.prepare(`UPDATE coupons SET code=?,description=?,discount_type=?,value=?,min_order_paise=?,max_discount_paise=?,max_uses=?,per_customer_limit=?,starts_at=?,ends_at=?,active=?,restaurant_id=?,updated_at=? WHERE id=?`)
-      .run(c.code, c.description, c.discount_type, c.value, c.min_order_paise, c.max_discount_paise, c.max_uses, c.per_customer_limit, c.starts_at, c.ends_at, c.active, c.restaurant_id, iso(), id);
+    db.prepare(`UPDATE coupons SET code=?,description=?,discount_type=?,value=?,min_order_paise=?,max_discount_paise=?,max_uses=?,per_customer_limit=?,starts_at=?,ends_at=?,active=?,restaurant_id=?,only_phones=?,updated_at=? WHERE id=?`)
+      .run(c.code, c.description, c.discount_type, c.value, c.min_order_paise, c.max_discount_paise, c.max_uses, c.per_customer_limit, c.starts_at, c.ends_at, c.active, c.restaurant_id, c.only_phones, iso(), id);
     return { ok: true, id };
   }
-  const nid = db.prepare(`INSERT INTO coupons (code,description,discount_type,value,min_order_paise,max_discount_paise,max_uses,per_customer_limit,starts_at,ends_at,active,restaurant_id,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(c.code, c.description, c.discount_type, c.value, c.min_order_paise, c.max_discount_paise, c.max_uses, c.per_customer_limit, c.starts_at, c.ends_at, c.active, c.restaurant_id, admin.id).lastInsertRowid;
+  const nid = db.prepare(`INSERT INTO coupons (code,description,discount_type,value,min_order_paise,max_discount_paise,max_uses,per_customer_limit,starts_at,ends_at,active,restaurant_id,only_phones,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(c.code, c.description, c.discount_type, c.value, c.min_order_paise, c.max_discount_paise, c.max_uses, c.per_customer_limit, c.starts_at, c.ends_at, c.active, c.restaurant_id, c.only_phones, admin.id).lastInsertRowid;
   return { ok: true, id: nid };
 }
 // Delete keeps the row (orders keep pointing at it) but frees the code and hides it everywhere.

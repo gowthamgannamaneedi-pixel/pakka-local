@@ -856,5 +856,11 @@ UPDATE food_items SET deleted=1, available=0 WHERE name GLOB 'TEST *' AND delete
     // still waits, so a missed first alert (phone in a pocket, screen locked) rings again. This counts the repeats.
     id: 'p42_001_push_repeat',
     sql: `ALTER TABLE push_deliveries ADD COLUMN repeats INTEGER NOT NULL DEFAULT 0;`
+  },
+  {
+    // A coupon can be limited to chosen customers: a JSON list of mobile numbers (+91...). NULL = every customer.
+    // Numbers, not account ids, so a coupon can be given to someone who has not signed up yet.
+    id: 'p44_001_coupon_customers',
+    sql: `ALTER TABLE coupons ADD COLUMN only_phones TEXT;`
   }
 ];

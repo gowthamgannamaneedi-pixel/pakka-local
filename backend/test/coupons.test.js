@@ -68,3 +68,20 @@ test('admin can disable, edit and delete; customers see only usable offers', asy
   assert.equal((await W.call('DELETE', `/api/admin/coupons/${id}`, null, W.admin)).status, 200);
   assert.equal((await mk({ code: 'CAP' })).status, 201, 'code can be reused after delete');
 });
+
+test('a coupon for particular customers: only they see and use it; others are told why; numbers without an account work later', async () => {
+  const other = await W.customer(W.ph(701), 'Other'), later = W.ph(702);
+  const r = await mk({ code: 'VIP', only_phones: [W.ph(701).slice(3), later] }); assert.equal(r.status, 201); const id = r.body.id;
+  const q = async (t) => (await W.call('POST', '/api/customer/quote', W.cart({ coupon: 'VIP' }), t)).body, sees = async (t) => (await W.call('GET', `/api/customer/coupons?restaurant_id=${W.rest}`, null, t)).body.coupons.some((c) => c.code === 'VIP');
+  assert.ok((await q(other)).discount_paise > 0); assert.equal(await sees(other), true);
+  const no = await q(W.cust); assert.equal(no.discount_paise, 0); assert.match(no.coupon_error, /selected customers/); assert.equal(await sees(W.cust), false);
+  assert.equal((await W.call('POST', '/api/customer/orders', W.cart({ coupon: 'VIP' }), W.cust)).status, 409);
+  assert.ok((await q(await W.customer(later, 'Later'))).discount_paise > 0, 'signed up after the coupon was made');
+  const row = async () => (await W.call('GET', '/api/admin/coupons', null, W.admin)).body.coupons.find((c) => c.id === id);
+  assert.deepEqual((await row()).only.map((x) => x.name), ['Other', 'Later']);
+  const base = { code: 'VIP', discount_type: 'percent', value: 1000 }, put = (x) => W.call('PUT', `/api/admin/coupons/${id}`, { ...base, ...x }, W.admin);
+  assert.equal((await put({ value: 2000 })).status, 200); assert.equal((await row()).only.length, 2, 'an edit that does not mention customers keeps them');
+  assert.equal((await put({ ...(await row()), active: false })).status, 200); assert.equal((await put({ ...(await row()), active: true })).status, 200); assert.equal((await row()).only.length, 2);
+  assert.equal((await put({ only_phones: [] })).status, 400); assert.equal((await put({ only_phones: ['123'] })).status, 400);
+  assert.equal((await put({ only_phones: null })).status, 200); assert.ok((await q(W.cust)).discount_paise > 0, 'open to everyone again');
+});
