@@ -307,7 +307,7 @@ export function adminRoutes(db) {
       return { id: x.id, name: x.legal_name || x.name, phone: x.phone, vehicle: [x.vehicle_category, [x.vehicle_make, x.vehicle_model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), reg_no: x.vehicle_reg_no,
         last_seen_at: x.last_seen_at, active: !!x.last_seen_at && x.last_seen_at > fresh, km_from_centre: km, inside_area: km == null ? null : km <= area.km, location_at: x.area_at,
         deliveries, delivered_today: one("SELECT COUNT(*) FROM orders WHERE rider_id=? AND status='DELIVERED' AND updated_at>=?", x.id, today),
-        earned_today_paise: one('SELECT SUM(amount_paise) FROM rider_earnings WHERE rider_id=? AND created_at>=?', x.id, today),
+        balance: balances(db, 'rider', x.id), earned_today_paise: one('SELECT SUM(amount_paise) FROM rider_earnings WHERE rider_id=? AND created_at>=?', x.id, today),
         accepted_today: one("SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND status='ACCEPTED' AND responded_at>=?", x.id, today),
         turned_down_today: one('SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND reason IS NOT NULL AND responded_at>=?', x.id, today) };
     });
@@ -420,7 +420,7 @@ export function adminRoutes(db) {
     const rows = req.query.status === 'review' ? rows0.filter((x) => rvById.has(x.id)) : rows0;
     res.json({ counts: { ...Object.fromEntries(db.prepare('SELECT verification_status s, COUNT(*) n FROM riders GROUP BY s').all().map((x) => [x.s, x.n])), review: rv.length },
       riders: rows.map((x) => ({ id: x.id, name: x.name, legal_name: x.legal_name, phone: x.phone, active: x.active, verification_status: x.verification_status, is_online: x.is_online,
-        vehicle_category: x.vehicle_category, vehicle_reg_no: x.vehicle_reg_no, submitted_at: x.submitted_at, decided_at: x.decided_at, missing_count: missing(x).length, turndowns: rvById.get(x.id) || null })) });
+        vehicle_category: x.vehicle_category, vehicle_reg_no: x.vehicle_reg_no, submitted_at: x.submitted_at, decided_at: x.decided_at, missing_count: missing(x).length, turndowns: rvById.get(x.id) || null, balance: balances(db, 'rider', x.id) })) });
   });
   // STAGING ONLY: made-up demo numbers (+91 5..., never a real Indian mobile) can never receive a code, so admin may confirm them.
   // Refused on production and for any real-looking number. Approval itself still needs the full application and the normal admin check.
@@ -433,7 +433,7 @@ export function adminRoutes(db) {
     const now = new Date().toISOString();
     db.prepare('UPDATE riders SET phone_verified_at=COALESCE(phone_verified_at, ?), application_updated_at=? WHERE user_id=?').run(now, now, a.user.id);
     audit(db, req, 'rider.demo_phone_confirmed', 'user', a.user.id, { phone: a.user.phone, app_env: config.appEnv }); res.json({ ok: true }); }));
-  r.get('/riders/:id', (req, res) => { const a = adminView(db, Number(req.params.id)); a ? res.json({ application: { ...a, demo_phone_confirmable: demoConfirmable(a) }, doc_labels: DOC_LABEL, id_types: ID_TYPES }) : res.status(404).json({ error: 'Delivery agent not found.' }); });
+  r.get('/riders/:id', (req, res) => { const a = adminView(db, Number(req.params.id)); a ? res.json({ application: { ...a, balance: balances(db, 'rider', a.user.id), demo_phone_confirmable: demoConfirmable(a) }, doc_labels: DOC_LABEL, id_types: ID_TYPES }) : res.status(404).json({ error: 'Delivery agent not found.' }); });
   r.post('/riders/:id/turndown-review', wrap((req, res) => { const out = markReviewed(db, req.user.id, Number(req.params.id), req.body?.note); if (!out.error) audit(db, req, 'rider.turndown_review', 'rider', req.params.id, { note: req.body?.note }); send(res, out); }));
   r.get('/riders/:id/history', (req, res) => res.json({ history: db.prepare('SELECT status,action,note,created_at FROM rider_verification_history WHERE rider_id=? ORDER BY id DESC').all(req.params.id) }));
   // reject / request corrections: reason required. Approve / suspend change who may receive orders: also need fresh authentication.
