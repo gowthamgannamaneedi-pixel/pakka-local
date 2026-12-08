@@ -85,3 +85,16 @@ test('a coupon for particular customers: only they see and use it; others are to
   assert.equal((await put({ only_phones: [] })).status, 400); assert.equal((await put({ only_phones: ['123'] })).status, 400);
   assert.equal((await put({ only_phones: null })).status, 200); assert.ok((await q(W.cust)).discount_paise > 0, 'open to everyone again');
 });
+
+test('a hidden coupon is not listed but works when typed; one coupon per order', async () => {
+  const r = await mk({ code: 'SECRET', hidden: true, value: 1500 }); assert.equal(r.status, 201); const t = await W.customer(W.ph(711), 'H');
+  const codes = async () => (await W.call('GET', `/api/customer/coupons?restaurant_id=${W.rest}`, null, t)).body.coupons.map((c) => c.code);
+  assert.equal((await codes()).includes('SECRET'), false); assert.ok((await W.call('POST', '/api/customer/quote', W.cart({ coupon: 'secret' }), t)).body.discount_paise > 0);
+  const put = (x) => W.call('PUT', `/api/admin/coupons/${r.body.id}`, { code: 'SECRET', discount_type: 'percent', value: 1500, ...x }, W.admin);
+  await put({}); assert.equal((await codes()).includes('SECRET'), false, 'an edit that does not mention it keeps it hidden');
+  await put({ hidden: false }); assert.equal((await codes()).includes('SECRET'), true); await put({ hidden: true });
+  for (const coupon of [['SECRET', 'CAP'], 'SECRET,CAP', 'SECRET CAP']) { const q = await W.call('POST', '/api/customer/quote', W.cart({ coupon }), t); assert.ok(!q.body.discount_paise, 'two codes never combine'); }
+  const o = await W.paidOrder({ coupon: 'SECRET' }, t); assert.equal(o.coupon_code, 'SECRET');
+  assert.equal(W.db.prepare('SELECT COUNT(*) FROM coupon_redemptions WHERE order_id=?').pluck().get(o.id), 1);
+  assert.match((await W.call('POST', '/api/customer/quote', W.cart({ coupon: 'SECRET' }), t)).body.coupon_error, /already used/);
+});

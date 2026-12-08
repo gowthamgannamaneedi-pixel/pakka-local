@@ -862,5 +862,10 @@ UPDATE food_items SET deleted=1, available=0 WHERE name GLOB 'TEST *' AND delete
     // Numbers, not account ids, so a coupon can be given to someone who has not signed up yet.
     id: 'p44_001_coupon_customers',
     sql: `ALTER TABLE coupons ADD COLUMN only_phones TEXT;`
+  },
+  {
+    // A hidden coupon is not listed in the customer app; it works only for someone who was given the code and types it.
+    id: 'p45_001_coupon_hidden',
+    sql: `ALTER TABLE coupons ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;`
   }
 ];
