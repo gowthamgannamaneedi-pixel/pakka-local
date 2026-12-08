@@ -29,3 +29,20 @@ test('failed payments alert nobody; a payment on an expired order says the refun
   set('PAYMENT_PENDING'); settlePayment(W.db, mid, 'FAILED'); assert.equal(alerts().length, n);
   set('EXPIRED'); settlePayment(W.db, mid, 'SUCCESS', 'late'); assert.match(alerts().at(-1).body, /refund started/);
 });
+
+test('a phone that never answers and a waiting batch of other messages do not hold up the payment alert', async () => {
+  const ins = W.db.prepare("INSERT INTO notifications (event_id,user_id,category,title,body,kind) VALUES (?,?,'transactional','x','x','order_update')");
+  const uid = W.db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().get();
+  const dead = W.db.prepare("SELECT id FROM users WHERE role='customer' LIMIT 1").pluck().get();
+  W.db.prepare("INSERT INTO push_subscriptions (user_id,endpoint,keys_json) VALUES (?,?,'{}')").run(dead, 'https://push.example/dead');
+  await dispatchPush(W.db); sent.length = 0;
+  for (let i = 0; i < 150; i++) ins.run(`bulk:${i}`, dead);
+  let free; const stuck = new Promise((r) => { free = r; });
+  setPushSender(async (s, p) => { if (s.endpoint.endsWith('/dead')) await stuck; sent.push({ endpoint: s.endpoint, ...JSON.parse(p) }); });
+  const slow = dispatchPush(W.db);                                   // stuck on the dead phone
+  W.db.prepare("INSERT INTO notifications (event_id,user_id,category,title,body,kind) VALUES ('pay:t',?,'transactional','paid','paid','admin_payment')").run(uid);
+  await dispatchPush(W.db, { urgentOnly: true });
+  assert.deepEqual(sent.map((x) => x.title), ['paid']);
+  await dispatchPush(W.db, { urgentOnly: true }); assert.equal(sent.length, 1);      // sent once
+  free(); await slow;
+});

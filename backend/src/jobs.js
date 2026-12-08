@@ -55,6 +55,10 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     setInterval(() => { try { expireStalePayments(db); } catch (e) { console.error('payment expiry:', e.message); } }, 60_000),
     setInterval(() => { try { autoCancelStale(db); } catch (e) { console.error('auto cancel:', e.message); } }, 60_000),
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await reconcileDue(db); await razorpayDue(db); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 30_000); })(),
+    // a fresh payment is confirmed within seconds even when the customer's page never came back from their UPI app
+    (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await razorpayDue(db, { recentMs: 4 * 60_000 }); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 5000); })(),
+    // urgent alerts every second. Passes may overlap on purpose (each delivery is claimed by one pass), so a slow phone never delays the next alert.
+    setInterval(() => { dispatchPush(db, { urgentOnly: true }).catch((e) => console.error('urgent push:', e.message)); }, 1000),
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { processCampaigns(db); await dispatchPush(db); } catch (e) { console.error('push job:', e.message); } finally { busy = false; } }, 2000); })(),
     setInterval(() => { try { purgeLocations(db); pruneRoutes(new Set(db.prepare("SELECT id FROM orders WHERE status='PICKED_UP'").pluck().all())); } catch (e) { console.error('location cleanup:', e.message); } }, 60_000),      // backstop; the database trigger does the immediate cleanup
     setInterval(() => { try { sendDaily(db); sendRiderTips(db); } catch (e) { console.error('daily notify:', e.message); } }, 5 * 60_000),      // one friendly message a day per customer

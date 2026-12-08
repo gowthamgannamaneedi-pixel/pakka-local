@@ -41,11 +41,15 @@ const payloadFor = (db, n) => JSON.stringify({ title: n.title, body: n.body, url
   urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment', click: `${config.publicApiUrl}/api/push/click`,
   image: n.campaign_id ? (db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id) ? `${config.publicApiUrl}/api/files/public/${db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id)}` : undefined) : undefined });
 
+// Alerts someone must act on at once. They go first, and have their own fast pass (urgentOnly) so a customer message
+// batch or a device that does not answer never holds them up.
+const URGENT = "('admin_payment','restaurant_new','rider_offer')";
+const PARALLEL = 12;      // devices sent to at the same time
 // Fan out new notifications to each registered device, then send due deliveries (batched, with retry + cleanup).
-export async function dispatchPush(db) {
+export async function dispatchPush(db, { urgentOnly = false } = {}) {
   if (!pushEnabled()) return { sent: 0 };
   db.transaction(() => {
-    for (const n of db.prepare("SELECT * FROM notifications WHERE push_state='pending' ORDER BY id LIMIT 300").all()) {
+    for (const n of db.prepare(`SELECT * FROM notifications WHERE push_state='pending' ${urgentOnly ? `AND kind IN ${URGENT}` : ''} ORDER BY kind IN ${URGENT} DESC, id LIMIT 300`).all()) {
       let state = 'done';
       if (stale(db, n)) state = 'skipped';
       else if (!db.prepare('SELECT 1 FROM users WHERE id=? AND active=1').get(n.user_id)) state = 'skipped';      // deactivated accounts get nothing
@@ -59,23 +63,23 @@ export async function dispatchPush(db) {
   // up to restaurant_repeat_alerts times, until someone accepts or rejects it (stale() then skips it). The Restaurant app
   // (fcm) rings on its own until accepted, so only browser devices are repeated.
   const reps = Number(getSetting(db, 'restaurant_repeat_alerts')) || 0, every = Math.max(30, Number(getSetting(db, 'restaurant_repeat_sec')) || 60);
-  if (reps > 0) db.prepare(`UPDATE push_deliveries SET status='pending', repeats=repeats+1, attempts=0, next_attempt_at=NULL, last_error=NULL
+  if (reps > 0 && !urgentOnly) db.prepare(`UPDATE push_deliveries SET status='pending', repeats=repeats+1, attempts=0, next_attempt_at=NULL, last_error=NULL
       WHERE status='sent' AND repeats<? AND sent_at<=? AND subscription_id IN (SELECT id FROM push_subscriptions WHERE channel='webpush')
       AND notification_id IN (SELECT n.id FROM notifications n JOIN orders o ON o.id=n.order_id WHERE n.kind='restaurant_new' AND o.status='PLACED')`)
     .run(reps, new Date(Date.now() - every * 1000).toISOString());
   const due = db.prepare(`SELECT d.id AS did, d.repeats, d.attempts, d.subscription_id, s.endpoint, s.keys_json, s.channel, n.* FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
-    LEFT JOIN push_subscriptions s ON s.id=d.subscription_id WHERE d.status='pending' AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=?) ORDER BY d.id LIMIT 100`).all(iso());
+    LEFT JOIN push_subscriptions s ON s.id=d.subscription_id WHERE d.status='pending' AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=?) ${urgentOnly ? `AND n.kind IN ${URGENT}` : ''} ORDER BY n.kind IN ${URGENT} DESC, d.id LIMIT 100`).all(iso());
   let sent = 0;
   // Several app processes may share this database (Hostinger runs one per hostname, e.g. with and without www).
   // Each delivery is claimed with a short lease first, so exactly one process sends it; a crash mid-send only delays it.
   const claim = db.prepare('UPDATE push_deliveries SET next_attempt_at=? WHERE id=? AND status=\'pending\' AND (next_attempt_at IS NULL OR next_attempt_at<=?)');
-  for (const r of due) {
+  const one = async (r) => {
     const now = iso();
-    if (claim.run(new Date(Date.now() + 60_000).toISOString(), r.did, now).changes !== 1) continue;      // another process has it
+    if (claim.run(new Date(Date.now() + 60_000).toISOString(), r.did, now).changes !== 1) return;      // another process has it
     const set = (status, extra = {}) => db.prepare('UPDATE push_deliveries SET status=?, attempts=attempts+?, last_error=?, next_attempt_at=?, sent_at=? WHERE id=?')
       .run(status, extra.attempt ? 1 : 0, extra.err ?? null, extra.next ?? null, status === 'sent' ? iso() : null, r.did);
-    if (!r.endpoint) { set('gone'); continue; }
-    if (stale(db, r)) { set('skipped', { err: 'stale' }); continue; }
+    if (!r.endpoint) { set('gone'); return; }
+    if (stale(db, r)) { set('skipped', { err: 'stale' }); return; }
     try { await withLimit(sender(r, payloadFor(db, r.repeats ? { ...r, title: 'New order waiting', body: `${r.body} is still waiting. Tap to accept.` } : r))); set('sent', { attempt: true }); sent++; }
     catch (e) {
       const code = e.statusCode || 0;
@@ -83,7 +87,12 @@ export async function dispatchPush(db) {
       else if (r.attempts + 1 >= 4) set('failed', { attempt: true, err: String(code || e.message).slice(0, 80) });
       else set('pending', { attempt: true, err: String(code || 'network'), next: new Date(Date.now() + 5000 * 2 ** r.attempts).toISOString() });
     }
-  }
+  };
+  // several devices at once; messages to the same device stay in order
+  const byDevice = new Map();
+  for (const r of due) { const k = r.subscription_id ?? `x${r.did}`; if (!byDevice.has(k)) byDevice.set(k, []); byDevice.get(k).push(r); }
+  const queue = [...byDevice.values()];
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => { for (let g; (g = queue.shift());) for (const r of g) await one(r); }));
   return { sent };
 }
 

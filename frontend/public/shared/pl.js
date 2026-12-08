@@ -296,7 +296,7 @@
       fresh.filter((n) => !NOTOAST.has(n.kind)).slice(0, 2).forEach((n) => PL.toast(n.body, 'info', { title: n.title, path: pathOf(n.deep_link), label: 'View' }));
       if (fresh.length && PL.onInbox) PL.onInbox(fresh);
       const open = PL.$('.nc-list'); if (open) open.outerHTML = listHtml(); },
-    start() { clearInterval(I.t); I.max = null; I.load(); I.t = setInterval(() => { if (!document.hidden) I.load(); }, 20000); },
+    start() { clearInterval(I.t); I.max = null; I.load(); I.t = setInterval(() => { if (!document.hidden) I.load(); }, PL.portal === 'admin' ? 5000 : 20000); },
     stop() { clearInterval(I.t); I.max = null; }
   });
   // deep links look like "/user/orders/X" or "/restaurant/#/order/5": open them inside this portal when they belong to it
