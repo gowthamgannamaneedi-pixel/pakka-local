@@ -7,6 +7,7 @@ import { iso, notify, notifyAdmins, serviceArea, saveUpload } from './core.js';
 import { freshness } from './tracking.js';
 import { availability } from './hours.js';
 import { aiAnswer, aiEnabled, onTopic, offTask, OFF_TOPIC } from './aiHelp.js';
+import { toneOf, withTone } from './tone.js';
 
 // ---------- the assistant comes first ----------
 // A ticket can only be opened with a pass the assistant gives after the customer says its answer did not solve the problem.
@@ -25,7 +26,8 @@ function readPass(uid, pass) {
 }
 const activeOrders = (db, uid) => db.prepare(`SELECT o.*, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.customer_id=? AND o.status IN ('PLACED','ACCEPTED','PREPARING','READY','PICKED_UP') ORDER BY o.id DESC`).all(uid);
 // the customer said "Not solved": decide whether to hand over to the team, and give a pass if so
-export function unresolved(db, user) {
+export function unresolved(db, user) { return withTone(db, unresolvedPlain(db, user)); }
+function unresolvedPlain(db, user) {
   const act = activeOrders(db, user.id);
   if (act.length) {
     const o = act[0];
@@ -358,7 +360,8 @@ export function assistant(db, user, raw) {
 
 // The built-in answer first; when it has nothing (or the customer is in a conversation it can't follow), the free AI model
 // answers from the facts below. Without AI_API_KEY, or if the service fails, the built-in answer is returned unchanged.
-export async function assistantSmart(db, user, raw, history) {
+export async function assistantSmart(db, user, raw, history) { return withTone(db, await smartPlain(db, user, raw, history)); }
+async function smartPlain(db, user, raw, history) {
   if (offTask(raw)) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };      // poems, code, homework, tricks: never
   const base = assistant(db, user, raw);
   // a longer question that only matched a general keyword answer ("hostel" in a question about a party order) goes to the AI,
@@ -373,7 +376,7 @@ export async function assistantSmart(db, user, raw, history) {
   if (!onTopic(raw, hist, names)) return longFaq ? r : { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };
   const hint = longFaq ? `
 Built-in help text for a similar question (use it only where it answers what the customer actually asked): ${r.reply}` : '';
-  const out = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) + hint });
+  const out = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) + hint, tone: toneOf(db) });
   if (out?.off) return longFaq ? r : { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }] };
   return typeof out === 'string' ? { reply: out, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true } : r;
 }
@@ -450,7 +453,7 @@ function ruleAnswer(db, user, raw) {
   if (has(q, ' open', ' closed', ' close ', ' timing', ' timings', ' hours', ' late night', ' midnight', ' morning', ' breakfast', ' till when', ' what time')) return { reply: 'Each restaurant shows whether it is open, and its hours, on Home and on its menu. When a kitchen is closed you’ll see when it opens again.', actions: [{ label: 'See restaurants', path: '/home' }] };
   if (has(q, ' minimum', ' min order', ' small order')) return { reply: 'Some restaurants have a minimum order amount; the cart shows it if yours does. Most have none.', actions: [{ label: 'Open cart', path: '/cart' }] };
   if (has(q, ' otp', ' login', ' log in', ' signin', ' sign in', ' code not', ' not getting code', ' verification', ' sms')) return { reply: 'We send a 6-digit code by SMS to your mobile number. It can take up to a minute; check the number, then tap Resend after the timer. Still nothing? Email us at ' + CARE + ' with your number.', actions: [] };
-  if (has(q, ' delete account', ' remove account', ' change number', ' change phone', ' change mobile', ' change name', ' my name', ' profile', ' account')) return { reply: `You can change your name in Account. To change your mobile number or delete your account, email ${CARE} from any address with your current number, and our team will do it.`, actions: [{ label: 'Open account', path: '/me' }] };
+  if (has(q, ' delete account', ' remove account', ' change number', ' change phone', ' change mobile', ' change name', ' my name', ' profile', ' account')) return { reply: `You can change your name in Account, and delete your account there too (Account → Delete my account). To change your mobile number, email ${CARE} from any address with your current number, and our team will do it.`, actions: [{ label: 'Open account', path: '/me' }] };
   if (has(q, ' bill', ' invoice', ' receipt', ' breakup', ' break up')) return { reply: 'Open the order in My orders: the bill shows every item, the delivery charge, any coupon and the total you paid.', actions: [{ label: 'My orders', path: '/orders' }] };
   if (has(q, ' veg ', ' vegetarian', ' non veg', ' egg', ' jain', ' allergy', ' allergic', ' spicy', ' less spicy', ' instructions', ' note ')) return { reply: 'Every dish is marked veg, non-veg or egg. For cooking requests (less spicy, no onion…), add a note in the cart before paying and the restaurant sees it.', actions: [{ label: 'Open cart', path: '/cart' }] };
   if (has(q, ' rejected', ' not accepted', ' declined', ' restaurant cancelled', ' order cancelled')) return { reply: 'If a restaurant can’t accept your order, or Pakka Local cancels it, the full amount is refunded automatically to the same payment method within 5–7 working days. You’ll see it on the order page.', actions: [{ label: 'My orders', path: '/orders' }] };

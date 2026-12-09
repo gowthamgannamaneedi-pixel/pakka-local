@@ -11,6 +11,7 @@ test.after(() => W.close());
 const askAs = (tok) => async (q) => (await W.call('POST', '/api/customer/support/assistant', { q }, tok)).body;
 
 test('a customer whose only order was never paid: told about that try, not "no orders"; policies and privacy answered', async () => {
+  W.db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('assistant_tone', 'standard')").run();   // exact wording; the Gen Z tone has its own test
   const kiran = await W.customer(W.ph(450), 'Kiran'); const ask = askAs(kiran);
   const o = await W.call('POST', '/api/customer/orders', W.cart(), kiran); assert.equal(o.status, 201);
   W.db.prepare("UPDATE orders SET status='EXPIRED' WHERE order_code=?").run(o.body.order_code);
@@ -22,6 +23,7 @@ test('a customer whose only order was never paid: told about that try, not "no o
   a = await ask('how much does the delivery partner earn per order'); assert.match(a.reply, /earnings are private/);
   a = await ask('do you deliver to sunrise hostel'); assert.match(a.reply, /^Yes, Sunrise Hostel/);
   a = await ask('my food came cold and very late, what can i do'); assert.match(a.reply, /^Sorry about that/); assert.equal(a.handoff, 'Order issue');
+  W.db.prepare("DELETE FROM app_settings WHERE key='assistant_tone'").run();
 });
 
 test('menu answers: all words matched, cheapest list, kitchens open late', async () => {

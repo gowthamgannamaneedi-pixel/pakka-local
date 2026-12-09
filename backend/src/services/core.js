@@ -38,6 +38,8 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   rider_area_required: '0',
   test_orders_everyone: '0',
   maintenance_mode: '0',
+  // how the customer help assistant talks: 'genz' (casual, light slang, emoji) or 'standard' (plain and polite)
+  assistant_tone: 'genz',
   main_admin_phone: '',
   // service area: orders only to delivery points within service_radius_km of this centre (empty radius = no area limit)
   service_center_name: '', service_center_lat: '', service_center_lng: '', service_radius_km: '',               // the one admin who adds / turns off other admins (empty = any admin may)              // 1 = customers see a maintenance screen and cannot place new orders; orders in progress, restaurants and riders carry on
