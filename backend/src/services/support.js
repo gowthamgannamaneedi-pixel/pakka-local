@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { iso, notify, notifyAdmins, serviceArea } from './core.js';
+import { availability } from './hours.js';
 
 // ---------- the assistant comes first ----------
 // A ticket can only be opened with a pass the assistant gives after the customer says its answer did not solve the problem.
@@ -139,7 +140,108 @@ export function orderLine(o) {
 // Returns { reply, actions: [{ label, path } | { label, ask }], handoff? }. Never invents order details.
 const has = (q, ...w) => w.some((x) => q.includes(x));
 const CARE = 'care@pakkalocal.online';
+// ---------- smarter answers (all on our own server: no outside AI service, no cost, nothing leaves Pakka Local) ----------
+// Spelling mistakes: a word one letter off a known word (or two letters off, for long words) is read as that word.
+const VOCAB = ('where order orders status track tracking delivery delivered deliver refund refunds payment payments deducted debited cancel cancelled ' +
+  'coupon coupons discount offer offers address location charges charge restaurant restaurants timing timings opening closed missing quantity ' +
+  'invoice receipt account install schedule feedback rider partner arrived received expensive minimum vegetarian complaint customer support ' +
+  'biryani chicken mutton paneer dosa idli noodles fried rice pizza burger shawarma momos curry thali meals parotta chapati roti naan juice ' +
+  'shake lassi coffee dessert sweets cheapest cheap price available suggest recommend hungry spicy starter starters lunch dinner breakfast').split(' ');
+const dist = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
+  return d[a.length][b.length]; };
+// ordinary words that are already right (so "there" is never read as "where")
+const KEEP = new Set('there these those which while about would could should after before still again other their money today taste tasty items small large extra quick hello thanks thank plate piece pieces place water sweet spice change number phone email login verify issue problem wrong error delay early hours store sorry happy every never always third first second'.split(' '));
+const fix = (w, vocab) => { if (w.length < 5 || KEEP.has(w) || vocab.includes(w)) return w;
+  let best = w, bd = (w.length >= 7 ? 2 : 1) + 1; for (const v of vocab) { const k = dist(w, v); if (k < bd) { best = v; bd = k; } } return best; };
+const FOOD = new Set(VOCAB.slice(VOCAB.indexOf('biryani'), VOCAB.indexOf('cheapest')));
+const STOP = new Set('the a an is are am i me my you your we our to of in on at for and or with from have has had do does did can could will would want need please pls plz any some what which who how much many there this that it its get give show tell about know like order food item items dish dishes today now near hai hain kya ka ki ke me mujhe chahiye price cost rate available menu cheap cheapest under below best suggest recommend hungry eat good tasty rs rupees veg nonveg non only also'.split(' '));
+const dietOf = (q) => (/\bnon ?veg\b/.test(q) ? 'nonveg' : /\bveg\b|vegetarian/.test(q) ? 'veg' : /\begg\b/.test(q) ? 'egg' : null);
+const openTxt = (a) => (a.open ? 'open now' : a.reason === 'outside_hours' && a.next_open_at ? `closed, opens ${t12(a.next_open_at)}` : 'closed right now');
+// dishes on the menus customers can order from, matched by the words of the question
+function menuSearch(db, q, words) {
+  const max = (q.match(/(?:under|below|less than|within|upto|up to)\s*₹?\s*(\d{2,4})/) || [])[1], diet = dietOf(q);
+  const rows = db.prepare(`SELECT f.id, f.name, f.diet, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest
+    FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1`).all();
+  const want = words.filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w));
+  let hits = rows.map((x) => { const n = ` ${x.name.toLowerCase()} `; return { ...x, score: want.filter((w) => n.includes(w.length > 4 ? w.slice(0, -1) : ` ${w}`) || n.includes(w)).length }; })
+    .filter((x) => (want.length ? x.score > 0 : true) && (!max || x.price <= max * 100) && (!diet || x.diet === diet || (diet === 'veg' && x.diet == null && !/chicken|mutton|egg|fish|prawn|keema/i.test(x.name))));
+  if (!hits.length) return null;
+  const cheap = /cheap|lowest|low price|budget|under|below|less than/.test(q);
+  const open = new Map(); const op = (rid) => { if (!open.has(rid)) open.set(rid, availability(db, rid)); return open.get(rid); };
+  hits.sort((a, b) => (b.score - a.score) || ((op(b.rid).open ? 1 : 0) - (op(a.rid).open ? 1 : 0)) || (cheap ? a.price - b.price : 0) || a.name.localeCompare(b.name));
+  return { hits: hits.slice(0, 5), total: hits.length, op, want, cheap, max, diet };
+}
+// most ordered dishes in the last 30 days from kitchens that are open now
+function popular(db) {
+  return db.prepare(`SELECT f.name, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest, SUM(i.qty) AS n
+    FROM order_items i JOIN orders o ON o.id=i.order_id JOIN food_items f ON f.id=i.food_item_id JOIN restaurants r ON r.id=f.restaurant_id
+    WHERE o.status='DELIVERED' AND o.created_at > ? AND f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1 GROUP BY f.id ORDER BY n DESC LIMIT 12`).all(new Date(Date.now() - 30 * 864e5).toISOString())
+    .filter((x) => availability(db, x.rid).open).slice(0, 4);
+}
+const restActs = (list) => [...new Map(list.map((x) => [x.rid, { label: `Open ${x.rest}`, path: `/r/${x.rid}` }])).values()].slice(0, 3);
+
 export function assistant(db, user, raw) {
+  const text = String(raw ?? '').trim();
+  if (text === '__start__') return ruleAnswer(db, user, raw);
+  const low = text.toLowerCase();
+  const rests = db.prepare('SELECT id, name FROM restaurants WHERE approved=1 AND admin_visible=1').all();
+  const vocab = VOCAB.concat(...rests.map((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4)));
+  const words = low.replace(/[^a-z0-9₹ ]+/g, ' ').split(/\s+/).filter(Boolean).map((w) => fix(w, vocab));
+  const q = ` ${words.join(' ')} `;
+  // 1. a specific order code in the message
+  const code = (text.match(/\bPL\d{8}[A-Z0-9]{6}\b/i) || [])[0];
+  if (code) {
+    const o = db.prepare('SELECT o.*, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.order_code=? AND o.customer_id=?').get(code.toUpperCase(), user.id);
+    if (!o) return { reply: `I can’t find order ${code.toUpperCase()} on your account. Check the code in My orders.`, actions: [{ label: 'My orders', path: '/orders' }] };
+    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+    const done = !['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status);
+    return { reply: done ? `Order ${o.order_code} from ${o.restaurant} (${rs(o.total_paise)}) is ${STATUS[o.status] || o.status.toLowerCase()}.${rf ? ` Its refund of ${rs(rf.amount_paise)} is ${String(rf.status).toLowerCase().replace(/_/g, ' ')}.` : ''}` : orderLine(o),
+      actions: [{ label: done ? 'Open order' : 'Track live on the map', path: `/orders/${o.order_code}` }], order: o.order_code };
+  }
+  // 2. my past orders / spending
+  if (/\b(last|previous|past|recent) order|what did i order|order history|my orders\b|how much (did )?i (spent|spend|paid)|total spent/.test(q)) {
+    const list = db.prepare("SELECT o.order_code, o.status, o.total_paise, o.created_at, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.customer_id=? AND o.status NOT IN ('EXPIRED','PAYMENT_PENDING','PAYMENT_FAILED') ORDER BY o.id DESC").all(user.id);
+    if (!list.length) return { reply: 'You haven’t ordered yet. Pick a restaurant on Home to place your first order.', actions: [{ label: 'Browse restaurants', path: '/home' }] };
+    const last = list[0], items = db.prepare('SELECT qty, name FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.order_code=?').all(last.order_code).map((i) => `${i.qty}× ${i.name}`).join(', ');
+    const spent = list.filter((o) => o.status === 'DELIVERED').reduce((a, o) => a + o.total_paise, 0);
+    return { reply: `Your last order was ${last.order_code} from ${last.restaurant}: ${items} (${rs(last.total_paise)}), ${STATUS[last.status] || last.status.toLowerCase()}. You have ${list.length} order${list.length > 1 ? 's' : ''} in all${spent ? `, ${rs(spent)} on delivered orders` : ''}.`,
+      actions: [{ label: 'Open last order', path: `/orders/${last.order_code}` }, { label: 'All my orders', path: '/orders' }] };
+  }
+  // 3. is <restaurant> open / its timings
+  const rest = rests.find((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !['restaurant', 'family', 'kitchen', 'hotel', 'foods', 'cafe'].includes(w)).some((w) => q.includes(` ${w} `)));
+  if (rest && /open|close|closed|timing|hours|time|available|working|today/.test(q) && !/order (is|was)|my order/.test(q)) {
+    const a = availability(db, rest.id);
+    return { reply: `${rest.name} is ${openTxt(a)}.${a.today ? ` Today’s hours: ${a.today}.` : ''}`, actions: [{ label: `Open ${rest.name}`, path: `/r/${rest.id}` }] };
+  }
+  // 4. "money deducted": what actually happened to the latest payment
+  if (/deducted|debited|money cut|amount cut|paisa cut|paid but|payment (failed|pending|issue|problem)|charged twice|double payment/.test(q)) {
+    const o = db.prepare("SELECT o.order_code, o.status, o.total_paise, r.name AS restaurant, p.status AS pay FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN payments p ON p.order_id=o.id WHERE o.customer_id=? ORDER BY o.id DESC LIMIT 1").get(user.id);
+    if (o && o.pay === 'SUCCESS') return { reply: `Your latest payment of ${rs(o.total_paise)} for order ${o.order_code} (${o.restaurant}) went through, and the order is ${STATUS[o.status] || o.status.toLowerCase()}. If a different payment was taken, tap “Not solved” and share the UPI transaction ID.`, actions: [{ label: 'Open order', path: `/orders/${o.order_code}` }], handoff: 'Payment or refund' };
+    if (o) return { reply: `We did not receive the payment for your latest order ${o.order_code} (${rs(o.total_paise)}), so it was not placed. If money left your account, the bank returns it automatically, usually within 5–7 working days. Not back by then? Tap “Not solved” and share the UPI transaction ID.`, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Payment or refund' };
+  }
+  // 5. food questions: "do you have biryani", "veg items under 150", "price of chicken 65", "suggest something"
+  const foodAsk = /price|cost|rate|how much is|do you have|is there|available|menu|cheap|under ₹?\d|below ₹?\d|suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q);
+  const ruled = ruleAnswer(db, user, ` ${q} `);
+  if (foodAsk || ruled.handoff === 'Other') {
+    const m = menuSearch(db, q, words);
+    if (m && (m.want.length || m.cheap || m.max || m.diet)) {
+      const lines = m.hits.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest} (${openTxt(m.op(x.rid))})`).join('\n');
+      return { reply: `${m.total > 5 ? `I found ${m.total} dishes. Here are the best matches:` : 'Here’s what I found:'}\n${lines}\nPrices are menu prices; delivery is added in the cart.`, actions: restActs(m.hits) };
+    }
+    if (/suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q)) {
+      const top = popular(db);
+      if (top.length) return { reply: `Popular right now:\n${top.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest}`).join('\n')}`, actions: restActs(top) };
+      return { reply: 'Have a look at Home: it shows the kitchens open right now and their best dishes.', actions: [{ label: 'See restaurants', path: '/home' }] };
+    }
+    if (m === null && (foodAsk ? words.some((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w)) : words.some((w) => FOOD.has(w)))) return { reply: 'I couldn’t find that dish on any menu open for orders right now. Try another name (for example “biryani” or “paneer”), or browse the restaurants.', actions: [{ label: 'Search dishes', path: '/search' }] };
+  }
+  return ruled;
+}
+
+function ruleAnswer(db, user, raw) {
   const q = ` ${String(raw ?? '').toLowerCase().replace(/[^a-z0-9₹ ]+/g, ' ')} `;
   const orders = db.prepare(`SELECT o.*, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.customer_id=? AND o.status NOT IN ('EXPIRED') ORDER BY o.id DESC LIMIT 5`).all(user.id);
   const active = orders.filter((o) => ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status));
@@ -148,7 +250,7 @@ export function assistant(db, user, raw) {
     if (active.length) return { reply: `Hi! ${orderLine(active[0])} Anything I can help with?`, actions: [{ label: 'Track live on the map', path: `/orders/${active[0].order_code}` }, { label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Can I cancel?', ask: 'Can I cancel my order?' }, { label: 'Change address', ask: 'Can I change the delivery address?' }] };
     return { reply: `Hi! I’m the Pakka Local help assistant. Ask me anything about your orders, refunds, payments, delivery charges, timings or coupons. You can also email us any time at ${CARE}.`, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'Payment issue', ask: 'Money deducted but no order' }, { label: 'Missing or wrong item', ask: 'An item is missing or wrong' }, { label: 'Delivery charges', ask: 'How are delivery charges calculated?' }, { label: 'Where do you deliver?', ask: 'Which areas do you deliver to?' }, { label: 'Login / OTP', ask: 'I am not getting the OTP' }, { label: 'Talk to the team', ask: 'I want to talk to customer care' }] };
   }
-  if (has(q, ' where ', ' were ', ' wher ', ' track', ' status', ' late', ' delay', ' eta', ' when will', ' how long', ' how much time', ' my order', ' my oder', ' not arrived', ' not received', ' still not', ' not come', ' not yet', ' kab ', ' kidhar', ' kaha ', ' kahan', ' aayega', ' ayega', ' abhi tak', ' arrive', ' reach', ' raledu', ' ekkada', ' enka', ' inka', ' kab tak', ' delivery time')) {
+  if (!has(q, ' refund', ' money back', ' deducted', ' debited') && has(q, ' where ', ' were ', ' wher ', ' track', ' status', ' late', ' delay', ' eta', ' when will', ' how long', ' how much time', ' my order', ' my oder', ' not arrived', ' not received', ' still not', ' not come', ' not yet', ' kab ', ' kidhar', ' kaha ', ' kahan', ' aayega', ' ayega', ' abhi tak', ' arrive', ' reach', ' raledu', ' ekkada', ' enka', ' inka', ' kab tak', ' delivery time')) {
     if (!active.length) {
       const last = orders[0];
       return { reply: last ? `You have no order in progress right now. Your last order ${last.order_code} from ${last.restaurant} is ${STATUS[last.status] || last.status.toLowerCase()}.` : 'You have no orders yet. Pick a restaurant on Home to place your first order.',

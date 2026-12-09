@@ -69,3 +69,18 @@ test('while an order is in progress the assistant keeps it (even when late) and 
   assert.equal(r.status, 409); assert.equal(r.body.code, 'ORDER_IN_PROGRESS');
   a = await ask('delivery charges'); assert.match(a.reply, /charged by distance/);
 });
+
+test('smarter assistant: spelling mistakes, a specific order, restaurant hours, menu search with prices, last order', async () => {
+  const ask = async (q) => (await W.call('POST', '/api/customer/support/assistant', { q }, W.cust)).body;
+  const o = W.db.prepare('SELECT order_code FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 1').pluck().get(W.custId);
+  let a = await ask(`what about ${o.toLowerCase()}`); assert.ok(a.reply.includes(o)); assert.equal(a.actions[0].path, `/orders/${o}`);
+  a = await ask('status of PL20990101ZZZZZZ'); assert.match(a.reply, /can’t find order/);
+  a = await ask('refnd status'); assert.match(a.reply, /refund/i);
+  const item = W.db.prepare("SELECT f.name, r.name AS rest FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1 LIMIT 1").get();
+  a = await ask(`price of ${item.name}`); assert.ok(a.reply.includes(item.name) && a.reply.includes('₹'), a.reply); assert.match(a.actions[0].path, /^\/r\/\d+$/);
+  a = await ask('do you have pizzaa'); assert.match(a.reply, /couldn’t find that dish/);
+  const first = item.rest.split(' ').find((w) => w.length >= 4);
+  a = await ask(`is ${first} open`); assert.match(a.reply, /open now|closed/);
+  a = await ask('what did i order last time'); assert.ok(a.reply.includes(o));
+  a = await ask('is there anything good'); assert.ok(!/is on the way|has been sent/.test(a.reply), '"there" is not read as "where"');
+});
