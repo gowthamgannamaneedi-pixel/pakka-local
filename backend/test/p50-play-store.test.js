@@ -52,6 +52,8 @@ test('public pages: Delete account steps, privacy policy names deletion, AI and 
   const j = JSON.parse(al.text);
   assert.equal(j[0].target.package_name, 'com.pakkalocal.app'); assert.deepEqual(j[0].relation, ['delegate_permission/common.handle_all_urls']);
   assert.ok(j[0].target.sha256_cert_fingerprints.every((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)));
+  const { assetLinkHits } = await import('../src/routes/site.js');
+  assert.ok(assetLinkHits.length >= 1 && assetLinkHits[0].at && !('ip' in assetLinkHits[0]), 'fetch noted with time and browser name only');
 });
 
 test('Google Play reviewer sign-in: off by default; when set, one customer number signs in with a fixed code and no SMS; never for riders', async () => {

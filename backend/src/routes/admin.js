@@ -39,6 +39,7 @@ import * as Coupons from '../services/coupons.js';
 import * as Refunds from '../services/refunds.js';
 import { aiStatus, aiTest } from '../services/aiHelp.js';
 import { deleteCustomerAccount } from '../services/accountDeletion.js';
+import { assetLinkHits } from './site.js';
 
 const IST = 330 * 60_000;
 const dayStart = (offset = 0) => { const t = Date.now() + IST; return new Date(Math.floor(t / 864e5) * 864e5 + offset * 864e5 - IST).toISOString(); };
@@ -354,6 +355,7 @@ export function adminRoutes(db) {
   // the payment gateway chosen in the settings (Razorpay or PhonePe): are its keys accepted? (no secret is ever shown)
   // AI help: is the free AI answering? (never shows the key)
   r.get('/ai/status', (req, res) => res.json(aiStatus()));
+  r.get('/play/assetlinks-hits', (req, res) => res.json({ hits: assetLinkHits }));      // who fetched the Android app-link file (no IPs)
   r.post('/ai/test', wrapA(async (req, res) => res.json({ ...(await aiTest()), status: aiStatus() })));
   r.get('/payments/check', wrapA(async (req, res) => { const m = await import(config.paymentProvider === 'phonepe' ? '../services/phonepe.js' : '../services/razorpay.js'); res.json(await m.checkConnection()); }));
   r.post('/orders/:id/reoffer', wrap((req, res) => { const out = adminReoffer(db, req.user, Number(req.params.id)); if (!out.error) audit(db, req, 'order.reoffer', 'order', req.params.id, { riders: out.riders }); send(res, out); }));

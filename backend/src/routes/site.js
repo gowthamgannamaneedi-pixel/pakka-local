@@ -142,11 +142,15 @@ function sitemap(db) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, f, p, d]) => `  <url><loc>${e(u)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}${f ? `<changefreq>${f}</changefreq>` : ''}<priority>${p}</priority></url>`).join('\n')}\n</urlset>\n`;
 }
 
+// The last 30 fetches of the app-link file (time and browser name only, no IP address), for the admin check that shows
+// whether Google's link checker reaches this server. Kept in memory; cleared on restart.
+export const assetLinkHits = [];
 export function siteRoutes(db, { googleVerify = '' } = {}) {
   const r = Router();
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html);
   for (const [p, fn] of Object.entries(PAGES)) r.get(p, (req, res) => send(res, fn()));
   // Digital Asset Links: proves the Pakka Local Android app belongs to this site, so it opens full screen (no browser bar)
+  r.get('/.well-known/assetlinks.json', (req, res, next) => { assetLinkHits.unshift({ at: new Date().toISOString(), ua: String(req.get('user-agent') || '').slice(0, 160) }); assetLinkHits.length = Math.min(assetLinkHits.length, 30); next(); });
   r.get('/.well-known/assetlinks.json', (req, res) => res.set('Cache-Control', 'public, max-age=3600').json([{ relation: ['delegate_permission/common.handle_all_urls'],
     target: { namespace: 'android_app', package_name: config.play.packageName, sha256_cert_fingerprints: config.play.sha256 } }]));
   if (db) {
