@@ -63,6 +63,12 @@ export function pushRoutes(db) {
     res.json({ banner: b ? { id: b.id, title: b.title, body: b.body, deep_link: b.deep_link, created_at: b.created_at, image: b.image_path ? `/api/files/public/${b.image_path}` : null } : null }); });
   r.post('/inbox/read', lim, auth, (req, res) => { db.prepare('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL').run(new Date().toISOString(), req.user.id); res.json({ ok: true }); });
   r.get('/devices', auth,(req, res) => res.json({ devices: db.prepare('SELECT id,device_label,created_at FROM push_subscriptions WHERE user_id=?').all(req.user.id) }));
+  // delivery tracking: the service worker reports the moment a phone received the notification (same signed token as clicks)
+  r.post('/seen', lim, (req, res) => {
+    const nid = Number(req.body?.nid);
+    if (!Number.isInteger(nid) || !verifyClick(nid, req.body?.t)) return res.status(400).json({ error: 'Invalid request.' });
+    db.prepare('UPDATE notifications SET seen_at=COALESCE(seen_at, ?) WHERE id=?').run(new Date().toISOString(), nid); res.json({ ok: true });
+  });
   // click tracking: called by the service worker, authenticated by a signed per-notification token
   r.post('/click', lim, (req, res) => {
     const nid = Number(req.body?.nid);

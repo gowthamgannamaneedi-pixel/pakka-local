@@ -926,5 +926,10 @@ CREATE TRIGGER trg_order_destination_frozen BEFORE UPDATE OF dest_text, dest_lat
    AND NOT (NEW.customer_name = 'Deleted customer' AND NEW.customer_phone IS NULL
             AND NEW.delivery_paise = OLD.delivery_paise AND NEW.delivery_location_id IS OLD.delivery_location_id AND NEW.dest_location_name IS OLD.dest_location_name)
 BEGIN SELECT RAISE(ABORT, 'order destination is fixed once payment has started'); END;`
+  },
+  {
+    // When a phone actually received a notification (reported by the service worker), to measure alert delays.
+    id: 'p51_001_notification_seen_at',
+    sql: `ALTER TABLE notifications ADD COLUMN seen_at TEXT;`
   }
 ];

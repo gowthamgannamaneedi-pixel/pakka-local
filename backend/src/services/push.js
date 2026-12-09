@@ -9,7 +9,7 @@ import { loadFcm, fcmEnabled, sendFcm } from './fcm.js';
 let web = null, override = null;
 if (config.vapid.publicKey && config.vapid.privateKey) {
   webpush.setVapidDetails(config.vapid.subject, config.vapid.publicKey, config.vapid.privateKey);
-  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: sub.kind === 'admin_payment' ? 86400 : 3600, urgency: 'high', timeout: 10_000 });
+  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: ['admin_payment', 'admin_alert'].includes(sub.kind) ? 86400 : 3600, urgency: 'high', timeout: 10_000 });
 }
 loadFcm(config.fcmFile);
 export const pushEnabled = () => !!(override || web || fcmEnabled());
@@ -24,7 +24,7 @@ const sender = (sub, payload) => {
 // each send gets a time limit and is retried later like any network error.
 const withLimit = (p) => { let t; const ms = Number(process.env.PUSH_SEND_TIMEOUT_MS) || 15_000;
   return Promise.race([Promise.resolve(p), new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('push send timed out'), { statusCode: 0 })), ms); })]).finally(() => clearTimeout(t)); };
-const clickToken = (nid) => crypto.createHmac('sha256', config.jwtSecret).update(`click:${nid}`).digest('hex').slice(0, 24);
+export const clickToken = (nid) => crypto.createHmac('sha256', config.jwtSecret).update(`click:${nid}`).digest('hex').slice(0, 24);
 export const verifyClick = (nid, t) => typeof t === 'string' && t.length === 24 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(clickToken(nid)));
 
 // A queued push is stale if the thing it announces no longer needs action.
@@ -38,12 +38,12 @@ function stale(db, n) {
   return false;
 }
 const payloadFor = (db, n) => JSON.stringify({ title: n.title, body: n.body, url: n.deep_link || '/', tag: n.event_id, nid: n.id, t: clickToken(n.id), kind: n.kind,
-  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment', click: `${config.publicApiUrl}/api/push/click`,
+  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment' || n.kind === 'admin_alert', click: `${config.publicApiUrl}/api/push/click`,
   image: n.campaign_id ? (db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id) ? `${config.publicApiUrl}/api/files/public/${db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id)}` : undefined) : undefined });
 
 // Alerts someone must act on at once. They go first, and have their own fast pass (urgentOnly) so a customer message
 // batch or a device that does not answer never holds them up.
-const URGENT = "('admin_payment','restaurant_new','rider_offer')";
+const URGENT = "('admin_payment','admin_alert','restaurant_new','rider_offer')";
 const PARALLEL = 12;      // devices sent to at the same time
 // Fan out new notifications to each registered device, then send due deliveries (batched, with retry + cleanup).
 export async function dispatchPush(db, { urgentOnly = false } = {}) {

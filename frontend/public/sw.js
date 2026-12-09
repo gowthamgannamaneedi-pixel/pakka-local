@@ -1,5 +1,5 @@
 // Caches only static, non-sensitive assets. API traffic and tokens are never cached.
-const V = 'pl-static-v188';
+const V = 'pl-static-v189';
 const SHELL = ['/assets/logo.png', '/assets/icon-192.png', '/assets/badge-96.png', '/assets/icon-512.png', '/shared/pl.css', '/shared/pl.js', '/shared/foodpics.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -18,7 +18,10 @@ self.addEventListener('fetch', (e) => {
 const portalOf = (u) => new URL(u, self.location.origin).pathname.split('/')[1];
 self.addEventListener('push', (e) => {
   let d; try { d = e.data.json(); } catch { return; }
+  // tell the server this phone received it (measures alert delays; same signed token as clicks; never blocks the alert)
+  const seen = d.nid && d.click ? fetch(String(d.click).replace(/\/click$/, '/seen'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nid: d.nid, t: d.t }), keepalive: true }).catch(() => {}) : null;
   e.waitUntil((async () => {
+    if (seen) e.waitUntil(seen);
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = cs.filter((c) => c.visibilityState === 'visible' && portalOf(c.url) === portalOf(d.url || '/'));
     // riders always get the phone notification too (even with the app open), so an offer or message is never missed

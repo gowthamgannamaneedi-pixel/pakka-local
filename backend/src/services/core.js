@@ -84,9 +84,42 @@ export const logEvent = (db, orderId, type, actor, meta) => db.prepare('INSERT I
 export const notify = (db, userId, category, title, body, deepLink, orderId, key, kind = 'order_status') =>
   db.prepare('INSERT OR IGNORE INTO notifications (event_id,user_id,category,title,body,deep_link,order_id,kind) VALUES (?,?,?,?,?,?,?,?)')
     .run(key, userId, category, title, body, deepLink ?? null, orderId ?? null, kind);
-export const notifyAdmins = (db, title, body, orderId, key) => {
-  for (const id of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().all()) notify(db, id, 'transactional', title, body, null, orderId, `${key}:${id}`);
+// kind 'admin_alert' = urgent: rings on the phone, stays on screen and pops up on the open admin page
+export const notifyAdmins = (db, title, body, orderId, key, kind = 'order_status', link = null) => {
+  for (const id of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().all()) notify(db, id, 'transactional', title, body, link, orderId, `${key}:${id}`, kind);
 };
+// Paid orders that no delivery partner can take because nobody is online: alert the admins at once (at payment) and again
+// every 10 minutes while it stays that way, so someone can call a partner.
+export function noRiderAlert(db, o, now = Date.now()) {
+  if (eligibleRiderCount(db) > 0) return false;
+  const recent = db.prepare("SELECT 1 FROM notifications WHERE order_id=? AND kind='admin_alert' AND event_id LIKE 'noriders:%' AND created_at > ?").get(o.id, new Date(now - 10 * 60_000).toISOString());
+  if (recent) return false;
+  const rest = db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id) || 'the restaurant';
+  notifyAdmins(db, 'No delivery partner online', `${o.order_code} from ${rest} is paid and waiting, but no delivery partner is online. Call a partner to go online.`, o.id, `noriders:${o.id}:${now}`, 'admin_alert', '/admin/#/live');
+  return true;
+}
+// Restaurants open but no delivery partner online (owner, 9 Dec 2026): alert the admins even before any order comes in, once
+// the gap has lasted 2 minutes (a phone briefly losing signal is not a gap), then every 30 minutes while it lasts.
+// All restaurants closed: no alert.
+let gapSince = null;
+export function noCoverageWatch(db, now = Date.now()) {
+  const open = db.prepare('SELECT id, name FROM restaurants WHERE approved=1 AND admin_visible=1 ORDER BY name').all()
+    .filter((r) => availability(db, r.id, now).open).map((r) => r.name);      // open right now, as customers see it (hours, paused, location)
+  if (!open.length || eligibleRiderCount(db) > 0) { gapSince = null; return false; }
+  if (gapSince == null) gapSince = now;
+  if (now - gapSince < 2 * 60_000) return false;
+  if (db.prepare("SELECT 1 FROM notifications WHERE kind='admin_alert' AND event_id LIKE 'nocover:%' AND created_at > ?").get(new Date(now - 30 * 60_000).toISOString())) return false;
+  const names = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.join(', ');
+  notifyAdmins(db, 'No delivery partner online', `${open.length} restaurant${open.length > 1 ? 's are' : ' is'} open (${names}) but no delivery partner is online, so new orders can’t be delivered. Call a partner to go online.`,
+    null, `nocover:${Math.floor(now / (30 * 60_000))}`, 'admin_alert', '/admin/#/riders');
+  return true;
+}
+export function noRiderWatch(db, now = Date.now()) {
+  if (eligibleRiderCount(db) > 0) return 0;
+  let n = 0;
+  for (const o of db.prepare("SELECT id, order_code, restaurant_id FROM orders WHERE rider_id IS NULL AND status IN ('PLACED','ACCEPTED','PREPARING','READY')").all()) if (noRiderAlert(db, o, now)) n++;
+  return n;
+}
 
 // ---------- uploads (magic-byte validated; client mime is ignored) ----------
 const sniff = (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ? 'png' : b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'jpg'
@@ -397,7 +430,7 @@ function paymentAlert(db, o, p, test) {
   const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}× ${i.name}`).join(', ');
   const late = o.status !== 'PAYMENT_PENDING' ? 'Paid after the order expired: refund started. ' : '';
   for (const id of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().all())
-    notify(db, id, 'transactional', `${test ? 'TEST: ' : ''}${PLrs(p.amount_paise)} received · ${rest}`, `${late}${o.order_code} · ${items.length > 160 ? items.slice(0, 159) + '…' : items}${o.customer_name ? ` · ${o.customer_name}` : ''}`,
+    notify(db, id, 'transactional', `${test ? 'TEST: ' : ''}New order · ${PLrs(p.amount_paise)} paid · ${rest}`, `${late}${o.customer_name ? `${o.customer_name} ordered ` : 'Ordered: '}${items.length > 160 ? items.slice(0, 159) + '…' : items} · ${o.order_code}`,
       '/admin/#/orders', o.id, `pay:${p.id}:${id}`, 'admin_payment');
 }
 
@@ -419,6 +452,7 @@ export function settlePayment(db, merchantOrderId, outcome, providerTxn, raw) {
         notify(db, o.customer_id, 'transactional', 'Order placed!', `Payment received. We’ve sent your order to ${db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id) || 'the restaurant'} (${o.order_code}).`, `/user/orders/${o.order_code}`, o.id, `st:${o.id}:PLACED`);
         for (const u of db.prepare('SELECT user_id FROM restaurant_users WHERE restaurant_id=?').pluck().all(o.restaurant_id))
           notify(db, u, 'transactional', 'New order', `New order ${o.order_code}`, `/restaurant/#/order/${o.id}`, o.id, `new:${o.id}:${u}`, 'restaurant_new');
+        noRiderAlert(db, o);
       } else startRefund(db, o, 'Late payment on an expired order');
     } else if (o.status === 'PAYMENT_PENDING') {
       db.prepare('UPDATE orders SET status=?, updated_at=? WHERE id=?').run(next === 'EXPIRED' ? 'EXPIRED' : 'PAYMENT_FAILED', iso(), o.id);
@@ -564,7 +598,7 @@ function offerAlerts(db, riderId, o, text) {
   if (left > 0) return;
   const why = db.prepare("SELECT u.name, a.reason FROM rider_assignments a JOIN users u ON u.id=a.rider_id WHERE a.order_id=? AND a.status='DISMISSED' AND a.reason IS NOT NULL ORDER BY a.id").all(o.id)
     .map((x) => `${x.name}: ${x.reason}`).join('; ');
-  notifyAdmins(db, `No delivery partner for ${o.order_code}`, `Every online partner turned it down${why ? ` (${why.slice(0, 300)})` : ''}. Call a partner, then use “Offer again” on the order.`, o.id, `norider:${o.id}:${Date.now()}`);
+  notifyAdmins(db, `No delivery partner for ${o.order_code}`, `Every online partner turned it down${why ? ` (${why.slice(0, 300)})` : ''}. Call a partner, then use “Offer again” on the order.`, o.id, `norider:${o.id}:${Date.now()}`, 'admin_alert', '/admin/#/live');
 }
 // admin: show the order again to the partners who turned it down (their reasons stay on record)
 export function adminReoffer(db, admin, orderId) {

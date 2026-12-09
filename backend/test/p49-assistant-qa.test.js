@@ -70,7 +70,7 @@ test('admin alerts: "Mark as read" is per admin; another admin still sees it unr
   assert.equal((await W.call('POST', `/api/push/inbox/${theirs}/read`, {}, W.admin)).status, 404, 'cannot mark another admin’s copy');
   const rd = (id) => W.db.prepare('SELECT read_at FROM notifications WHERE id=?').pluck().get(id);
   assert.ok(rd(mine)); assert.equal(rd(theirs), null);
-  const list = (await W.call('GET', '/api/admin/notifications', null, W.admin)).body.notifications; assert.ok(list.find((n) => n.id === mine).read_at);
+  const list = (await W.call('GET', '/api/admin/notifications', null, W.admin)).body.notifications; assert.ok(!list.some((n) => n.id === mine), 'read alerts leave Recent alerts');
 });
 
 test('"what is my name" and "my number" come from the customer’s own account', async () => {

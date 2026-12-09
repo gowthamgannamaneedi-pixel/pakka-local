@@ -984,3 +984,11 @@ body.p-admin .kv>*{overflow-wrap:break-word}body.p-admin .kv>:last-child{min-wid
 .leaflet-overlay-pane path.pl-route-case{filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
 @media (prefers-reduced-motion:reduce){.pl-mk-b .bd,.pl-mk-b .gl{animation:none}}
 .a-sphoto{display:block;max-width:220px;border-radius:10px;margin-top:6px;cursor:zoom-in}
+
+/* admin: instant pop-ups for new paid orders and urgent alerts */
+.a-pops{position:fixed;top:12px;right:12px;left:12px;z-index:90;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:420px;margin-left:auto}
+.a-pop{pointer-events:auto;background:#fff;border:1px solid #f3c7ae;border-left:5px solid var(--brand);border-radius:14px;box-shadow:0 10px 30px rgba(20,22,30,.18);padding:12px 14px;animation:apop .25s ease-out}
+.a-pop.bad{border-color:#f3b4ae;border-left-color:#b42318;background:#fff8f7}
+.a-pop-h{font-size:1rem;margin-bottom:3px}.a-pop-b{font-size:.88rem;color:var(--ink);line-height:1.35}.a-pop-a{display:flex;gap:8px;margin-top:10px}
+@keyframes apop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.a-pop{animation:none}}

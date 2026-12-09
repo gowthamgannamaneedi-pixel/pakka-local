@@ -28,7 +28,7 @@ import { sendMail, mailReady } from '../emailProviders.js';
 import { getOtpProvider } from '../otpProviders.js';
 import crypto from 'node:crypto';
 import { newSecret, encrypt, decrypt, verifyTotp, otpauthUri } from '../totp.js';
-import { audienceUsers, campaignStats, processCampaigns } from '../services/push.js';
+import { audienceUsers, campaignStats, processCampaigns, pushEnabled } from '../services/push.js';
 import { saveUpload } from '../services/core.js';
 import { USERNAME_RE } from './auth.js';
 import { mountMenu, ADDR, saveAddress, putHours, setStatus } from './restaurant.js';
@@ -228,7 +228,7 @@ export function adminRoutes(db) {
     ].filter((x) => x.n > 0).map((x) => ({ ...x, text: x.text.replace(/\((e?s)\)/g, x.n === 1 ? '' : '$1').replace(/\{(\w+)\|(\w+)\}/g, x.n === 1 ? '$1' : '$2').replace(' them', x.n === 1 && x.key === 'no_pickup' ? ' it' : ' them') }));
     res.json({ items, total: items.filter((x) => x.level !== 'info').reduce((s, x) => s + (x.flag ? 1 : x.n), 0) });
   });
-  r.get('/notifications', (req, res) => { const n = db.prepare('SELECT id,title,body,created_at,read_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 30').all(req.user.id); res.json({ notifications: n }); });
+  r.get('/notifications', (req, res) => { const n = db.prepare('SELECT id,title,body,created_at,read_at FROM notifications WHERE user_id=? AND read_at IS NULL ORDER BY id DESC LIMIT 30').all(req.user.id); res.json({ notifications: n }); });
 
   // orders
   // q searches every order (code, restaurant, customer name or mobile), not only the latest 100
@@ -355,6 +355,25 @@ export function adminRoutes(db) {
   // the payment gateway chosen in the settings (Razorpay or PhonePe): are its keys accepted? (no secret is ever shown)
   // AI help: is the free AI answering? (never shows the key)
   r.get('/ai/status', (req, res) => res.json(aiStatus()));
+  // New paid orders and urgent alerts (no delivery partner) for the admin's open portal: this admin's own, after a given id
+  // (first call: latest id only).
+  r.get('/new-paid', (req, res) => {
+    const first = req.query.after === undefined, after = Math.max(0, Number(req.query.after) || 0);
+    const latest = db.prepare("SELECT COALESCE(MAX(id),0) FROM notifications WHERE user_id=? AND kind IN ('admin_payment','admin_alert')").pluck().get(req.user.id);
+    const items = !first ? db.prepare("SELECT id,title,body,kind,deep_link,order_id,created_at FROM notifications WHERE user_id=? AND kind IN ('admin_payment','admin_alert') AND id>? ORDER BY id LIMIT 10").all(req.user.id, after) : [];
+    res.json({ latest, items });
+  });
+  // Order alert health for this admin: devices that get alerts, and how fast the last payment alerts were sent and received.
+  r.get('/alerts-health', (req, res) => {
+    const devices = db.prepare(`SELECT s.id, s.channel, s.device_label, s.created_at, s.failures,
+        (SELECT MAX(d.sent_at) FROM push_deliveries d WHERE d.subscription_id=s.id AND d.status='sent') AS last_sent_at
+      FROM push_subscriptions s WHERE s.user_id=? ORDER BY s.id`).all(req.user.id);
+    const recent = db.prepare("SELECT id,title,created_at,seen_at,clicked_at FROM notifications WHERE user_id=? AND kind='admin_payment' ORDER BY id DESC LIMIT 8").all(req.user.id)
+      .map((n) => ({ ...n, deliveries: db.prepare('SELECT subscription_id,status,sent_at,attempts,last_error FROM push_deliveries WHERE notification_id=? ORDER BY id').all(n.id) }));
+    const admins = db.prepare("SELECT u.id, u.name, (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id=u.id) AS devices FROM users u WHERE u.role='admin' AND u.active=1 ORDER BY u.id").all()
+      .map((a) => ({ name: a.name, devices: a.devices, me: a.id === req.user.id }));
+    res.json({ push_on: pushEnabled(), devices, recent, admins });
+  });
   r.get('/play/assetlinks-hits', (req, res) => res.json({ hits: assetLinkHits }));      // who fetched the Android app-link file (no IPs)
   r.post('/ai/test', wrapA(async (req, res) => res.json({ ...(await aiTest()), status: aiStatus() })));
   r.get('/payments/check', wrapA(async (req, res) => { const m = await import(config.paymentProvider === 'phonepe' ? '../services/phonepe.js' : '../services/razorpay.js'); res.json(await m.checkConnection()); }));
