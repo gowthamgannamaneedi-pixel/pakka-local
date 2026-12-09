@@ -940,3 +940,38 @@ body.p-admin .kv>*{overflow-wrap:break-word}body.p-admin .kv>:last-child{min-wid
   body.p-admin .tbl .tc>.row{justify-content:flex-end;text-align:left}body.p-admin .tbl td.act .tc>.row{justify-content:stretch}body.p-admin .tbl td.act .row .btn{flex:1;width:auto}
   body.p-admin .card .tbl tr{box-shadow:none;background:#fafafb}body.p-admin .tbl+.btn{margin-top:2px}}
 @media(max-width:420px){body.p-admin .sheet .grid.g3,body.p-admin .card .grid.g3{grid-template-columns:1fr}}
+
+/* ---------- admin: business summary and live orders (2026-12-09) ---------- */
+.a-bigs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}@media(min-width:900px){.a-bigs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.a-big{display:block;text-align:left;font:inherit;color:inherit;background:#fff;border:0;padding:14px 16px;min-width:0}button.a-big{cursor:pointer}
+.a-big span{display:block;font-size:.82rem;color:var(--sub)}.a-big b{display:block;font:700 1.45rem/1.25 var(--font);margin:2px 0;font-variant-numeric:tabular-nums}.a-big small{font-size:.8rem;color:var(--sub)}.a-big .up{color:var(--ok)}.a-big .down{color:var(--bad)}
+.a-cmp{margin:10px 0 14px;gap:8px}
+.a-dish{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.a-dish:first-of-type{border-top:0}.a-dish .grow .small{display:block}.a-dish .amt{min-width:64px;text-align:right}.a-dish b{font-weight:600}
+.a-sum{margin:0 0 12px;color:var(--sub);font-size:.9rem}.a-sum b{color:var(--bad)}
+.a-board{display:grid;gap:20px;align-items:start}@media(min-width:760px){.a-board{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(min-width:1180px){.a-board{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}}
+.a-col{min-width:0}.a-col h3{display:flex;justify-content:space-between;margin:0;padding-bottom:8px;border-bottom:2px solid var(--ink);font-size:.95rem}.a-col.none h3{border-color:var(--line-2);color:var(--mute)}
+.a-bo{background:#fff;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+.a-bo-h{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;width:100%;border:0;background:none;font:inherit;color:inherit;text-align:left;padding:12px;cursor:pointer}.a-bo-h b{font-weight:600}.a-bo-h .t{flex:none;font-size:.85rem;color:var(--sub);font-variant-numeric:tabular-nums}.a-bo-h .al{font-size:.85rem;font-weight:600;color:var(--bad)}.a-bo-h .al.w{color:var(--warn)}
+.a-bo-b{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}.a-bo-b:empty{display:none}.a-bo-b .btn{flex:1;white-space:nowrap;padding-left:10px;padding-right:10px}
+/* ---------- admin: plain working look. Flat surfaces, one corner size, no gradients, shadows or decorative tiles ---------- */
+body.p-admin{--r:10px}
+body.p-admin .card,body.p-admin .stat,body.p-admin .tbl,body.p-admin .a-kpi,body.p-admin .tbl tr,body.p-admin .r-dish,body.p-admin .mk-tools,body.p-admin .a-live-sum div{box-shadow:none;border-radius:10px}
+body.p-admin .card .stat,body.p-admin .card .tbl tr,body.p-admin .card .tbl{border-radius:8px;background:#fff}
+body.p-admin .btn,body.p-admin input,body.p-admin select,body.p-admin textarea,body.p-admin .a-search,body.p-admin .copy{border-radius:8px;box-shadow:none}
+body.p-admin .btn{font-weight:600}body.p-admin .btn:hover{transform:none}
+body.p-admin h2,body.p-admin h3{font-family:var(--font);font-weight:600;letter-spacing:0}body.p-admin h2{font-size:1.15rem}body.p-admin .card h3{font-size:1rem}
+body.p-admin .sec{font:600 .95rem var(--font);text-transform:none;letter-spacing:0;color:var(--ink);margin:26px 0 10px}body.p-admin .sec:after{display:none}
+body.p-admin .tbl th{text-transform:none;letter-spacing:0;font-size:.8rem;font-weight:600;background:#fff}
+body.p-admin .stat .v{font:700 1.2rem var(--font);letter-spacing:0}body.p-admin .stat .l{font-size:.82rem}
+body.p-admin .a-kpi{display:flex;align-items:baseline;gap:8px;padding:12px 14px}body.p-admin .a-kpi .ki{display:none}body.p-admin .a-kpi b{font:700 1.2rem var(--font)}body.p-admin .a-kpi .kl{font-size:.84rem}body.p-admin .a-kpi:after{display:none}body.p-admin .a-kpi.warn b{color:var(--warn)}body.p-admin .a-kpi.bad b{color:var(--bad)}body.p-admin button.a-kpi:hover{transform:none;box-shadow:none;border-color:var(--ink)}
+body.p-admin .chip{background:none;padding:0;border:0;border-radius:0;font-weight:600}
+body.p-admin .copy{background:none;color:var(--sub);border:1px solid var(--line-2);font-weight:600}
+body.p-admin .tabs{gap:18px;border-bottom:1px solid var(--line);padding-top:0;padding-bottom:0}body.p-admin .tabs button,body.p-admin .tabs button.on{border:0;border-radius:0;background:none;padding:9px 0;font-weight:600;color:var(--sub);border-bottom:2px solid transparent}body.p-admin .tabs button.on{color:var(--ink);border-bottom-color:var(--brand)}
+body.p-admin .banner{border-radius:8px;box-shadow:none}
+body.p-admin .status-card,body.p-admin .card[style*="border-left"]{border-left:1px solid var(--line)!important}
+body.p-admin .mk-bar{background:#fff;border-color:var(--line);border-radius:10px}body.p-admin .mk-chip,body.p-admin .mk-chip.own{background:none;padding:0;color:var(--sub)}
+body.p-admin .a-av{border-radius:8px;background:var(--tile);color:var(--sub)}
+
+.li.a-hit>span:first-child{display:block;flex:1;width:auto;height:auto;background:none;border-radius:0}#a-gres:not(:empty){margin-bottom:14px}
+.li.a-hit>span:first-child>*{text-align:left}body.p-admin .a-dup{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}body.p-admin .row:has(>.a-dup){justify-content:flex-end}body.p-admin .a-dup+p{margin-top:0}
+.li.a-hit>span:first-child{place-items:normal}body.p-admin .tm-head:has(.a-dup){position:relative}body.p-admin .empty{background:none;border:1px solid var(--line);border-radius:10px}

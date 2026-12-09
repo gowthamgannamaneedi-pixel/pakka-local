@@ -11,6 +11,7 @@ import { autoStatus } from '../services/daily.js';
 import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
+import { liveBoard, findAll, summary, ordersCsv } from '../services/adminInsights.js';
 import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
 import { send, parse, wrap, wrapA, money } from './util.js';
 import { importMenu } from '../services/menuImport.js';
@@ -152,6 +153,11 @@ export function adminRoutes(db) {
       by_hour: Array.from({ length: 24 }, (_, h) => hours.find((x) => x.h === h)?.n || 0) });
   });
 
+  // live order board, one search box for everything, and the orders report for the chosen period
+  r.get('/board', (req, res) => res.json({ ...liveBoard(db), riders_online: eligibleRiderCount(db) }));
+  r.get('/find', (req, res) => res.json(findAll(db, req.query.q)));
+  r.get('/report', (req, res) => { const [from, to] = range(req.query), out = ordersCsv(db, from, to), day = (t) => new Date(t + IST).toISOString().slice(0, 10);
+    audit(db, req, 'report.download', 'report', null, { from, to, rows: out.rows }); res.json({ ...out, filename: `pakka-local-orders-${day(Date.parse(from))}-to-${day(Date.parse(to) - 1)}.csv` }); });
   // overview
   r.get('/overview', (req, res) => {
     const [from, to] = range(req.query), live = (s) => one('SELECT COUNT(*) FROM orders WHERE status=?', s);
@@ -167,7 +173,7 @@ export function adminRoutes(db) {
     const rev = Object.fromEntries(db.prepare(`SELECT ${day('created_at')} AS d, SUM(amount_paise) AS v FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon') AND created_at>=? AND created_at<? GROUP BY d`).all(from, to).map((x) => [x.d, x.v]));
     const col = Object.fromEntries(db.prepare(`SELECT ${day('updated_at')} AS d, SUM(total_paise) AS v, COUNT(*) AS n FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<? GROUP BY d`).all(from, to).map((x) => [x.d, x]));
     const daily = []; for (let t = Date.parse(from), i = 0; t < Date.parse(to) && i < 62; t += 864e5, i++) { const d = new Date(t + IST).toISOString().slice(0, 10); daily.push({ date: d, revenue_paise: rev[d] || 0, collected_paise: col[d]?.v || 0, orders: col[d]?.n || 0 }); }
-    res.json({ daily, range: { from, to }, current: { pending_acceptance: live('PLACED'), preparing: live('ACCEPTED') + live('PREPARING'), ready: live('READY'), active_deliveries: live('PICKED_UP'), delivered: one("SELECT COUNT(*) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to), rejected: one("SELECT COUNT(*) FROM orders WHERE status='REJECTED' AND updated_at>=? AND updated_at<?", from, to) },
+    res.json({ daily, summary: summary(db, from, to), range: { from, to }, current: { pending_acceptance: live('PLACED'), preparing: live('ACCEPTED') + live('PREPARING'), ready: live('READY'), active_deliveries: live('PICKED_UP'), delivered: one("SELECT COUNT(*) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to), rejected: one("SELECT COUNT(*) FROM orders WHERE status='REJECTED' AND updated_at>=? AND updated_at<?", from, to) },
       money: { collected_paise: collected, platform_revenue_paise: revenue, markup_paise: plat(['markup']), commission_paise: plat(['commission']), delivery_margin_paise: plat(['delivery_margin']), surge_paise: plat(['surge']), coupon_discount_paise: -plat(['coupon']), tax_liability_paise: plat(['tax_liability']),
         gateway_fee_estimate_paise: gateway, expenses_paise: expenses, refunds_paise: refunds, estimated_net_profit_paise: revenue - gateway - expenses,
         restaurant_payable_paise: liab('restaurant') - one("SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type='restaurant' AND status IN ('PENDING','APPROVED')") * 0,
@@ -182,22 +188,22 @@ export function adminRoutes(db) {
     const placedOver = t ? one(`SELECT COUNT(*) FROM orders o WHERE o.status='PLACED' AND COALESCE((SELECT created_at FROM order_events e WHERE e.order_id=o.id AND e.event_type='PAYMENT_SUCCESS' ORDER BY id LIMIT 1), o.created_at) < ?`, new Date(Date.now() - Number(t) * 60_000).toISOString()) : 0;
     const items = [
       { key: 'verify', level: 'warn', n: one("SELECT COUNT(*) FROM riders WHERE verification_status='pending'"), text: 'delivery-agent application(s) waiting for review', path: '/riders', set: 'pending' },
-      { key: 'reverify', level: 'info', n: one("SELECT COUNT(*) FROM riders WHERE verification_status='reverification_required'"), text: 'agent(s) need re-verification before new deliveries', path: '/riders', set: 'reverification_required' },
+      { key: 'reverify', level: 'info', n: one("SELECT COUNT(*) FROM riders WHERE verification_status='reverification_required'"), text: 'agent(s) {needs|need} re-verification before new deliveries', path: '/riders', set: 'reverification_required' },
       { key: 'no_riders', level: 'bad', n: eligibleRiderCount(db) ? 0 : 1, text: 'No approved delivery agent is online, so customers cannot order', path: '/riders', set: 'approved', flag: true },
       { key: 'placed_over', level: 'bad', n: placedOver, text: `order(s) waiting for the restaurant longer than ${t} min`, path: '/orders', flag: false },
       { key: 'placed', level: 'warn', n: t ? 0 : one("SELECT COUNT(*) FROM orders WHERE status='PLACED'"), text: 'order(s) waiting for a restaurant to accept', path: '/orders' },
       { key: 'maintenance', level: 'bad', n: getSetting(db, 'maintenance_mode') === '1' ? 1 : 0, text: 'Maintenance mode is ON: customers cannot place new orders. Switch it off in Settings', path: '/settings' },
-      { key: 'turndowns', level: 'warn', n: turndownReview(db).length, text: 'delivery agent(s) keep turning down offers today – review them', path: '/riders', set: 'review' },
+      { key: 'turndowns', level: 'warn', n: turndownReview(db).length, text: 'delivery agent(s) {keeps|keep} turning down offers today', path: '/riders', set: 'review' },
       { key: 'unassigned', level: 'warn', n: one("SELECT COUNT(*) FROM orders WHERE rider_id IS NULL AND status IN ('ACCEPTED','PREPARING','READY')"), text: 'accepted order(s) without a delivery agent yet', path: '/orders' },
       { key: 'cashouts', level: 'warn', n: one("SELECT COUNT(*) FROM cashout_requests WHERE status IN ('PENDING','APPROVED')"), text: 'payout request(s) to process', path: '/cashouts' },
       { key: 'refunds', level: 'warn', n: one("SELECT COUNT(*) FROM refunds WHERE stage IN ('requested','approved')"), text: 'refund(s) with UPI details waiting for review or payment', path: '/refunds' },
       { key: 'support', level: 'warn', n: one("SELECT COUNT(*) FROM support_tickets WHERE status='open'"), text: 'customer support ticket(s) waiting for a reply', path: '/support' },
       { key: 'pay_failed', level: 'info', n: one("SELECT COUNT(*) FROM payments WHERE status IN ('FAILED','EXPIRED') AND substr(datetime(created_at,'+330 minutes'),1,10)=?", today), text: 'payment(s) failed or expired today', path: '/orders' },
-      { key: 'closed', level: 'info', n: one('SELECT COUNT(*) FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.admin_visible=1 AND r.approved=1 AND COALESCE(s.is_open,0)=0'), text: 'visible restaurant(s) are closed right now', path: '/restaurants' },
+      { key: 'closed', level: 'info', n: one('SELECT COUNT(*) FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.admin_visible=1 AND r.approved=1 AND COALESCE(s.is_open,0)=0'), text: 'visible restaurant(s) {is|are} closed right now', path: '/restaurants' },
       { key: 'routing_off', level: 'info', n: Pricing.getConfig(db).enabled && Routing.providerName() === 'none' ? 1 : 0, text: 'Distance pricing is on without a routing engine (OSRM_URL), so orders are charged by the straight distance from the restaurant', path: '/distance', flag: true },
-      { key: 'no_pickup', level: 'warn', n: Pricing.getConfig(db).enabled ? one('SELECT COUNT(*) FROM restaurants WHERE admin_visible=1 AND approved=1 AND pickup_lat IS NULL') : 0, text: 'visible restaurant(s) have no pickup point, so distance cannot be calculated for them', path: '/distance' },
-      { key: 'no_photo', level: 'info', n: one('SELECT COUNT(*) FROM food_items WHERE deleted=0 AND available=1 AND image_path IS NULL'), text: 'dish(es) shown without a photo (added before photos were required)', path: '/restaurants' }
-    ].filter((x) => x.n > 0);
+      { key: 'no_pickup', level: 'warn', n: Pricing.getConfig(db).enabled ? one('SELECT COUNT(*) FROM restaurants WHERE admin_visible=1 AND approved=1 AND pickup_lat IS NULL') : 0, text: 'visible restaurant(s) {has|have} no pickup point, so distance cannot be calculated for them', path: '/distance' },
+      { key: 'no_photo', level: 'info', n: one('SELECT COUNT(*) FROM food_items WHERE deleted=0 AND available=1 AND image_path IS NULL'), text: 'dish(es) without a photo', path: '/restaurants' }
+    ].filter((x) => x.n > 0).map((x) => ({ ...x, text: x.text.replace(/\((e?s)\)/g, x.n === 1 ? '' : '$1').replace(/\{(\w+)\|(\w+)\}/g, x.n === 1 ? '$1' : '$2').replace(' them', x.n === 1 && x.key === 'no_pickup' ? ' it' : ' them') }));
     res.json({ items, total: items.filter((x) => x.level !== 'info').reduce((s, x) => s + (x.flag ? 1 : x.n), 0) });
   });
   r.get('/notifications', (req, res) => { const n = db.prepare('SELECT id,title,body,created_at,read_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 30').all(req.user.id); res.json({ notifications: n }); });
