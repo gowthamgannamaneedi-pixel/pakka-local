@@ -78,3 +78,16 @@ test('"what is my name" and "my number" come from the customer’s own account',
   const a = await ask('what is my phone number'); assert.ok(a.reply.includes(`ending in ${last4}`) && !a.reply.includes(W.db.prepare('SELECT phone FROM users WHERE id=?').pluck().get(W.custId)), a.reply);
   assert.match((await ask('how do i change my name')).reply, /change your name in Account/);
 });
+
+test('AI model: gpt-oss-120b by default; a retired model (404) falls back to the backup once', async () => {
+  const { config } = await import('../src/config.js'); const { aiTest, aiBody, aiStatus } = await import('../src/services/aiHelp.js');
+  assert.equal(config.ai.model, 'openai/gpt-oss-120b'); assert.equal(config.ai.backupModel, 'openai/gpt-oss-20b');
+  assert.equal(aiBody('openai/gpt-oss-120b', []).reasoning_effort, 'low'); assert.equal(aiBody('other-model', []).reasoning_effort, undefined);
+  const realFetch = globalThis.fetch, seen = []; config.ai.key = 'test-key';
+  globalThis.fetch = async (url, o) => { const b = JSON.parse(o.body); seen.push(b.model);
+    return b.model === 'openai/gpt-oss-120b' ? new Response('{"error":{"code":"model_not_found"}}', { status: 404 }) : new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  try { const t = await aiTest(); assert.equal(t.ok, true); assert.deepEqual(seen, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+    assert.equal(aiStatus().model, 'openai/gpt-oss-20b', 'the card shows the model actually answering');   // the test server's own requests also use fetch, so it is checked directly)
+    globalThis.fetch = async () => new Response('{}', { status: 404 }); const t2 = await aiTest(); assert.equal(t2.ok, false); assert.match(t2.why, /not found/);
+  } finally { globalThis.fetch = realFetch; config.ai.key = ''; }
+});

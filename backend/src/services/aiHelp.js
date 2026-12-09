@@ -1,5 +1,6 @@
 // Free AI answers for the customer help assistant, from an open-source model on a free hosted service.
-// Default: Groq (free plan, OpenAI-style API) running Meta's open Llama model. Switched on only when AI_API_KEY is set
+// Default: Groq (free plan, OpenAI-style API) running OpenAI's open-weight gpt-oss-120b model (Apache 2.0); Groq retired the
+// Llama models on its free plan on 16 Aug 2026. If Groq says the model is not found, the backup model (gpt-oss-20b) is tried once. Switched on only when AI_API_KEY is set
 // in the hosting settings; the key stays on the server. Used only for questions the built-in answers cannot handle.
 // Privacy: the model gets the customer's question, the last few chat lines, and order facts (order code, restaurant,
 // status, items, totals). Never the customer's name, phone number or address.
@@ -17,7 +18,7 @@ const fail = (why) => { stat.failed++; stat.last_error = { at: new Date().toISOS
 const why = (e) => { const m = String(e?.message || e); return /aborted|abort/i.test(m) ? 'No answer within 9 seconds (timed out)' : /^ai 401|^ai 403/.test(m) ? 'The AI service refused the key (AI_API_KEY wrong or revoked)'
   : /^ai 404/.test(m) ? 'Model or address not found (check AI_MODEL / AI_API_URL)' : /^ai 429/.test(m) ? 'The free plan limit was reached for now (it resets by itself)' : /^ai 5\d\d/.test(m) ? 'The AI service had an error on its side'
   : /^ai \d+/.test(m) ? `The AI service answered ${m.slice(3)}` : 'Could not reach the AI service (network)'; };
-export const aiStatus = () => ({ enabled: aiEnabled(), model: config.ai.model, service: (() => { try { return new URL(config.ai.url).host; } catch { return ''; } })(),
+export const aiStatus = () => ({ enabled: aiEnabled(), model: modelInUse || config.ai.model, service: (() => { try { return new URL(config.ai.url).host; } catch { return ''; } })(),
   daily_limit: config.ai.dailyLimit, used_today: day === new Date().toISOString().slice(0, 10) ? today : 0, ...stat });
 // one tiny call from the admin "Test AI" button
 export async function aiTest() {
@@ -96,13 +97,19 @@ export async function aiAnswer({ uid, question, history = [], facts }) {
   } catch (e) { fail(why(e)); return null; }                              // service down, limit reached, model renamed: the built-in answer is used
 }
 
+// gpt-oss models think before answering: keep that short and leave room for the answer
+export const aiBody = (model, messages) => ({ model, messages, temperature: 0.1, ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low', max_tokens: 900 } : { max_tokens: 350 }) });
+let modelInUse = '';
 async function call(messages) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
-  try {
-    const r = await fetch(`${config.ai.url.replace(/\/$/, '')}/chat/completions`, { method: 'POST', signal: ctl.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.ai.key}` },
-      body: JSON.stringify({ model: config.ai.model, messages, temperature: 0.1, max_tokens: 350 }) });
-    if (!r.ok) throw new Error('ai ' + r.status);
-    const j = await r.json(); return j.choices?.[0]?.message?.content;
-  } finally { clearTimeout(t); }
+  const models = [modelInUse || config.ai.model, config.ai.backupModel].filter((m, i, a) => m && a.indexOf(m) === i);
+  for (let i = 0; i < models.length; i++) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch(`${config.ai.url.replace(/\/$/, '')}/chat/completions`, { method: 'POST', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.ai.key}` }, body: JSON.stringify(aiBody(models[i], messages)) });
+      if (r.status === 404 && i < models.length - 1) continue;          // model retired by the service: try the backup
+      if (!r.ok) throw new Error('ai ' + r.status);
+      const j = await r.json(); modelInUse = models[i]; return j.choices?.[0]?.message?.content;
+    } finally { clearTimeout(t); }
+  }
 }

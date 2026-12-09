@@ -103,7 +103,7 @@ export const config = {
     baseUrl: appEnv !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(env.PHONEPE_TEST_BASE_URL || '') ? env.PHONEPE_TEST_BASE_URL : '' },
   // free AI answers in the customer help assistant (optional; off without AI_API_KEY). Any OpenAI-style service works;
   // default is Groq's free plan with Meta's open Llama model. Limits keep it inside the free plan.
-  ai: { key: isTest ? '' : (env.AI_API_KEY || '').trim(), url: (env.AI_API_URL || 'https://api.groq.com/openai/v1').trim(), model: (env.AI_MODEL || 'llama-3.3-70b-versatile').trim(),
+  ai: { key: isTest ? '' : (env.AI_API_KEY || '').trim(), url: (env.AI_API_URL || 'https://api.groq.com/openai/v1').trim(), model: (env.AI_MODEL || 'openai/gpt-oss-120b').trim(), backupModel: (env.AI_BACKUP_MODEL || 'openai/gpt-oss-20b').trim(),
     dailyLimit: Number(env.AI_DAILY_LIMIT) || 500, perHour: Number(env.AI_PER_CUSTOMER_HOUR) || 20 },
   otpProvider: isTest ? 'test' : (env.OTP_PROVIDER || 'whatsapp'),
   testOtp: { code: env.TEST_OTP_CODE, phones: (env.TEST_OTP_PHONES || '').split(',').map((x) => x.trim()).filter(Boolean) },

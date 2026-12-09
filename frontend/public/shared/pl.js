@@ -391,7 +391,8 @@
   // Chrome sends its install event a moment after the page loads: wait a little so the real Install button can be offered
   PL.installAskSoon = () => setTimeout(installAsk, PL.installEvt ? 800 : 3500);
   PL.boot = () => {
-    document.title = `${cfg.name} · Pakka Local`;
+    // the customer app keeps its own descriptive page title (search results showed "Pakka Local · Pakka Local"); other portals: "Admin · Pakka Local"
+    if (cfg.name !== 'Pakka Local') document.title = `${cfg.name} · Pakka Local`; else if (!/[–|]/.test(document.title)) document.title = 'Pakka Local – food delivery to your PG, hostel or college';
     const root = PL.$('#root'); modals.splice(0).forEach((m) => m.ov.remove());
     const guest = PL.isGuest();
     if (!PL.session() && !guest) { clearInterval(pollT); root.innerHTML = ''; return cfg.loginView(root); }
