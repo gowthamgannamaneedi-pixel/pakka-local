@@ -203,8 +203,11 @@ export function adminRoutes(db) {
   r.get('/notifications', (req, res) => { const n = db.prepare('SELECT id,title,body,created_at,read_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 30').all(req.user.id); res.json({ notifications: n }); });
 
   // orders
-  r.get('/orders', (req, res) => res.json({ orders: db.prepare(`SELECT o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
-    ${req.query.status ? 'WHERE o.status=?' : 'WHERE o.status NOT IN (\'PAYMENT_PENDING\')'} ORDER BY o.id DESC LIMIT 100`).all(...(req.query.status ? [String(req.query.status)] : [])) }));
+  // q searches every order (code, restaurant, customer name or mobile), not only the latest 100
+  r.get('/orders', (req, res) => { const st = req.query.status ? String(req.query.status) : '', q = String(req.query.q || '').trim().slice(0, 60), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    res.json({ orders: db.prepare(`SELECT o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+    WHERE ${st ? 'o.status=?' : "o.status NOT IN ('PAYMENT_PENDING')"} ${q ? `AND (${['o.order_code', 'r.name', 'o.customer_name', 'o.customer_phone'].map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})` : ''} ORDER BY o.id DESC LIMIT 100`)
+      .all(...(st ? [st] : []), ...(q ? [like, like, like, like] : [])) }); });
   // Read-only customer directory for the admin portal (no actions; order totals count delivered orders only).
   r.get('/customers', (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
