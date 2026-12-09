@@ -17,6 +17,7 @@ import { loginChannel } from '../otpProviders.js';
 import { providerName } from '../services/routing.js';
 import { availability } from '../services/hours.js';
 import * as Support from '../services/support.js';
+import { deletionBlockers, deleteCustomerAccount } from '../services/accountDeletion.js';
 import { freshness } from '../services/tracking.js';
 import { BUSINESS } from './site.js';
 import { currentWeather } from '../services/weather.js';
@@ -82,6 +83,10 @@ export function customerRoutes(db) {
   // staging: allow-listed testers, or every customer while admin has test ordering open to everyone (never on production: no test payments there)
   const sandboxTester = (req) => config.appEnv !== 'staging' || getSetting(db, 'test_orders_everyone') === '1' || config.sandboxPhones.includes(req.user.phone);
   r.get('/me', (req, res) => res.json({ user: { id: req.user.id, name: req.user.name, phone: req.user.phone } }));
+  // delete my account (Google Play rule): what would stop it now, and the deletion itself (the customer types DELETE to confirm)
+  r.get('/account/delete', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ blockers: deletionBlockers(db, req.user.id) }); });
+  r.post('/account/delete', wrap((req, res) => { if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
+    send(res, deleteCustomerAccount(db, req.user, req.body?.reason)); }));
   // ---------- saved delivery addresses (own addresses only; every query is scoped to the signed-in customer) ----------
   const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store, private'); next(); };
   // ---------- help & support: assistant + tickets with the Pakka Local team ----------

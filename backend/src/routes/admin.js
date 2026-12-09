@@ -38,6 +38,7 @@ import * as Support from '../services/support.js';
 import * as Coupons from '../services/coupons.js';
 import * as Refunds from '../services/refunds.js';
 import { aiStatus, aiTest } from '../services/aiHelp.js';
+import { deleteCustomerAccount } from '../services/accountDeletion.js';
 
 const IST = 330 * 60_000;
 const dayStart = (offset = 0) => { const t = Date.now() + IST; return new Date(Math.floor(t / 864e5) * 864e5 + offset * 864e5 - IST).toISOString(); };
@@ -245,6 +246,11 @@ export function adminRoutes(db) {
         (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id=u.id) AS last_order_at
         FROM users u WHERE u.role='customer' ${q ? 'AND (u.name LIKE ? OR u.phone LIKE ?)' : ''} ORDER BY u.id DESC LIMIT 200`).all(...(q ? [`%${q}%`, `%${q}%`] : [])) });
   });
+  // a customer who can't sign in any more asked (by e-mail) to delete their account: same deletion as Account -> Delete my account
+  r.post('/customers/:id(\\d+)/delete-account', fresh, wrap((req, res) => {
+    if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
+    const u = db.prepare("SELECT * FROM users WHERE id=? AND role='customer'").get(Number(req.params.id)); if (!u) return res.status(404).json({ error: 'Customer not found.' });
+    send(res, deleteCustomerAccount(db, u, req.body?.reason, req.user)); }));
   r.get('/orders/search/:code', (req, res) => {
     const o = db.prepare('SELECT * FROM orders WHERE order_code=?').get(String(req.params.code).trim().toUpperCase());
     if (!o) return res.status(404).json({ error: 'No order found with that ID.' });

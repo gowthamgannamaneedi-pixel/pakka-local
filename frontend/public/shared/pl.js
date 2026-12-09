@@ -334,6 +334,11 @@
   // no zooming (iPhone Safari ignores user-scalable=no): block pinch gestures and two-finger zoom; ctrl+wheel stays for desktop accessibility
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
   document.addEventListener('touchmove', (ev) => { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
+  // still zoomed in somehow (a double tap, the keyboard on an iPhone): snap back to normal size once the finger is lifted
+  if (window.visualViewport) { const vm = document.querySelector('meta[name=viewport]'); let zt;
+    visualViewport.addEventListener('resize', () => { if (!vm || visualViewport.scale <= 1.01) return; clearTimeout(zt);
+      zt = setTimeout(() => { if (visualViewport.scale <= 1.01 || document.activeElement?.matches?.('input,textarea,select')) return; const c = vm.content;
+        vm.content = c.replace(/initial-scale=[\d.]+/, 'initial-scale=1.0001'); requestAnimationFrame(() => { vm.content = c; }); }, 350); }); }
   PL.start = (c) => { cfg = c; PL.portal = c.portal; document.body.classList.add("p-" + c.portal); try { navigator.storage?.persist?.().catch(() => {}); } catch {} { const s0 = PL.session(); if (s0 && !ckGet()) ckSet(JSON.stringify(s0)); } if ('serviceWorker' in navigator) { swReload(); navigator.serviceWorker.register('/sw.js', { scope: PL.swScope() }).then((r) => { setInterval(() => r.update().catch(() => {}), 10 * 60_000); document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); }).catch(() => {}); } PL.boot(); };
   // ---------- "Install the app" sheet (customer, restaurant and admin portals) ----------
   // Shown after every sign-in and once on every new visit, unless the app is already installed. Chrome/Edge give a real install
@@ -343,7 +348,11 @@
   PL.installEvt = window.__plBip || null;      // caught by the page's first script if it came before this file loaded
   addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); PL.installEvt = ev; ls.del('pl.installed.' + PL.portal); document.dispatchEvent(new Event('pl-installable')); });
   addEventListener('appinstalled', () => { ls.set('pl.installed.' + PL.portal, '1'); PL.installEvt = null; document.querySelectorAll('.pl-install').forEach((x) => x.closest('.ov') ? PL.closeModal() : x.remove()); PL.toast('Installed. Open it from your home screen.', 'ok'); });
-  PL.isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  // opened from the Pakka Local Android app (Google Play): it starts the site with ?src=android and Chrome sets an android-app:// referrer;
+  // remembered on this device so the app never offers to "install" itself
+  try { if (/[?&]src=android\b/.test(location.search) || document.referrer.startsWith('android-app://com.pakkalocal.')) ls.set('pl.androidapp', '1'); } catch {}
+  PL.isAndroidApp = () => ls.get('pl.androidapp') === '1';
+  PL.isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || PL.isAndroidApp();
   PL.isInstalled = () => PL.isStandalone() || (!PL.installEvt && ls.get('pl.installed.' + PL.portal) === '1');
   PL.isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // iPhone/iPad: Apple lets no website install itself in one tap (no install prompt in Safari, Chrome or any iOS browser).

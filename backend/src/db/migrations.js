@@ -913,5 +913,18 @@ CREATE TRIGGER IF NOT EXISTS trg_rider_name_fill_upd AFTER UPDATE OF legal_name 
 BEGIN
   UPDATE users SET name = TRIM(NEW.legal_name) WHERE id = NEW.user_id AND TRIM(COALESCE(name, '')) = '';
 END;`
+  },
+  {
+    // A customer who deletes their account (Google Play rule): their past orders keep the amounts and the public delivery place,
+    // but the room, landmark, instructions and exact location are wiped. The destination stays frozen for every other change.
+    id: 'p50_001_order_dest_account_deletion',
+    sql: `DROP TRIGGER IF EXISTS trg_order_destination_frozen;
+CREATE TRIGGER trg_order_destination_frozen BEFORE UPDATE OF dest_text, dest_lat, dest_lng, dest_maps_link, instructions, dest_address_id, dest_label,
+  dest_place_name, dest_building, dest_block, dest_floor, dest_room, dest_entrance, dest_landmark, dest_accuracy_m, dest_captured_at, dest_confirmed_at, delivery_location_id,
+  dest_kind, dest_location_name, dest_coord_source, delivery_paise, delivery_pricing, delivery_distance_m, delivery_band, delivery_route_source ON orders
+  WHEN OLD.status <> 'PAYMENT_PENDING'
+   AND NOT (NEW.customer_name = 'Deleted customer' AND NEW.customer_phone IS NULL
+            AND NEW.delivery_paise = OLD.delivery_paise AND NEW.delivery_location_id IS OLD.delivery_location_id AND NEW.dest_location_name IS OLD.dest_location_name)
+BEGIN SELECT RAISE(ABORT, 'order destination is fixed once payment has started'); END;`
   }
 ];

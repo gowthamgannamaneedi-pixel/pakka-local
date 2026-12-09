@@ -1,0 +1,3 @@
+// Pakka Local customer app for Google Play: a Trusted Web Activity that opens https://pakkalocal.online/user/ full screen in Chrome.
+// The app itself has no screens of its own; everything (menus, cart, payments, tracking) is the live customer web app.
+plugins { id 'com.android.application' version '8.13.0' apply false }

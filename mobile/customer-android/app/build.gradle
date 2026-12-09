@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+// Release signing: the upload key lives OUTSIDE the repository. Its properties file path can be given with
+// -PplKeystoreProps=... or the PL_KEYSTORE_PROPS environment variable (default: C:/Users/gowth/pakka-local-play-keys/keystore.properties).
+def propsPath = project.findProperty('plKeystoreProps') ?: System.getenv('PL_KEYSTORE_PROPS') ?: 'C:/Users/gowth/pakka-local-play-keys/keystore.properties'
+def ks = new Properties(); def ksFile = file(propsPath); if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+
+android {
+    namespace 'com.pakkalocal.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.pakkalocal.app'
+        minSdk 24
+        targetSdk 36          // Google Play: new apps must target Android 16 (API 36) since 31 Aug 2026
+        versionCode 1
+        versionName '1.0.0'
+        resValue 'string', 'appName', 'Pakka Local'
+        resValue 'string', 'launcherName', 'Pakka Local'
+        resValue 'string', 'launchUrl', 'https://pakkalocal.online/user/?src=android'
+        resValue 'string', 'hostName', 'pakkalocal.online'
+        resValue 'string', 'providerAuthority', 'com.pakkalocal.app.fileprovider'
+        resValue 'string', 'assetStatements', '[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": {\\"namespace\\": \\"web\\", \\"site\\": \\"https://pakkalocal.online\\"}}]'
+    }
+    signingConfigs {
+        release {
+            if (ks.getProperty('storeFile')) {
+                storeFile file(ks.getProperty('storeFile')); storePassword ks.getProperty('storePassword')
+                keyAlias ks.getProperty('keyAlias'); keyPassword ks.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (ks.getProperty('storeFile')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds true; abortOnError false }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    implementation 'com.google.androidbrowserhelper:locationdelegation:1.1.2'
+}

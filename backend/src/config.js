@@ -103,6 +103,12 @@ export const config = {
     baseUrl: appEnv !== 'production' && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(env.PHONEPE_TEST_BASE_URL || '') ? env.PHONEPE_TEST_BASE_URL : '' },
   // free AI answers in the customer help assistant (optional; off without AI_API_KEY). Any OpenAI-style service works;
   // default is Groq's free plan with Meta's open Llama model. Limits keep it inside the free plan.
+  // Google Play app (customer app as a Trusted Web Activity): its package name and the SHA-256 fingerprints of the keys it is
+  // signed with (the upload key below; add Play's "App signing key" fingerprint from Play Console -> Test and release -> App integrity
+  // to PLAY_APP_SHA256, comma separated). These are public values, not secrets: they are served at /.well-known/assetlinks.json.
+  play: { packageName: (env.PLAY_PACKAGE || 'com.pakkalocal.app').trim(),
+    sha256: [...new Set(['40:F0:A2:31:45:7E:C8:16:E0:03:FB:B3:A7:B5:1C:D3:5D:08:09:3D:09:E9:2E:28:3C:36:95:D4:E2:58:B7:C9',
+      ...String(env.PLAY_APP_SHA256 || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x))])] },
   ai: { key: isTest ? '' : (env.AI_API_KEY || '').trim(), url: (env.AI_API_URL || 'https://api.groq.com/openai/v1').trim(), model: (env.AI_MODEL || 'openai/gpt-oss-120b').trim(), backupModel: (env.AI_BACKUP_MODEL || 'openai/gpt-oss-20b').trim(),
     dailyLimit: Number(env.AI_DAILY_LIMIT) || 500, perHour: Number(env.AI_PER_CUSTOMER_HOUR) || 20 },
   otpProvider: isTest ? 'test' : (env.OTP_PROVIDER || 'whatsapp'),

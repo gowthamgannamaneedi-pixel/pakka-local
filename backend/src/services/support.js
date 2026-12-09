@@ -225,26 +225,39 @@ const GENERIC_NAME = new Set(['restaurant', 'restaurants', 'family', 'kitchen', 
 // words about the service, never dish names: a question with only these is not a menu search
 const SERVICE = new Set('charge charges charged extra fee fees cost costs rain rains raining rainy weather late night midnight early morning evening time timing timings hours delivery deliver delivered delivering deliveries refund refunds refunded payment payments pay paid paying money deducted cancel cancelled cancellation order orders ordered otp login address location coupon coupons discount offer offers tip tips rider agent partner minimum distance surge wait waiting slow fast quick schedule scheduled later tomorrow support help problem issue complaint wrong missing'.split(' '));
 const STOP = new Set('thing things eat eating something anything cheapest lowest budget the a an is are am i me my you your we our to of in on at for and or with from have has had do does did can could will would want need please pls plz any some what which who how much many there this that it its get give show tell about know like order food item items dish dishes today now near hai hain kya ka ki ke me mujhe chahiye price cost rate available menu cheap cheapest under below best suggest recommend hungry eat good tasty rs rupees veg nonveg non only also'.split(' '));
+const TASTE_SKIP = new Set('tonight dinner lunch breakfast snack snacks friend friends coming over party hostel room want wanna feel feeling like craving crave mood suggest'.split(' '));
 const dietOf = (q) => (/\bnon ?veg\b/.test(q) ? 'nonveg' : /\bveg\b|vegetarian/.test(q) ? 'veg' : /\begg\b/.test(q) ? 'egg' : null);
 // today's hours come as { open: 'HH:MM', close: 'HH:MM' } or { closed: true }; shown as "11:00 AM – 10:30 PM"
 const hm12 = (s) => { const [h, m] = String(s).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const hoursTxt = (t) => (!t ? '' : t.closed ? 'closed today' : t.open && t.close ? `${hm12(t.open)} – ${hm12(t.close)}` : '');
 const openTxt = (a) => (a.open ? 'open now' : a.reason === 'outside_hours' && a.next_open_at ? `closed, opens ${t12(a.next_open_at)}` : 'closed right now');
 // dishes on the menus customers can order from, matched by the words of the question
+// a budget: "under 150", "only 150 rupees", "₹150", "150 rs", "budget 200"
+const budgetOf = (q) => Number((q.match(/(?:under|below|less than|within|upto|up to|only|budget(?: is| of)?|have)\s*(?:rs\.?|₹|inr)?\s*(\d{2,4})\b/) || q.match(/(?:₹|rs\.?|inr)\s*(\d{2,4})\b/) || q.match(/\b(\d{2,4})\s*(?:rs\b|rupees?|₹|\/-|bucks)/) || [])[1]) || 0;
+// "not biryani", "without onion", "except chicken", "other than rice": dishes with these words are left out
+const notOf = (q) => [...q.matchAll(/\b(?:not|no|without|except|excluding|other than|apart from|besides|but not|nothing with)\s+(?:a |an |any |the )?([a-z]{3,})/g)].map((x) => x[1]).filter((w) => !['too', 'very', 'more', 'much', 'sure', 'yet', 'available', 'open'].includes(w));
+// words that describe a taste rather than a dish name
+const TASTE = { spicy: ['spicy', 'chilli', 'chili', 'pepper', 'schezwan', 'szechuan', 'mirchi', '65', 'hot', 'kaju', 'ghee'], sweet: ['sweet', 'dessert', 'chocolate', 'brownie', 'cake', 'ice', 'kulfi', 'jamun', 'halwa', 'shake', 'waffle', 'pastry'] };
 function menuSearch(db, q, words) {
-  const max = (q.match(/(?:under|below|less than|within|upto|up to)\s*₹?\s*(\d{2,4})/) || [])[1], diet = dietOf(q);
+  const max = budgetOf(q), diet = dietOf(q), not = notOf(q);
   const rows = db.prepare(`SELECT f.id, f.name, f.diet, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest
     FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1`).all();
-  const want = words.filter((w) => w.length >= 3 && !STOP.has(w) && !SERVICE.has(w) && !/^\d+$/.test(w));
+  let want = words.filter((w) => w.length >= 3 && !STOP.has(w) && !SERVICE.has(w) && !/^\d+$/.test(w) && !not.includes(w) && !TASTE_SKIP.has(w));
+  const taste = want.find((w) => TASTE[w]); if (taste) want = want.filter((w) => w !== taste);
   // a search word must start a word of the dish name ("late" does not find "chocolate"); long words may drop a last letter (biryanis -> biryani)
-  let hits = rows.map((x) => { const dw = x.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); return { ...x, score: want.filter((w) => { const st = w.length > 4 ? w.slice(0, -1) : w; return dw.some((d) => d.startsWith(st)); }).length }; })
-    .filter((x) => (want.length ? x.score > 0 : true) && (!max || x.price <= max * 100) && (!diet || x.diet === diet || (diet === 'veg' && x.diet == null && !/chicken|mutton|egg|fish|prawn|keema/i.test(x.name))));
+  const starts = (dw, w) => { const st = w.length > 4 ? w.slice(0, -1) : w; return dw.some((d) => d.startsWith(st)); };
+  const base = rows.map((x) => ({ ...x, dw: x.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) }))
+    .filter((x) => !not.some((w) => starts(x.dw, w)) && (!max || x.price <= max * 100) && (!diet || x.diet === diet || (diet === 'veg' && x.diet == null && !/chicken|mutton|egg|fish|prawn|keema/i.test(x.name))))
+    .filter((x) => !taste || TASTE[taste].some((w) => x.dw.includes(w) || starts(x.dw, w)));
+  let hits = base.map((x) => ({ ...x, score: want.filter((w) => starts(x.dw, w)).length + (taste ? 1 : 0) })).filter((x) => (want.length ? x.score > (taste ? 1 : 0) : true));
+  // "veg under 150 tonight": words like "tonight" or "dinner" are not in dish names; the budget and veg/non-veg still pick dishes
+  if (!hits.length && want.length && (max || diet || taste)) { want = []; hits = base.map((x) => ({ ...x, score: taste ? 1 : 0 })); }
   if (!hits.length) return null;
   if (want.length > 1 && hits.some((x) => x.score === want.length)) hits = hits.filter((x) => x.score === want.length);   // "chicken biryani": the biryanis, not every chicken dish
-  const cheap = /cheap|lowest|low price|budget|under|below|less than/.test(q);
+  const cheap = !!max || /cheap|lowest|low price|budget|under|below|less than/.test(q);
   const open = new Map(); const op = (rid) => { if (!open.has(rid)) open.set(rid, availability(db, rid)); return open.get(rid); };
   hits.sort((a, b) => (b.score - a.score) || ((op(b.rid).open ? 1 : 0) - (op(a.rid).open ? 1 : 0)) || (cheap ? a.price - b.price : 0) || a.name.localeCompare(b.name));
-  return { hits: hits.slice(0, 5), total: hits.length, op, want, cheap, max, diet };
+  return { hits: hits.slice(0, 5), total: hits.length, op, want, cheap, max, diet, taste, not };
 }
 // most ordered dishes in the last 30 days from kitchens that are open now
 function popular(db) {
@@ -303,6 +316,11 @@ export function assistant(db, user, raw) {
     if (o && o.pay === 'SUCCESS') return { reply: `Your latest payment of ${rs(o.total_paise)} for order ${o.order_code} (${o.restaurant}) went through, and the order is ${STATUS[o.status] || o.status.toLowerCase()}. If a different payment was taken, tap “Not solved” and share the UPI transaction ID.`, actions: [{ label: 'Open order', path: `/orders/${o.order_code}` }], handoff: 'Payment or refund' };
     if (o) return { reply: `We did not receive the payment for your latest order ${o.order_code} (${rs(o.total_paise)}), so it was not placed. If money left your account, the bank returns it automatically, usually within 5–7 working days. Not back by then? Tap “Not solved” and share the UPI transaction ID.`, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Payment or refund' };
   }
+  // 4a. "why Pakka Local / why not another app": what we offer, in plain facts (other apps are not named or compared)
+  if (/swiggy|zomato|uber ?eats|magicpin|other (food )?apps?|why (should|would) i (use|choose|trust|order|pick)|why pakka|what makes (you|pakka)|is pakka local (safe|good|genuine|real|legit|trusted)|can i trust/.test(q)) {
+    const a = serviceArea(db);
+    return { reply: `Pakka Local is a local service made for PGs, hostels and colleges${a ? ` (we deliver within ${a.km} km of ${a.name})` : ''}:\n• Food from nearby kitchens, at the prices shown on the menu\n• No platform fee, packaging charge or convenience fee: the bill shows food + delivery, before you pay\n• Secure online payment; if a restaurant can’t take your order, the full amount is refunded\n• Live tracking of your delivery partner, and help right here in the app`, actions: [{ label: 'See restaurants', path: '/home' }] };
+  }
   // 4b. which kitchens are open late tonight (from today's hours)
   if (/late night|midnight|open late|open till late|night snack|after (10|11)|till (11|12)|late dinner/.test(q)) {
     const list = rests.map((r) => ({ ...r, a: availability(db, r.id) })).filter((r) => r.a.open && r.a.today?.close)
@@ -317,15 +335,16 @@ export function assistant(db, user, raw) {
     if (hit) return { reply: `Yes, ${hit.name}${hit.area ? ` (${hit.area})` : ''} is on our delivery list. Pick it in the cart; the cart shows the exact delivery charge before you pay.`, actions: [{ label: 'Open cart', path: '/cart' }] };
   }
   // 5. food questions: "do you have biryani", "veg items under 150", "price of chicken 65", "suggest something"
-  const foodAsk = /price|cost|rate|how much is|do you have|available|menu|cheap|under ₹?\d|below ₹?\d|suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q);
+  const foodAsk = /price|cost|rate|how much is|do you have|available|menu|cheap|under ₹?\d|below ₹?\d|suggest|recommend|hungry|what (should|can) i (eat|order|get)|best|famous|special|craving/.test(q) || (!!budgetOf(q) && /order|eat|get|buy|food|dish|something/.test(q));
   const ruled = ruleAnswer(db, user, ` ${q} `);
-  const foodWord = words.some((w) => FOOD.has(w)) || /price|cost|how much is|do you have|menu|cheap|under ₹?\d|below ₹?\d/.test(q);
+  const foodWord = words.some((w) => FOOD.has(w)) || /price|cost|how much is|do you have|menu|cheap|under ₹?\d|below ₹?\d/.test(q) || (foodAsk && (!!budgetOf(q) || !!dietOf(q)));
   if (!ruled.fallback && ruled.handoff !== 'Other' && !foodWord) return { ...ruled, faq: true };
   if (foodAsk || ruled.handoff === 'Other') {
     const m = menuSearch(db, q, words);
-    if (m && (m.want.length || m.cheap || m.max || m.diet)) {
+    if (m && (m.want.length || m.cheap || m.max || m.diet || m.taste)) {
       const lines = m.hits.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest} (${openTxt(m.op(x.rid))})`).join('\n');
-      return { reply: `${m.total > 5 ? `I found ${m.total} dishes. Here are the best matches:` : 'Here’s what I found:'}\n${lines}\nPrices are menu prices; delivery is added in the cart.`, actions: restActs(m.hits) };
+      const what = [m.diet === 'veg' ? 'veg' : m.diet === 'nonveg' ? 'non-veg' : m.diet === 'egg' ? 'egg' : '', m.taste || '', m.not.length ? `without ${m.not.join(', ')}` : '', m.max ? `up to ${rs(m.max * 100)}` : ''].filter(Boolean).join(', ');
+      return { reply: `${m.total > 5 ? `I found ${m.total} dishes${what ? ` (${what})` : ''}. Here are the best matches:` : `Here’s what I found${what ? ` (${what})` : ''}:`}\n${lines}\nPrices are menu prices; delivery is added in the cart.`, actions: restActs(m.hits) };
     }
     if (/suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q)) {
       const top = popular(db);

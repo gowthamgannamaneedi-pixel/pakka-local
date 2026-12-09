@@ -91,3 +91,18 @@ test('AI model: gpt-oss-120b by default; a retired model (404) falls back to the
     globalThis.fetch = async () => new Response('{}', { status: 404 }); const t2 = await aiTest(); assert.equal(t2.ok, false); assert.match(t2.why, /not found/);
   } finally { globalThis.fetch = realFetch; config.ai.key = ''; }
 });
+
+test('live questions 9 Dec (2): a budget in any wording, "not biryani", "spicy", and "why Pakka Local"', async () => {
+  const ask = askAs(await W.customer(W.ph(460), 'Asha'));
+  const add = (name, p, diet) => W.db.prepare('INSERT INTO food_items (restaurant_id,name,base_price_paise,diet) VALUES (?,?,?,?)').run(W.rest, name, p, diet).lastInsertRowid;
+  const ids = [add('Veg Fried Rice QA', 12000, 'veg'), add('Paneer Butter Masala QA', 19000, 'veg'), add('Chicken 65 QA', 14000, 'nonveg'), add('Chilli Chicken QA', 17000, 'nonveg'), add('Chicken Dum Biryani QA', 16000, 'nonveg'), add('Mirchi Biryani QA', 15000, 'nonveg')];
+  try {
+    let a = await ask('I am vegetarian and have only 150 rupees, what can I order tonight?');
+    assert.match(a.reply, /veg, up to ₹150/); assert.match(a.reply, /Veg Fried Rice QA/); assert.doesNotMatch(a.reply, /Paneer Butter Masala QA|Chicken/);
+    a = await ask('can you suggest something spicy that is not biryani?');
+    assert.match(a.reply, /Chicken 65 QA/); assert.match(a.reply, /Chilli Chicken QA/); assert.doesNotMatch(a.reply, /Biryani/);
+    a = await ask('veg food under ₹250'); assert.match(a.reply, /Paneer Butter Masala QA/); assert.doesNotMatch(a.reply, /Chicken/);
+    a = await ask('why should I trust pakka local instead of swiggy for my hostel?');
+    assert.match(a.reply, /No platform fee/); assert.doesNotMatch(a.reply, /swiggy/i);
+  } finally { for (const id of ids) W.db.prepare('DELETE FROM food_items WHERE id=?').run(id); }
+});

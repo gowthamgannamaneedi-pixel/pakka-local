@@ -1303,7 +1303,21 @@
         <button data-act="inbox"><span class="ic">${I('bell')}</span><span><b>Notifications</b><small>Order updates, offers and messages</small></span><span class="chev">${I('chev')}</span></button></div>
       ${mailCard()}${igCard()}
       ${PL.push.card('user')}
-      <button class="btn ghost block mt" data-act="logout">${I('logout')} Sign out</button></div>`; }
+      <button class="btn ghost block mt" data-act="logout">${I('logout')} Sign out</button>
+      <button class="u-delacc" data-act="acc-delete">Delete my account</button></div>`; }
+  // Delete my account: what is wiped and what is kept, then the customer types DELETE (Google Play account-deletion rule)
+  PL.actions['acc-delete'] = async () => { const c = await PL.run(() => PL.api('/api/customer/account/delete')); if (!c) return;
+    if (c.blockers.length) return PL.modal(`<h3>Not yet</h3>${c.blockers.map((b) => `<p>${e(b.text)}</p>`).join('')}<button class="btn block mt" data-act="close-modal">OK</button>`);
+    PL.modal(`<h3>Delete your account?</h3>
+      <p class="small">This permanently deletes your Pakka Local account: your name, mobile number, saved addresses and delivery details, and the devices that get your notifications. You will be signed out.</p>
+      <p class="small mute">Bills of past orders (amounts only, without your name, number or address) are kept as tax and accounting law requires. Signing in again later with the same number starts a new, empty account.</p>
+      <form data-form="acc-delete"><label class="small">Why are you leaving? (optional)<select name="reason"><option value="">Choose…</option><option>I don’t use it any more</option><option>Delivery area doesn’t cover me</option><option>Prices or delivery charges</option><option>Problem with an order</option><option>Privacy</option><option>Other</option></select></label>
+        <label class="small mt2">Type <b>DELETE</b> to confirm<input name="confirm" autocomplete="off" autocapitalize="characters" required></label>
+        <button class="btn danger block mt" type="submit">Delete my account</button><button class="btn ghost block mt2" type="button" data-act="close-modal">Keep my account</button></form>`); };
+  PL.forms['acc-delete'] = async (f) => { const d = PL.form(f); if (d.confirm.trim().toUpperCase() !== 'DELETE') return PL.toast('Type DELETE to confirm', 'bad');
+    const r = await PL.run(() => PL.post('/api/customer/account/delete', { confirm: d.confirm, reason: d.reason })); if (!r) return;
+    try { PL.track && PL.track.stop(); if (PL.push) await PL.push.disable(); } catch {}
+    await PL.closeModalAsync(); PL.stopAll(); PL.clearSession(); PL.toast('Your account has been deleted'); PL.boot(); };
   PL.actions['name-edit'] = () => PL.modal(`<h3>Your name</h3><form data-form="name-change"><input name="name" maxlength="60" required autocomplete="name"><button class="btn block mt" type="submit">Save</button></form>`);
   PL.forms['name-change'] = async (f) => { const name = PL.form(f).name.trim(); const r = await PL.run(() => PL.post('/api/auth/name', { name }), 'Name saved'); if (!r) return;
     const s = PL.session(); if (s) { s.user = { ...s.user, ...r.user }; PL.setSession(s); } await PL.closeModalAsync(); PL.rerender(); };

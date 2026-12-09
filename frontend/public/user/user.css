@@ -1508,3 +1508,7 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 .u-tkimg{display:block;max-width:180px;border-radius:10px;margin-top:6px}
 @keyframes pl-ihup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}@keyframes pl-ihfade{from{opacity:0}}@keyframes pl-ihin{from{opacity:0;transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){.u-ihsheet,.u-ihdim,.u-ihans{animation:none}}
+
+/* Account: a quiet "Delete my account" link under Sign out */
+.u-delacc{display:block;margin:18px auto 4px;background:none;border:0;color:var(--mute,#6b7280);font-size:13px;text-decoration:underline;padding:8px 12px;min-height:40px;cursor:pointer}
+.u-delacc:hover{color:var(--bad)}

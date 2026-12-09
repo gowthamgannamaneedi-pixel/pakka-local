@@ -1,6 +1,7 @@
 // Public contact and policy pages, rendered on the server as plain HTML (no login, no JavaScript needed). The customer app
 // (/user/, open to guests) shows the restaurants, menus and prices; these pages carry the address, phone, e-mail and policies.
 import { Router } from 'express';
+import { config } from '../config.js';
 
 // business details shown on every page (must match the payment-gateway KYC)
 export const BUSINESS = {
@@ -16,7 +17,7 @@ const e = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 const YEAR = () => new Date().getFullYear();
 
 const NAV = [['/user/', 'Home'], ['/contact', 'Contact'], ['/user/', 'Order now']];
-const POLICIES = [['/terms', 'Terms & conditions'], ['/privacy', 'Privacy policy'], ['/refund-policy', 'Refund & cancellation'], ['/delivery-policy', 'Delivery policy']];
+const POLICIES = [['/terms', 'Terms & conditions'], ['/privacy', 'Privacy policy'], ['/refund-policy', 'Refund & cancellation'], ['/delivery-policy', 'Delivery policy'], ['/delete-account', 'Delete account']];
 
 function page({ title, desc, path, body }) {
   const b = BUSINESS;
@@ -56,14 +57,42 @@ const PAGES = {
 <h2>Liability</h2><p>Restaurants are responsible for the food they prepare, including ingredients and allergens. If something is wrong with your order, contact us and we will help resolve it.</p>
 <h2>Changes</h2><p>We may update these terms; the latest version is always on this page.</p>
 <h2>Contact</h2>${contactLines()}`),
-  '/privacy': () => doc('/privacy', 'Privacy policy', 'How Pakka Local collects and uses your information.', `
-<p>This policy explains what information ${e(BUSINESS.name)} collects and how we use it.</p>
-<h2>What we collect</h2><ul><li>Your name and mobile number (to sign you in and contact you about orders).</li><li>Delivery addresses and, if you allow it, your location (to deliver your order and calculate the delivery charge).</li><li>Order and payment status (we do not store your card or UPI PIN; payments are handled by the payment provider).</li><li>Messages you send to our support team.</li></ul>
-<h2>How we use it</h2><p>To take and deliver your orders, share the needed details with the restaurant and delivery partner for your order, send order updates, process refunds, provide support and keep the service secure.</p>
-<h2>Sharing</h2><p>We share only what is needed with the restaurant and delivery partner handling your order, and with service providers (payments, SMS, e-mail, hosting). We do not sell your personal information.</p>
-<h2>Your choices</h2><p>You can update your name and addresses in the app, turn off promotional notifications, or ask us to delete your account by writing to <a href="mailto:${e(BUSINESS.email)}">${e(BUSINESS.email)}</a>.</p>
-<h2>Security</h2><p>We use secure connections (HTTPS) and limit access to personal data to people who need it.</p>
+  '/privacy': () => doc('/privacy', 'Privacy policy', 'How Pakka Local collects, uses, shares and deletes your information.', `
+<p>This policy explains what information ${e(BUSINESS.name)} (the website pakkalocal.online and the Pakka Local Android app) collects, why, who it is shared with, and how you can delete it. Last updated: 9 December 2026.</p>
+<h2>What we collect</h2><ul>
+<li><b>Name and mobile number</b>: to sign you in with a one-time code sent by SMS, and to contact you about your orders.</li>
+<li><b>Delivery addresses</b>: the place you choose (for example a hostel or PG on our list) and the details you add (building, room, landmark, instructions).</li>
+<li><b>Location</b>: only if you allow it, your phone’s precise location when you choose “use my location” for a delivery address, to deliver there and calculate the delivery charge. We do not track your location in the background.</li>
+<li><b>Orders and payments</b>: what you order, amounts, and payment and refund status. Card numbers, UPI PINs and bank passwords are never seen or stored by us; payments are handled by the payment provider. For a refund to UPI, the UPI ID you give us.</li>
+<li><b>Messages and photos</b>: what you send to our support team or the help assistant, and photos you attach to a complaint.</li>
+<li><b>Ratings</b> you give to orders, and your e-mail address if you add one for receipts.</li>
+<li><b>Device and notification data</b>: a notification token so we can send order updates to your device, and basic technical logs (such as IP address and time) to keep the service secure.</li></ul>
+<p>We do not use advertising IDs, we do not show ads, and we do not use third-party analytics or tracking.</p>
+<h2>How we use it</h2><p>To take and deliver your orders, share the needed details with the restaurant and delivery partner handling your order, send order updates, process refunds, answer support requests, prevent fraud and keep the service secure. We may also send you offers from Pakka Local as app notifications; you can turn notifications off in your phone’s settings.</p>
+<h2>Sharing</h2><p>We do not sell your personal information. We share only what is needed:</p><ul>
+<li>With the <b>restaurant</b> and the <b>delivery partner</b> handling your order: your name, the delivery place and details, and a way to reach you about that order.</li>
+<li>With <b>service providers</b> who work for us: payments (Razorpay, PhonePe), SMS for sign-in codes, e-mail, push notifications (Google Firebase Cloud Messaging / web push), maps and routing (to measure distances and show the route), and hosting (Hostinger).</li>
+<li>With the <b>AI service</b> behind the help assistant (Groq), when the built-in answers can’t help: only the text of your question and the order facts needed to answer it (such as status and amount). Your name, mobile number and address are never sent.</li>
+<li>When the law requires it.</li></ul>
+<h2>Security</h2><p>All data is sent over encrypted connections (HTTPS). Access to personal data is limited to the people who need it, and admin access is protected by a second sign-in step.</p>
+<h2>Keeping and deleting your data</h2><p>You can <b>delete your account yourself</b>: in the app open <b>Account → Delete my account</b>. If you no longer have the app, open <a href="/delete-account">pakkalocal.online/delete-account</a> for the steps, or write to <a href="mailto:${e(BUSINESS.email)}">${e(BUSINESS.email)}</a> from anywhere.</p>
+<p>When you delete your account we immediately delete your name, mobile number, e-mail, saved addresses, delivery details and location, refund UPI details and notification devices, and sign you out everywhere. The bills of past orders (items and amounts, without your name, number or address) and support conversations are kept as long as tax, accounting and dispute rules require. Security logs (times, IP addresses and an account number, without your name or mobile number) are kept to protect the service.</p>
+<p>While you keep your account, you can change your name in the app at any time.</p>
+<h2>Children</h2><p>Pakka Local is not meant for children under 13, and we do not knowingly collect their information.</p>
+<h2>Changes</h2><p>If we change this policy we update this page and the date above.</p>
 <h2>Contact</h2>${contactLines()}`),
+  '/delete-account': () => doc('/delete-account', 'Delete your Pakka Local account', 'How to delete your Pakka Local account and data.', `
+<p>You can delete your ${e(BUSINESS.name)} account and personal data at any time, from the Android app or this website. You don’t need to reinstall the app.</p>
+<h2>Steps</h2><ol>
+<li>Open the Pakka Local app, or <a href="/user/#/account">pakkalocal.online/user</a> in any browser.</li>
+<li>Sign in with your mobile number (we send a one-time code by SMS).</li>
+<li>Go to <b>Account</b> and tap <b>Delete my account</b> at the bottom.</li>
+<li>Type <b>DELETE</b> and confirm. Your account is deleted at once.</li></ol>
+<p>Can’t sign in any more (for example you lost the number)? E-mail <a href="mailto:${e(BUSINESS.email)}?subject=Delete%20my%20account">${e(BUSINESS.email)}</a> from your e-mail with the mobile number of the account. We confirm it is yours and delete it within 7 days.</p>
+<h2>What is deleted</h2><ul><li>Your name, mobile number and e-mail</li><li>Saved addresses, delivery details and location</li><li>UPI details given for refunds</li><li>Notification devices; you are signed out everywhere</li></ul>
+<h2>What is kept, and why</h2><ul><li>Bills of past orders (items and amounts only, without your name, number or address) and support conversations, as long as tax, accounting and dispute rules require.</li><li>Security logs (times, IP addresses and an account number, without your name or mobile number).</li></ul>
+<p>An order still on its way, or a refund we are still paying you, must finish first; the app tells you if that is the case.</p>
+<p>See also our <a href="/privacy">privacy policy</a>.</p>`),
   '/refund-policy': () => doc('/refund-policy', 'Refund &amp; cancellation policy', 'Refund and cancellation policy of Pakka Local.', `
 <h2>Cancellations</h2><p>Because restaurants start preparing food as soon as an order is paid, customers cannot cancel an order themselves. If you have a problem, contact us right away through Help &amp; support in the app, by phone or by e-mail, and we will review it.</p>
 <p>An order may be cancelled by the restaurant (for example, if an item is unavailable) or by ${e(BUSINESS.name)} (for example, if it cannot be delivered).</p>
@@ -109,7 +138,7 @@ ${areas.length ? `<h2>Areas we deliver to</h2><ul>${areas.map((a) => `<li>Food d
 function sitemap(db) {
   const today = new Date().toISOString().slice(0, 10);
   const urls = [[`${SITE}/user/`, 'daily', '1.0', today],
-    [`${SITE}/contact`, null, '0.6'], ...['/terms', '/privacy', '/refund-policy', '/delivery-policy'].map((p) => [SITE + p, null, '0.4'])];
+    [`${SITE}/contact`, null, '0.6'], ...['/terms', '/privacy', '/refund-policy', '/delivery-policy', '/delete-account'].map((p) => [SITE + p, null, '0.4'])];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, f, p, d]) => `  <url><loc>${e(u)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}${f ? `<changefreq>${f}</changefreq>` : ''}<priority>${p}</priority></url>`).join('\n')}\n</urlset>\n`;
 }
 
@@ -117,6 +146,9 @@ export function siteRoutes(db, { googleVerify = '' } = {}) {
   const r = Router();
   const send = (res, html) => res.set('Cache-Control', 'public, max-age=300').type('html').send(html);
   for (const [p, fn] of Object.entries(PAGES)) r.get(p, (req, res) => send(res, fn()));
+  // Digital Asset Links: proves the Pakka Local Android app belongs to this site, so it opens full screen (no browser bar)
+  r.get('/.well-known/assetlinks.json', (req, res) => res.set('Cache-Control', 'public, max-age=3600').json([{ relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: config.play.packageName, sha256_cert_fingerprints: config.play.sha256 } }]));
   if (db) {
     // Owner's choice (6 Dec 2026): no separate web pages for restaurants or areas; old links and Google results open the app.
     const toApp = (res, hash = '') => res.set('Cache-Control', 'public, max-age=300').redirect(301, `/user/${hash}`);
