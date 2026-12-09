@@ -57,7 +57,7 @@
     let bad = 0; layer.on && layer.on('tileerror', () => { if (++bad === 4) { const n = document.createElement('div'); n.className = 'small'; n.style.cssText = 'position:absolute;z-index:500;left:8px;right:8px;top:8px;padding:6px 10px;border-radius:8px;background:#fff;color:#8a1c1c'; n.textContent = 'Map images are not loading. Positions and status are still correct.'; el.appendChild(n); } });
     const marks = {}; let fitted = '';
     const lines = {};
-    return { map, put(key, lat, lng, color, title, big, heading) { let m = marks[key]; const hd = Number.isFinite(heading) ? Math.round(heading / 10) * 10 : null, sig = color + '|' + hd, ic = () => (big ? riderIcon(color, hd) : dropIcon());
+    return { map, put(key, lat, lng, color, title, big, heading, kind) { let m = marks[key]; const hd = Number.isFinite(heading) ? Math.round(heading / 10) * 10 : null, sig = color + '|' + hd, ic = () => (big ? riderIcon(color, hd) : kind === 'shop' ? shopIcon() : dropIcon());
         if (!m) { m = marks[key] = L.marker([lat, lng], { icon: ic(), keyboard: false, riseOnHover: true, zIndexOffset: big ? 500 : 0 }).addTo(map); m._c = sig; }
         m.setLatLng([lat, lng]); if (m._c !== sig) { m.setIcon(ic()); m._c = sig; } if (title) { m.unbindTooltip(); m.bindTooltip(title); } },
       // road route from the delivery partner to the drop-off (points from the server's routing service); no route = no line
@@ -94,6 +94,8 @@
     <path d="M25 30L36 31L40 40" stroke="#2b3a66" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     <circle cx="29.5" cy="10" r="7" fill="url(#plr-hel)" stroke="#fff" stroke-width=".9"/><path d="M31 6.5Q37 8 36.5 12L31.5 12Z" fill="#1d2230"/><ellipse cx="27" cy="7" rx="2.6" ry="1.4" fill="#fff" opacity=".75"/></svg>`;
   const riderIcon = (color, heading) => L.divIcon({ className: `pl-mk pl-mk-rider pl-mk-b${heading != null && heading > 180 && heading < 360 ? ' west' : ''}`, html: `<span class="gl" style="--c:${color}"></span><span class="bd">${RIDER}</span>`, iconSize: [64, 56], iconAnchor: [32, 50], tooltipAnchor: [0, -44] });
+  const SHOP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l1-5h14l1 5M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>';
+  const shopIcon = () => L.divIcon({ className: 'pl-mk pl-mk-drop pl-mk-shop', html: `<span class="pin">${SHOP}</span>`, iconSize: [32, 40], iconAnchor: [16, 38], tooltipAnchor: [0, -36] });
   const dropIcon = () => L.divIcon({ className: 'pl-mk pl-mk-drop', html: `<span class="pin">${HOME}</span>`, iconSize: [32, 40], iconAnchor: [16, 38], tooltipAnchor: [0, -36] });
   const live = (el, fn, ms, admin) => { if (!el || el._pl) return; el._pl = true; let m; const run = async () => { if (!document.body.contains(el)) return clearInterval(iv); if (m === undefined) m = await makeMap(el, admin); if (!document.hidden) fn(m); }; const iv = setInterval(run, ms); run(); };
 
@@ -112,6 +114,24 @@
     if (d.route && d.state !== 'offline') { m.line('route', d.route.coords, COLORS[d.state]); keys.push('route'); }
     m.keep(keys); m.fit(); if (d.rider && d.state === 'live' && !m.map.getBounds().pad(-0.15).contains([d.rider.lat, d.rider.lng])) m.map.panTo([d.rider.lat, d.rider.lng], { animate: true });      // follow the rider only when near the edge
   }, 5000); };
+
+  // admin order page: this order's delivery partner, live, with the restaurant and the drop-off (only while the order is active and has a rider)
+  T.adminOrderCard = (o) => (o.rider_id && ['ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status) ? `<div class="card"><div class="row between"><h3>Delivery partner location</h3><span class="chip" id="aotst">Checking…</span></div><div id="aotmap" data-id="${o.id}" style="height:280px;border-radius:12px;margin-top:10px;overflow:hidden;background:#eee9df"></div><div class="small mute mt2" id="aotnote"></div></div>` : '');
+  T.adminOrderMount = () => { const el = PL.$('#aotmap'); live(el, async (m) => {
+    let d; try { d = await PL.api('/api/tracking/admin/orders/' + el.dataset.id); } catch { return; }
+    const st = PL.$('#aotst'), note = PL.$('#aotnote'); if (!st) return;
+    if (!d.tracking) { st.textContent = 'Not tracking'; st.className = 'chip'; note.textContent = 'This order is no longer with a delivery partner.'; return; }
+    st.textContent = T.label(d.state, d.age_sec); st.className = 'chip ' + ({ live: 'ok', stale: 'warn' }[d.state] || '');
+    const at = d.location?.accuracy_m ? ` · accurate to about ${Math.round(d.location.accuracy_m)} m` : '';
+    note.innerHTML = d.location ? `<b>${e(d.rider.name)}</b> · ${d.status === 'PICKED_UP' ? 'on the way to the customer' : 'heading to the restaurant'}${at}. Updates every few seconds. <a href="https://www.google.com/maps?q=${d.location.lat},${d.location.lng}" target="_blank" rel="noopener">Open in Google Maps</a>`
+      : `<b>${e(d.rider.name)}</b>'s phone has not sent a location yet. It appears once the Pakka Rider app shares it.`;
+    if (!m) return; const keys = [];
+    if (d.location) { m.put('rider', d.location.lat, d.location.lng, COLORS[d.state], `${d.rider.name} · ${T.label(d.state, d.age_sec)}`, true, d.location.heading); keys.push('rider'); }
+    if (d.pickup && d.status !== 'PICKED_UP') { m.put('shop', d.pickup.lat, d.pickup.lng, '#d4500f', 'Restaurant', false, null, 'shop'); keys.push('shop'); }
+    if (d.destination?.lat != null) { m.put('dest', d.destination.lat, d.destination.lng, '#d4500f', 'Drop-off'); keys.push('dest'); }
+    if (d.route) { m.line('route', d.route, COLORS[d.state]); keys.push('route'); }
+    m.keep(keys); m.fit();
+  }, 5000, true); };
 
   // admin: all active deliveries
   T.adminMount = () => { const el = PL.$('#admap'); live(el, async (m) => {

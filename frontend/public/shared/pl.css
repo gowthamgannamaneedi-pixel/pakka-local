@@ -523,6 +523,7 @@ body.p-admin .tbl td .btn.sm{white-space:nowrap}
 .pl-mk-rider .ring{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--c) 22%,transparent);animation:pl-pulse 2s ease-out infinite}
 .pl-mk-rider .core{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .pl-mk-drop .pin{display:grid;place-items:center;width:32px;height:32px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--brand);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3)}.pl-mk-drop .pin svg{transform:rotate(45deg)}
+.pl-mk-shop .pin{background:#1d2230}
 
 /* ---------- motion ---------- */
 @keyframes up{from{transform:translateY(40px);opacity:0}}

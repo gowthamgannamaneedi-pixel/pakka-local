@@ -20,5 +20,11 @@ export function trackingRoutes(db) {
     // road route for each delivery on its way to the customer (same cache as the customer map, so no extra lookups per viewer)
     for (const x of list) if (x.status === 'PICKED_UP' && x.location && x.destination?.lat != null && ['live', 'stale'].includes(x.state)) { const rt = await liveRoute(x.id, x.location, x.destination); x.route = rt ? rt.coords : null; }
     res.json({ deliveries: list, free: adminFree(db), live_sec: LIVE_SEC, stale_sec: STALE_SEC }); }));
+  // one order (admin order page): where its delivery partner is now, the restaurant and the drop-off
+  r.get('/admin/orders/:id', auth, requireRole('admin'), wrapA(async (req, res) => { const id = Number(req.params.id);
+    const x = Number.isInteger(id) ? adminActive(db).find((o) => o.id === id) : null; if (!x) return res.json({ tracking: false });
+    const p = db.prepare('SELECT r.pickup_lat AS lat, r.pickup_lng AS lng FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=?').get(id);
+    if (x.status === 'PICKED_UP' && x.location && x.destination?.lat != null && ['live', 'stale'].includes(x.state)) { const rt = await liveRoute(x.id, x.location, x.destination); x.route = rt ? rt.coords : null; }
+    res.json({ tracking: true, ...x, pickup: p && p.lat != null ? { lat: p.lat, lng: p.lng } : null }); }));
   return r;
 }

@@ -106,6 +106,13 @@ test('admin map lists active deliveries only; other roles are refused', async ()
   const a = (await call('GET', '/api/tracking/admin/active', null, S.admin)).body.deliveries;
   assert.equal(a.length, 1); assert.equal(a[0].order_code, S.o1.code); assert.equal(a[0].location.lat, 17.393); assert.equal(a[0].rider.id, S.rdId1);
   const cfg = await call('GET', '/api/tracking/config', null, S.cust); assert.equal(cfg.status, 200); assert.ok('tile_url' in cfg.body);
+  // one order's delivery partner, for the admin order page
+  for (const t of [S.cust, S.rd1, S.restA]) assert.equal((await call('GET', `/api/tracking/admin/orders/${S.o1.id}`, null, t)).status, 403);
+  const one = (await call('GET', `/api/tracking/admin/orders/${S.o1.id}`, null, S.admin)).body;
+  assert.equal(one.tracking, true); assert.equal(one.order_code, S.o1.code); assert.equal(one.rider.id, S.rdId1); assert.ok(one.rider.name); assert.equal(one.location.lat, 17.393);
+  assert.equal(one.state, 'live'); assert.ok(one.destination); assert.ok('pickup' in one);
+  assert.deepEqual((await call('GET', '/api/tracking/admin/orders/999999', null, S.admin)).body, { tracking: false });
+  assert.deepEqual((await call('GET', '/api/tracking/admin/orders/abc', null, S.admin)).body, { tracking: false });
   assert.equal((await call('GET', '/api/tracking/config')).status, 401);
 });
 
@@ -117,6 +124,7 @@ test('tracking stops at delivery: updates refused, position forgotten, customer 
   assert.equal(db.prepare('SELECT COUNT(*) FROM rider_locations').pluck().get(), 0);
   const v = (await call('GET', `/api/tracking/orders/${S.o1.code}`, null, S.cust)).body; assert.equal(v.tracking, false); assert.equal(v.rider, undefined);
   assert.equal((await call('GET', '/api/tracking/admin/active', null, S.admin)).body.deliveries.length, 0);
+  assert.equal((await call('GET', `/api/tracking/admin/orders/${S.o1.id}`, null, S.admin)).body.tracking, false);   // delivered: no location shown
 });
 
 test('an admin-cancelled delivery also ends tracking', async () => {
