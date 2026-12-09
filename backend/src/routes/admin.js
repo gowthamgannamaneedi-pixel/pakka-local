@@ -228,9 +228,9 @@ export function adminRoutes(db) {
   // orders
   // q searches every order (code, restaurant, customer name or mobile), not only the latest 100
   r.get('/orders', (req, res) => { const st = req.query.status ? String(req.query.status) : '', q = String(req.query.q || '').trim().slice(0, 60), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    res.json({ orders: db.prepare(`SELECT o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name,w.name AS rider_name,w.phone AS rider_phone FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id
-    WHERE ${st ? 'o.status=?' : "o.status NOT IN ('PAYMENT_PENDING')"} ${q ? `AND (${['o.order_code', 'r.name', 'o.customer_name', 'o.customer_phone', 'w.name', 'w.phone'].map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})` : ''} ORDER BY o.id DESC LIMIT 100`)
-      .all(...(st ? [st] : []), ...(q ? [like, like, like, like, like, like] : [])) }); });
+    res.json({ orders: db.prepare(`SELECT o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name,COALESCE(NULLIF((SELECT legal_name FROM riders WHERE user_id=w.id),''), w.name) AS rider_name,w.phone AS rider_phone FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id
+    WHERE ${st ? 'o.status=?' : "o.status NOT IN ('PAYMENT_PENDING')"} ${q ? `AND (${['o.order_code', 'r.name', 'o.customer_name', 'o.customer_phone', 'w.name', '(SELECT legal_name FROM riders WHERE user_id=w.id)', 'w.phone'].map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})` : ''} ORDER BY o.id DESC LIMIT 100`)
+      .all(...(st ? [st] : []), ...(q ? [like, like, like, like, like, like, like] : [])) }); });
   // Read-only customer directory for the admin portal (no actions; order totals count delivered orders only).
   r.get('/customers', (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
@@ -246,10 +246,10 @@ export function adminRoutes(db) {
     const o = db.prepare('SELECT * FROM orders WHERE order_code=?').get(String(req.params.code).trim().toUpperCase());
     if (!o) return res.status(404).json({ error: 'No order found with that ID.' });
     res.json({ order: o, restaurant: db.prepare('SELECT id,name,address,phone FROM restaurants WHERE id=?').get(o.restaurant_id),
-      rider: o.rider_id ? db.prepare('SELECT u.name,u.phone,r.vehicle_reg_no FROM users u JOIN riders r ON r.user_id=u.id WHERE u.id=?').get(o.rider_id) : null,
+      rider: o.rider_id ? db.prepare("SELECT COALESCE(NULLIF(r.legal_name,''),u.name) AS name,u.phone,r.vehicle_reg_no FROM users u JOIN riders r ON r.user_id=u.id WHERE u.id=?").get(o.rider_id) : null,
       items: db.prepare('SELECT * FROM order_items WHERE order_id=?').all(o.id), payment: db.prepare('SELECT provider,merchant_order_id,provider_txn_id,status,amount_paise FROM payments WHERE order_id=?').get(o.id),
       refund: db.prepare('SELECT id,status,amount_paise,reason FROM refunds WHERE order_id=?').get(o.id) || null,
-      events: db.prepare('SELECT e.event_type,e.actor_role,e.actor_user_id,e.metadata,e.created_at,u.name AS actor_name FROM order_events e LEFT JOIN users u ON u.id=e.actor_user_id WHERE order_id=? ORDER BY e.id').all(o.id),
+      events: db.prepare("SELECT e.event_type,e.actor_role,e.actor_user_id,e.metadata,e.created_at,COALESCE(NULLIF(rd.legal_name,''),u.name) AS actor_name FROM order_events e LEFT JOIN users u ON u.id=e.actor_user_id LEFT JOIN riders rd ON rd.user_id=e.actor_user_id AND e.actor_role='rider' WHERE e.order_id=? ORDER BY e.id").all(o.id),
       // how fast the offer reached each delivery partner after the restaurant accepted
       offer_times: (() => { const acc = db.prepare("SELECT created_at FROM order_events WHERE order_id=? AND event_type='RESTAURANT_ACCEPTED' ORDER BY id LIMIT 1").pluck().get(o.id);
         return db.prepare('SELECT u.name, a.status, a.offered_at, a.responded_at, a.reason FROM rider_assignments a JOIN users u ON u.id=a.rider_id WHERE a.order_id=? ORDER BY a.offered_at').all(o.id)

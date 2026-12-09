@@ -13,7 +13,7 @@ export function liveBoard(db, now = Date.now()) {
   const mins = (t) => Math.max(0, Math.floor((now - Date.parse(t)) / 60_000));
   const orders = db.prepare(`SELECT o.id, o.order_code, o.status, o.total_paise, o.created_at, o.eta_at, o.customer_name, o.customer_phone, o.rider_id,
       r.name AS restaurant, COALESCE(NULLIF(r.phone,''), (SELECT u.phone FROM restaurant_users ru JOIN users u ON u.id=ru.user_id WHERE ru.restaurant_id=r.id AND u.active=1 ORDER BY u.id LIMIT 1)) AS restaurant_phone,
-      w.name AS rider, w.phone AS rider_phone,
+      COALESCE(NULLIF((SELECT legal_name FROM riders WHERE user_id=w.id),''), w.name) AS rider, w.phone AS rider_phone,
       COALESCE(${ev('PAYMENT_SUCCESS')}, o.created_at) AS placed_at, ${ev('RESTAURANT_ACCEPTED')} AS accepted_at, ${ev('FOOD_READY')} AS ready_at, ${ev('PICKED_UP')} AS picked_at
     FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id WHERE o.status IN ${ACTIVE} ORDER BY o.id`).all();
   const items = db.prepare('SELECT name, qty FROM order_items WHERE order_id=? ORDER BY id');

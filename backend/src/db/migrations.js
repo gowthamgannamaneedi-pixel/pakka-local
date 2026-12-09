@@ -894,5 +894,24 @@ END;`
     // "Get help" on an order: a customer may add one photo to a problem report (kept private: admins and that customer only)
     id: 'p47_001_support_photo',
     sql: `ALTER TABLE support_messages ADD COLUMN image_path TEXT;`
+  },
+  {
+    // Riders who signed up without a name have it only on their application (legal_name), so screens that show the
+    // account name saw a blank ("rider" in the admin timeline, an empty name for restaurants and customers).
+    // Fill a blank account name from the full name, now and whenever the application name is saved. Never overwrites a name.
+    id: 'p48_001_rider_account_name',
+    sql: `UPDATE users SET name = (SELECT TRIM(r.legal_name) FROM riders r WHERE r.user_id = users.id)
+  WHERE role = 'rider' AND TRIM(COALESCE(name, '')) = ''
+    AND TRIM(COALESCE((SELECT r.legal_name FROM riders r WHERE r.user_id = users.id), '')) <> '';
+CREATE TRIGGER IF NOT EXISTS trg_rider_name_fill_ins AFTER INSERT ON riders
+  WHEN TRIM(COALESCE(NEW.legal_name, '')) <> ''
+BEGIN
+  UPDATE users SET name = TRIM(NEW.legal_name) WHERE id = NEW.user_id AND TRIM(COALESCE(name, '')) = '';
+END;
+CREATE TRIGGER IF NOT EXISTS trg_rider_name_fill_upd AFTER UPDATE OF legal_name ON riders
+  WHEN TRIM(COALESCE(NEW.legal_name, '')) <> ''
+BEGIN
+  UPDATE users SET name = TRIM(NEW.legal_name) WHERE id = NEW.user_id AND TRIM(COALESCE(name, '')) = '';
+END;`
   }
 ];
