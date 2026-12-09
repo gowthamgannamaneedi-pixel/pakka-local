@@ -17,6 +17,8 @@ test('Gen Z by default: casual wording and emoji, same facts', async () => {
   a = await ask('platform fee'); assert.match(a.reply, /^No platform fee, no packaging charge, no convenience fee\. Fr 💯/);
   a = await ask('my food came cold and very late, what can i do'); assert.match(a.reply, /^Ugh, sorry about that 😩/); assert.equal(a.handoff, 'Order issue');
   a = await ask('how do i delete my account'); assert.match(a.reply, /Delete my account/);
+  for (const q of ['do your restaurants use fresh oil and keep the kitchen clean? i care about hygiene a lot', 'i have a peanut allergy', 'is there msg in the food']) {
+    a = await ask(q); assert.match(a.reply, /can’t promise details like the oil/, q); assert.equal(a.ai, undefined, q); }
   // a live order: the order code and status line stay exactly as they are
   const o = await W.paidOrder(); a = await ask('where is my order'); assert.ok(a.reply.includes(o.order_code), a.reply);
 });
