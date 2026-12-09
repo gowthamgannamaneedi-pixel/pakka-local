@@ -11,6 +11,12 @@ For questions it cannot answer, it can ask a free open-source AI model (Meta's L
 4. Open Help in the customer app and ask something unusual (e.g. "do you deliver to the bus stop?").
    An AI answer shows the note "AI answer · it can make mistakes".
 
+## It stays on topic
+- Poems, code, homework, recipes, news, politics, "ignore your rules" tricks and general questions are refused before the AI is asked.
+- A question must be about Pakka Local (orders, food, delivery, payments, the app) or be a short follow-up in such a chat.
+- The AI is told to answer only from the facts it is given and to reply OUT_OF_SCOPE otherwise.
+- Every AI reply is checked: any price or order code not in the facts, a link, code, or another food app name means it is not shown (the built-in answer is shown instead).
+
 ## What it sends
 The question, the last few chat lines, and order facts (order code, restaurant, items, totals, status), open restaurants
 and matching dishes with prices. Never the customer's name, phone number or address.

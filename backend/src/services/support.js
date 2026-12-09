@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { iso, notify, notifyAdmins, serviceArea } from './core.js';
 import { availability } from './hours.js';
-import { aiAnswer, aiEnabled } from './aiHelp.js';
+import { aiAnswer, aiEnabled, onTopic, offTask, OFF_TOPIC } from './aiHelp.js';
 
 // ---------- the assistant comes first ----------
 // A ticket can only be opened with a pass the assistant gives after the customer says its answer did not solve the problem.
@@ -245,12 +245,18 @@ export function assistant(db, user, raw) {
 // The built-in answer first; when it has nothing (or the customer is in a conversation it can't follow), the free AI model
 // answers from the facts below. Without AI_API_KEY, or if the service fails, the built-in answer is returned unchanged.
 export async function assistantSmart(db, user, raw, history) {
+  if (offTask(raw)) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };      // poems, code, homework, tricks: never
   const base = assistant(db, user, raw);
   if (!base.fallback || !aiEnabled()) { const { fallback, ...r } = base; return r; }
   const hist = (Array.isArray(history) ? history : []).filter((h) => h && typeof h.body === 'string' && ['me', 'bot'].includes(h.from)).slice(-6).map((h) => ({ from: h.from, body: h.body.slice(0, 500) }));
-  const text = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) });
   const { fallback, ...r } = base;
-  return text ? { reply: text, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true } : r;
+  // off-topic questions never reach the AI
+  const names = db.prepare("SELECT name FROM restaurants WHERE approved=1 AND admin_visible=1 UNION SELECT name FROM food_items WHERE deleted=0 AND available=1").pluck().all()
+    .flatMap((n) => n.toLowerCase().split(/[^a-z0-9]+/)).filter((w) => w.length >= 4);
+  if (!onTopic(raw, hist, names)) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };
+  const out = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) });
+  if (out?.off) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }] };
+  return typeof out === 'string' ? { reply: out, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true } : r;
 }
 // Facts the model may use: this customer's recent orders and refunds, open kitchens, and dishes matching the question.
 // No name, phone number or address.
