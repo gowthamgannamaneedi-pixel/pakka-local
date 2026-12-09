@@ -23,9 +23,11 @@ const sent = [], fail = {};
 setPushSender(async (s, payload) => { if (fail[s.endpoint]) throw Object.assign(new Error('push error'), { statusCode: fail[s.endpoint] }); sent.push({ endpoint: s.endpoint, ...JSON.parse(payload) }); });
 const pushesFor = (ep) => sent.filter((x) => x.endpoint === `https://push.example/${ep}`);
 const S = {}, HYD = { lat: 17.385, lng: 78.4867 };
-const place = async (rid = S.ridA, item = S.itemA, cust = S.cust) => { const o = await call('POST', '/api/customer/orders', { restaurant_id: rid, items: [{ id: item, qty: 1 }], location_id: S.loc }, cust);
+const place = async (rid = S.ridA, item = S.itemA, cust = S.cust) => { db.prepare('UPDATE riders SET is_online=1').run(); const o = await call('POST', '/api/customer/orders', { restaurant_id: rid, items: [{ id: item, qty: 1 }], location_id: S.loc }, cust);
   await call('POST', `/api/customer/payments/sandbox/${o.body.order_code}/complete`, { outcome: 'success' }, cust); return { code: o.body.order_code, id: db.prepare('SELECT id FROM orders WHERE order_code=?').pluck().get(o.body.order_code) }; };
-const toPickedUp = async (o, restTok, riderTok) => { await call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, restTok); assert.equal((await call('POST', `/api/rider/orders/${o.id}/accept`, {}, riderTok)).status, 200);
+const offDuty = () => db.prepare('UPDATE riders SET is_online=0').run(), onDuty = () => db.prepare('UPDATE riders SET is_online=1').run();
+const racc = async (id, tok) => { onDuty(); const r = await call('POST', `/api/rider/orders/${id}/accept`, {}, tok); offDuty(); return r; };
+const toPickedUp = async (o, restTok, riderTok) => { await call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, restTok); assert.equal((await racc(o.id, riderTok)).status, 200);
   await call('POST', `/api/restaurant/orders/${o.id}/ready`, {}, restTok); assert.equal((await call('POST', `/api/rider/orders/${o.id}/pickup`, { otp: derivedOtp('pickup', o.code) }, riderTok)).status, 200); };
 
 test('setup', async () => {
@@ -41,12 +43,14 @@ test('setup', async () => {
 test('location updates: only an authenticated rider with an active delivery; nothing stored otherwise', async () => {
   assert.equal((await call('POST', '/api/tracking/rider/location', HYD)).status, 401);
   for (const t of [S.cust, S.restA, S.admin]) assert.equal((await call('POST', '/api/tracking/rider/location', HYD, t)).status, 403);
-  const r = await call('POST', '/api/tracking/rider/location', HYD, S.rd1);                         // approved + online, but no delivery
+  offDuty();
+  const r = await call('POST', '/api/tracking/rider/location', HYD, S.rd1);                         // approved, offline, no delivery
   assert.equal(r.status, 409); assert.equal(r.body.tracking, false); assert.equal(r.body.code, 'NOT_TRACKING');
   assert.equal(db.prepare('SELECT COUNT(*) FROM rider_locations').pluck().get(), 0);
   S.o1 = await place(); await call('POST', `/api/restaurant/orders/${S.o1.id}/accept`, {}, S.restA);
+  offDuty();
   assert.equal((await call('POST', '/api/tracking/rider/location', HYD, S.rd1)).status, 409);       // offered, not yet claimed: still no tracking
-  assert.equal((await call('POST', `/api/rider/orders/${S.o1.id}/accept`, {}, S.rd1)).status, 200);
+  assert.equal((await racc(S.o1.id, S.rd1)).status, 200);
   const ok = await call('POST', '/api/tracking/rider/location', { ...HYD, accuracy: 12, heading: 90, speed: 4 }, S.rd1);
   assert.equal(ok.status, 200); assert.equal(ok.body.tracking, true);
   assert.equal((await call('POST', '/api/tracking/rider/location', HYD, S.rd2)).status, 409);       // the other rider has no delivery
@@ -126,7 +130,7 @@ test('an admin-cancelled delivery also ends tracking', async () => {
 // ---------------- review corrections: cleanup, stop endpoint, cache headers ----------------
 const locCount = (rid) => db.prepare('SELECT COUNT(*) FROM rider_locations' + (rid ? ' WHERE rider_id=?' : '')).pluck().get(...(rid ? [rid] : []));
 const share = (rid, offset) => assert.equal(recordLocation(db, rid, HYD, Date.now() + offset).ok, true);
-const claimed = async (riderTok) => { const o = await place(); await call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, S.restA); assert.equal((await call('POST', `/api/rider/orders/${o.id}/accept`, {}, riderTok)).status, 200); return o; };
+const claimed = async (riderTok) => { const o = await place(); await call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, S.restA); assert.equal((await racc(o.id, riderTok)).status, 200); return o; };
 
 test('cleanup is immediate and server-side for every way a delivery can end (no screen or request needed)', async () => {
   let o = await claimed(S.rd1); await call('POST', `/api/restaurant/orders/${o.id}/ready`, {}, S.restA);
@@ -140,7 +144,7 @@ test('cleanup is immediate and server-side for every way a delivery can end (no 
 
   o = await claimed(S.rd1); share(S.rdId1, 220_000);                                              // rider removed by admin, order re-offered
   assert.equal((await call('POST', `/api/admin/orders/${o.id}/unassign-rider`, { reauth_password: PW, note: 'Rider unreachable' }, S.admin)).status, 200); assert.equal(locCount(S.rdId1), 0, 'deleted when the rider is unassigned');
-  assert.equal((await call('POST', `/api/rider/orders/${o.id}/accept`, {}, S.rd2)).status, 200); share(S.rdId2, 230_000);      // reassigned to rider 2
+  assert.equal((await racc(o.id, S.rd2)).status, 200); share(S.rdId2, 230_000);      // reassigned to rider 2
   assert.equal(locCount(S.rdId1), 0); assert.equal(locCount(S.rdId2), 1);
   await call('POST', `/api/restaurant/orders/${o.id}/ready`, {}, S.restA); await call('POST', `/api/rider/orders/${o.id}/pickup`, { otp: derivedOtp('pickup', o.code) }, S.rd2);
   const v = (await call('GET', `/api/tracking/orders/${o.code}`, null, S.cust)).body; assert.equal(v.tracking, true); assert.ok(v.rider, 'customer sees the NEW rider only');
@@ -234,4 +238,23 @@ test('test notification: own devices only, needs a subscribed device', async () 
   sent.length = 0; const r = await call('POST', '/api/push/test', {}, S.restB); assert.equal(r.status, 202); assert.equal(r.body.devices, 1);
   await dispatchPush(db);
   assert.equal(pushesFor('restB').filter((x) => x.kind === 'test').length, 1); assert.equal(sent.filter((x) => x.kind === 'test').length, 1);
+});
+
+test('an online rider shares location without a delivery; admin sees them as free; going offline forgets it', async () => {
+  db.prepare('DELETE FROM rider_locations').run(); onDuty();
+  const t = Date.now() + 900_000;
+  assert.equal(recordLocation(db, S.rdId2, { lat: 17.41, lng: 78.41 }, t).ok, true);
+  assert.equal(db.prepare('SELECT order_id FROM rider_locations WHERE rider_id=?').pluck().get(S.rdId2), null);
+  const a = (await call('GET', '/api/tracking/admin/active', null, S.admin)).body;
+  assert.ok(a.free.some((x) => x.rider.id === S.rdId2 && x.location.lat === 17.41));
+  assert.equal(a.free.some((x) => JSON.stringify(x).includes('customer')), false);
+  assert.equal((await call('POST', '/api/rider/online', { online: false }, S.rd2)).status, 200);
+  assert.equal(locCount(S.rdId2), 0);
+  assert.equal(recordLocation(db, S.rdId2, { lat: 17.41, lng: 78.41 }, t + 10_000).code, 'NOT_TRACKING');
+  // a delivery that ends while the rider stays online: position kept, but no longer linked to that order
+  const o = await claimed(S.rd1); onDuty(); share(S.rdId1, 920_000);
+  assert.equal(db.prepare('SELECT order_id FROM rider_locations WHERE rider_id=?').pluck().get(S.rdId1), o.id);
+  assert.equal((await call('POST', `/api/admin/orders/${o.id}/cancel`, { reauth_password: PW, reason: 'Test' }, S.admin)).status, 200);
+  assert.equal(locCount(S.rdId1), 1); assert.equal(db.prepare('SELECT order_id FROM rider_locations WHERE rider_id=?').pluck().get(S.rdId1), null);
+  offDuty(); assert.equal(locCount(S.rdId1), 0);
 });

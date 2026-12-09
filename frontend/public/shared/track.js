@@ -26,7 +26,7 @@
   };
   T.stop = (tellServer = true) => { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); if (tellServer && PL.session()) PL.api('/api/tracking/rider/stop', { method: 'POST' }).catch(() => {}); }      /* ask the server to forget the last position straight away */
     watchId = null; clearInterval(timer); timer = null; latest = null; sentStamp = 0; if (wake) { wake.release().catch(() => {}); wake = null; } set('off'); };
-  // called by the rider portal with the number of assigned, unfinished deliveries
+  // called by the rider portal: above 0 while the rider is online or has an unfinished delivery
   T.sync = (active) => { if (active > 0) { if (watchId === null && T.state !== 'denied' && T.state !== 'unsupported') T.start(); } else if (watchId !== null || T.state === 'denied') { T.stop(); } };
   let hiddenAt = 0;
   // inside the Pakka Rider Android app (1.2+) a native service keeps sharing while the app is in the background
@@ -122,6 +122,8 @@
     for (const x of d.deliveries) { if (x.location) { m.put('r' + x.rider.id, x.location.lat, x.location.lng, COLORS[x.state], `${x.rider.name} · ${x.order_code} · ${T.label(x.state, x.age_sec)}`, true); keys.push('r' + x.rider.id); }
       if (x.destination.lat != null) { m.put('d' + x.id, x.destination.lat, x.destination.lng, '#d4500f', `Drop-off · ${x.order_code}`); keys.push('d' + x.id); }
       if (x.route) { m.line('l' + x.id, x.route, COLORS[x.state]); keys.push('l' + x.id); } }
+    for (const x of d.free || []) { if (keys.includes('r' + x.rider.id)) continue; m.put('r' + x.rider.id, x.location.lat, x.location.lng, COLORS[x.state], `${x.rider.name} · free · ${T.label(x.state, x.age_sec)}`, true, x.location.heading); keys.push('r' + x.rider.id); }
+    if (d.free?.length) list.insertAdjacentHTML('beforeend', `<div class="card"><h3>Online, no delivery (${d.free.length})</h3>${d.free.map((x) => `<div class="row between small" style="padding:6px 0;border-top:1px solid var(--line)"><span><b>${e(x.rider.name)}</b> · <a href="tel:${e(x.rider.phone)}">${e(x.rider.phone)}</a></span><span class="chip ${{ live: 'ok', stale: 'warn', offline: 'bad' }[x.state] || ''}">${e(T.label(x.state, x.age_sec))}</span></div>`).join('')}</div>`);
     m.keep(keys); m.fit();
   }, 5000, true); };
 })();

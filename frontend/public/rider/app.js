@@ -131,7 +131,7 @@
       <div class="r-al-foot">${swipe(o)}${notNow(o, 'r-al-no')}</div></div>`; };
   async function tick() {
     let d; try { d = await PL.api('/api/rider/offers'); } catch { return; }
-    S.last = d; PL.track?.sync?.(d.active.length); nativeSync(); bgCheck();      // share location only while a delivery is assigned
+    S.last = d; PL.track?.sync?.(d.active.length || (S.me?.is_online ? 1 : 0)); nativeSync(); bgCheck();      // share location while online or delivering
     const offers = d.offers.filter((o) => !S.dismissed.has(o.id)); PL.badge('/jobs', d.active.length + offers.length);
     if (S.prevN != null && offers.length > S.prevN) { try { navigator.vibrate?.([250, 120, 250, 120, 250]); } catch {} } S.prevN = offers.length;
     const box = PL.$('#alerts'); if (!box) return;

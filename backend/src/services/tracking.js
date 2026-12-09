@@ -1,6 +1,7 @@
 import { statusNote, getSetting } from './core.js';
 import { liveRoute, cachedRoute } from './liveRoute.js';
-// Priority 2: live rider location. Latest fix only, accepted only from the assigned rider during an active delivery.
+// Live rider location. Latest fix only (no history). Accepted while the rider is online (on duty) or has an active delivery;
+// going offline with nothing to deliver deletes it. Customers still see it only for their own order, between pickup and delivery.
 const ACTIVE = "('ACCEPTED','PREPARING','READY','PICKED_UP')";
 export const LIVE_SEC = 30, STALE_SEC = 180, MIN_INTERVAL_MS = 3000, SEND_EVERY_MS = 7000;
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -10,7 +11,7 @@ const fail = (error, status, code) => ({ error, status, code });
 export const freshness = (row, now = Date.now()) => { if (!row) return { state: 'unavailable', age_sec: null };
   const age = Math.max(0, Math.round((now - Date.parse(row.received_at)) / 1000)); return { state: age <= LIVE_SEC ? 'live' : age <= STALE_SEC ? 'stale' : 'offline', age_sec: age }; };
 // Backstop for the database trigger (migration p2_002): also forgets riders who were deactivated or lost approval. Run by a background job.
-export const purgeLocations = (db) => db.prepare(`DELETE FROM rider_locations WHERE rider_id NOT IN (SELECT rider_id FROM orders WHERE rider_id IS NOT NULL AND status IN ${ACTIVE})
+export const purgeLocations = (db) => db.prepare(`DELETE FROM rider_locations WHERE (rider_id NOT IN (SELECT rider_id FROM orders WHERE rider_id IS NOT NULL AND status IN ${ACTIVE}) AND rider_id NOT IN (SELECT user_id FROM riders WHERE is_online=1))
   OR rider_id NOT IN (SELECT r.user_id FROM riders r JOIN users u ON u.id=r.user_id WHERE u.active=1 AND r.verification_status NOT IN ('suspended','rejected'))`).run().changes;
 const purge = purgeLocations;
 // The rider's own "stop sharing". The rider id always comes from the session, so one rider can never remove another's position.
@@ -20,13 +21,13 @@ export function stopSharing(db, riderId) {
 }
 
 export function recordLocation(db, riderId, b = {}, now = Date.now()) {
-  const r = db.prepare('SELECT r.verification_status, u.active FROM riders r JOIN users u ON u.id=r.user_id WHERE r.user_id=?').get(riderId);
+  const r = db.prepare('SELECT r.verification_status, r.is_online, u.active FROM riders r JOIN users u ON u.id=r.user_id WHERE r.user_id=?').get(riderId);
   // Any verification state may share location for a delivery it already holds (e.g. an agent placed under re-verification
   // mid-delivery must still be trackable); the assignment check below is the real gate. Suspended/rejected cannot.
   if (!r || !r.active || ['suspended', 'rejected'].includes(r.verification_status)) return fail('Your account cannot share location.', 403, 'NOT_ALLOWED');
   const mine = db.prepare(`SELECT id, status FROM orders WHERE rider_id=? AND status IN ${ACTIVE} ORDER BY (status='PICKED_UP') DESC, id`).all(riderId);
-  if (!mine.length) { db.prepare('DELETE FROM rider_locations WHERE rider_id=?').run(riderId);            // delivery finished or reassigned: stop and forget
-    return fail('No active delivery. Location sharing is off.', 409, 'NOT_TRACKING'); }
+  if (!mine.length && !r.is_online) { db.prepare('DELETE FROM rider_locations WHERE rider_id=?').run(riderId);            // offline with nothing to deliver: stop and forget
+    return fail('You are offline. Location sharing is off.', 409, 'NOT_TRACKING'); }
   const lat = num(b.lat), lng = num(b.lng);
   if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return fail('Invalid coordinates.', 400, 'BAD_COORDS');
   const acc = num(b.accuracy), heading = num(b.heading), speed = num(b.speed);
@@ -35,7 +36,7 @@ export function recordLocation(db, riderId, b = {}, now = Date.now()) {
   if (!Number.isFinite(t)) return fail('Invalid timestamp.', 400, 'BAD_TIME');
   if (t > now + 30_000) return fail('Location time is in the future. Check the date and time on your phone.', 400, 'BAD_TIME');
   if (t < now - 120_000) return fail('That location is too old to use.', 422, 'OLD_FIX');
-  let orderId = mine[0].id;
+  let orderId = mine[0]?.id ?? null;
   if (b.order_id != null) { if (!mine.some((o) => o.id === Number(b.order_id))) return fail('That delivery is not assigned to you.', 403, 'NOT_YOUR_ORDER'); orderId = Number(b.order_id); }
   const prev = db.prepare('SELECT recorded_at, received_at FROM rider_locations WHERE rider_id=?').get(riderId);
   if (prev && now - Date.parse(prev.received_at) < MIN_INTERVAL_MS) return { ...fail('Too many location updates.', 429, 'TOO_FREQUENT'), retry_ms: MIN_INTERVAL_MS };
@@ -79,6 +80,12 @@ export async function customerView(db, customerId, code, now = Date.now()) {
   const route = trusted ? await liveRoute(o.id, { lat: row.lat, lng: row.lng }, destination, now) : null;      // road route; null when no routing service
   const eta = trusted ? { ...liveEta(db, { lat: row.lat, lng: row.lng, speed_mps: row.speed_mps }, destination, route?.distance_m), from: f.state } : null;
   return { tracking: true, status: o.status, ...f, rider: pos(row), destination, eta, route: route ? { coords: route.coords, distance_m: route.distance_m } : null };
+}
+// Online riders without a delivery right now, with their latest position (admin map only).
+export function adminFree(db, now = Date.now()) {
+  return db.prepare(`SELECT u.id, u.name, u.phone, l.lat, l.lng, l.accuracy_m, l.heading, l.received_at FROM riders r JOIN users u ON u.id=r.user_id JOIN rider_locations l ON l.rider_id=r.user_id
+    WHERE r.is_online=1 AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.rider_id=r.user_id AND o.status IN ${ACTIVE}) ORDER BY u.name`).all()
+    .map((x) => ({ rider: { id: x.id, name: x.name, phone: x.phone }, ...freshness(x, now), location: pos(x) }));
 }
 export function adminActive(db, now = Date.now()) {
   purge(db);

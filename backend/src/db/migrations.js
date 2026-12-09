@@ -867,5 +867,27 @@ UPDATE food_items SET deleted=1, available=0 WHERE name GLOB 'TEST *' AND delete
     // A hidden coupon is not listed in the customer app; it works only for someone who was given the code and types it.
     id: 'p45_001_coupon_hidden',
     sql: `ALTER TABLE coupons ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;`
+  },
+  {
+    // Rider position is now kept while the rider is online (on duty), not only during a delivery. It is still deleted when
+    // the rider has no active delivery AND is offline, whichever happens last.
+    id: 'p46_001_location_while_online',
+    sql: `DROP TRIGGER IF EXISTS trg_rider_location_cleanup;
+CREATE TRIGGER trg_rider_location_cleanup AFTER UPDATE OF status, rider_id ON orders
+BEGIN
+  DELETE FROM rider_locations
+   WHERE rider_id IN (OLD.rider_id, NEW.rider_id)
+     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.rider_id = rider_locations.rider_id AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP'))
+     AND NOT EXISTS (SELECT 1 FROM riders r WHERE r.user_id = rider_locations.rider_id AND r.is_online = 1);
+  UPDATE rider_locations SET order_id = NULL
+   WHERE rider_id IN (OLD.rider_id, NEW.rider_id)
+     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.rider_id = rider_locations.rider_id AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP'));
+END;
+CREATE TRIGGER trg_rider_location_offline AFTER UPDATE OF is_online ON riders WHEN NEW.is_online = 0
+BEGIN
+  DELETE FROM rider_locations
+   WHERE rider_id = NEW.user_id
+     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.rider_id = NEW.user_id AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP'));
+END;`
   }
 ];

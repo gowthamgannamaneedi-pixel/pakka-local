@@ -61,6 +61,7 @@ export function riderRoutes(db) {
       return res.status(409).json({ error: 'You have an order to deliver. You can go offline after you deliver it.', code: 'ACTIVE_DELIVERY' });
     }
     db.prepare('UPDATE riders SET is_online=?, last_seen_at=? WHERE user_id=?').run(d.online ? 1 : 0, iso(), req.user.id);   // active deliveries are untouched
+    if (!d.online) db.prepare("DELETE FROM rider_locations WHERE rider_id=? AND NOT EXISTS (SELECT 1 FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP'))").run(req.user.id, req.user.id);      // off duty: forget the position
     res.json({ online: d.online });
   }));
   // ?wait=N&key=K: hold the request up to N seconds (max 25) until the answer differs from K (the "key" of the previous

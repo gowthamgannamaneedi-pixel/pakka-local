@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticate, requireRole } from '../auth.js';
 import { config } from '../config.js';
-import { recordLocation, customerView, adminActive, stopSharing, LIVE_SEC, STALE_SEC, SEND_EVERY_MS } from '../services/tracking.js';
+import { recordLocation, customerView, adminActive, adminFree, stopSharing, LIVE_SEC, STALE_SEC, SEND_EVERY_MS } from '../services/tracking.js';
 import { send, wrap, wrapA } from './util.js';
 import { liveRoute } from '../services/liveRoute.js';
 
@@ -19,6 +19,6 @@ export function trackingRoutes(db) {
   r.get('/admin/active', auth, requireRole('admin'), wrapA(async (req, res) => { const list = adminActive(db);
     // road route for each delivery on its way to the customer (same cache as the customer map, so no extra lookups per viewer)
     for (const x of list) if (x.status === 'PICKED_UP' && x.location && x.destination?.lat != null && ['live', 'stale'].includes(x.state)) { const rt = await liveRoute(x.id, x.location, x.destination); x.route = rt ? rt.coords : null; }
-    res.json({ deliveries: list, live_sec: LIVE_SEC, stale_sec: STALE_SEC }); }));
+    res.json({ deliveries: list, free: adminFree(db), live_sec: LIVE_SEC, stale_sec: STALE_SEC }); }));
   return r;
 }

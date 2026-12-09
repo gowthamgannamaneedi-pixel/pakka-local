@@ -237,7 +237,7 @@ public class RiderService extends Service {
     };
 
     private void startLocation() {
-        if (active <= 0) { stopLocation(); return; }
+        if (active <= 0 && !online) { stopLocation(); return; }
         if (listening || lm == null || !hasLocation()) return;
         try {
             if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 4000, 0, listener, Looper.getMainLooper());
@@ -249,7 +249,7 @@ public class RiderService extends Service {
 
     private void maybeSend() {
         final Location l = last;
-        if (l == null || inFront() || active <= 0 || System.currentTimeMillis() - lastSent < every || io == null) return;
+        if (l == null || inFront() || (active <= 0 && !online) || System.currentTimeMillis() - lastSent < every || io == null) return;
         lastSent = System.currentTimeMillis();
         io.execute(() -> {
             try {
@@ -328,7 +328,7 @@ public class RiderService extends Service {
 
     private Notification statusNotification() {
         String title = active > 0 ? "Delivery in progress" : "You’re online";
-        String text = active > 0 ? "Sharing your location with the customer while you deliver" : "Waiting for delivery offers. Tap to open Pakka Rider.";
+        String text = active > 0 ? "Sharing your location with the customer while you deliver" : "Waiting for offers. Your location is shared with Pakka Local while you are online.";
         return new NotificationCompat.Builder(this, CH_STATUS).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this)).setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_SERVICE).setContentIntent(openApp())
             .setColor(0xFFD0450B).setPriority(NotificationCompat.PRIORITY_LOW).build();
