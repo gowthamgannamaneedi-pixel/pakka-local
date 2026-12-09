@@ -33,6 +33,7 @@ test('admin sees it, replies; the customer is notified and sees the reply; the c
 });
 
 test('privacy: nobody sees another customer’s ticket; only admins use the inbox', async () => {
+  const other = await W.customer(W.ph(399), 'Ravi');
   const code = (await W.call('GET', '/api/customer/support/tickets', null, W.cust)).body.tickets[0].code;
   assert.equal((await W.call('GET', `/api/customer/support/tickets/${code}`, null, other)).status, 404);
   assert.equal((await W.call('POST', `/api/customer/support/tickets/${code}/messages`, { body: 'hi' }, other)).status, 404);
