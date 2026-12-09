@@ -48,15 +48,17 @@ const SMS_MSG = {
   unavailable: [503, 'SMS login is not available right now. Please try again shortly.', 'SMS_UNAVAILABLE'],
 };
 
-export async function requestCode(db, rawPhone, now = Date.now()) {
+export async function requestCode(db, rawPhone, now = Date.now(), { customer = false } = {}) {
   const phone = normalizePhone(rawPhone);
   if (!phone) return err(400, 'Enter a valid 10-digit mobile number.', 'BAD_NUMBER');
+  const review = customer && config.playReview && phone === config.playReview.phone;      // Google Play reviewer: fixed code, no SMS
   const prov = getOtpProvider();
   if (!prov.fixedFor && ['whatsapp', 'msg91', 'fast2sms', 'startmessaging'].includes(config.otpProvider) && !realMobile(phone)) return err(400, 'Enter a valid 10-digit Indian mobile number.', 'BAD_NUMBER');
   const wait = blocked(db, phone, now);
   if (wait) return err(429, `Too many wrong codes. Try again in ${mins(wait)} minute${mins(wait) > 1 ? 's' : ''}.`, 'BLOCKED', { retryAfterSec: Math.ceil(wait / 1000) });
   let otp = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-  if (prov.fixedFor) { otp = prov.fixedFor(phone); if (!otp) return err(403, 'This number is not enabled for test login.', 'NOT_A_TESTER'); }
+  if (review) otp = config.playReview.code;
+  else if (prov.fixedFor) { otp = prov.fixedFor(phone); if (!otp) return err(403, 'This number is not enabled for test login.', 'NOT_A_TESTER'); }
   // check + create in one transaction, so two quick taps cannot both create a code
   const made = db.transaction(() => {
     const last = db.prepare('SELECT created_at FROM otp_challenges WHERE phone=? ORDER BY id DESC LIMIT 1').get(phone);
@@ -66,9 +68,10 @@ export async function requestCode(db, rawPhone, now = Date.now()) {
     if (hour >= config.otp.maxPerHour) return err(429, 'Too many codes requested for this number. Try again in an hour.', 'HOURLY_LIMIT');
     db.prepare('UPDATE otp_challenges SET used=1 WHERE phone=? AND used=0').run(phone);                     // older codes stop working now
     return { id: db.prepare('INSERT INTO otp_challenges (phone, otp_hash, expires_at, channel, created_at) VALUES (?,?,?,?,?)')
-      .run(phone, hashOtp(phone, otp), iso(now + config.otp.ttlMs), config.otpProvider, iso(now)).lastInsertRowid };
+      .run(phone, hashOtp(phone, otp), iso(now + config.otp.ttlMs), review ? 'play_review' : config.otpProvider, iso(now)).lastInsertRowid };
   })();
   if (made.error) return made;
+  if (review) { db.prepare("UPDATE otp_challenges SET delivery='sent', delivery_at=? WHERE id=?").run(iso(), made.id); return { ok: true, phone, resendAfterSec: config.otp.resendCooldownMs / 1000, expiresInSec: config.otp.ttlMs / 1000, channel: loginChannel() }; }
   try {
     const r = await prov.send(phone, otp);
     db.prepare("UPDATE otp_challenges SET wa_message_id=?, delivery='sent', delivery_at=? WHERE id=?").run(r?.messageId ?? null, iso(), made.id);
@@ -82,13 +85,13 @@ export async function requestCode(db, rawPhone, now = Date.now()) {
 }
 
 // Returns { phone } when the code is right (the code is used up), or an error.
-export function checkCode(db, rawPhone, otp, now = Date.now()) {
+export function checkCode(db, rawPhone, otp, now = Date.now(), { customer = false } = {}) {
   const phone = normalizePhone(rawPhone);
   if (!phone || !/^\d{6}$/.test(String(otp || ''))) return err(400, 'Enter the 6-digit code.', 'BAD_CODE');
   const wait = blocked(db, phone, now);
   if (wait) return err(429, `Too many wrong codes. Try again in ${mins(wait)} minute${mins(wait) > 1 ? 's' : ''}.`, 'BLOCKED');
   const ch = db.prepare('SELECT * FROM otp_challenges WHERE phone=? AND used=0 ORDER BY id DESC LIMIT 1').get(phone);
-  if (!ch) return err(401, 'This code has expired or was replaced by a newer one. Request a new code.', 'EXPIRED');
+  if (!ch || (ch.channel === 'play_review' && !customer)) return err(401, 'This code has expired or was replaced by a newer one. Request a new code.', 'EXPIRED');
   if (ch.expires_at < iso(now)) { db.prepare('UPDATE otp_challenges SET used=1 WHERE id=?').run(ch.id); return err(401, 'This code has expired. Request a new code.', 'EXPIRED'); }
   if (ch.attempts >= config.otp.maxAttempts) { db.prepare('UPDATE otp_challenges SET used=1 WHERE id=?').run(ch.id); return err(401, 'Too many wrong tries for this code. Request a new code.', 'TOO_MANY_TRIES'); }
   db.prepare('UPDATE otp_challenges SET attempts=attempts+1 WHERE id=?').run(ch.id);

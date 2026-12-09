@@ -99,7 +99,7 @@ export function authRoutes(db) {
   // Customer login with a WhatsApp code (separate from pickup / delivery codes). Rules live in services/loginOtp.js.
   const otpSend = (res, out) => (out.error ? res.status(out.status).json({ error: out.error, code: out.code, retryAfterSec: out.retryAfterSec }) : null);
   r.post('/customer/otp/request', limiter(10), async (req, res) => {
-    const out = await requestCode(db, req.body?.phone); if (otpSend(res, out) !== null) return;
+    const out = await requestCode(db, req.body?.phone, undefined, { customer: true }); if (otpSend(res, out) !== null) return;
     res.json({ ok: true, resendAfterSec: out.resendAfterSec, expiresInSec: out.expiresInSec, channel: out.channel });   // never returns the code
   });
   // delivery state of the latest code (sent / delivered / read / failed), so the code screen can say if WhatsApp could not deliver it
@@ -107,7 +107,7 @@ export function authRoutes(db) {
   r.post('/customer/otp/verify', limiter(20), (req, res) => {
     const p = z.object({ phone: z.string().max(20), otp: z.string().max(10), name: z.string().trim().min(1).max(80).optional() }).safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'Enter the 6-digit code.' });
-    const ok = checkCode(db, p.data.phone, p.data.otp); if (otpSend(res, ok) !== null) return;
+    const ok = checkCode(db, p.data.phone, p.data.otp, undefined, { customer: true }); if (otpSend(res, ok) !== null) return;
     const phone = ok.phone;
     const user = db.transaction(() => {
       let u = db.prepare("SELECT * FROM users WHERE phone = ? AND role = 'customer'").get(phone);

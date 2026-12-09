@@ -53,3 +53,20 @@ test('public pages: Delete account steps, privacy policy names deletion, AI and 
   assert.equal(j[0].target.package_name, 'com.pakkalocal.app'); assert.deepEqual(j[0].relation, ['delegate_permission/common.handle_all_urls']);
   assert.ok(j[0].target.sha256_cert_fingerprints.every((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)));
 });
+
+test('Google Play reviewer sign-in: off by default; when set, one customer number signs in with a fixed code and no SMS; never for riders', async () => {
+  const { config } = await import('../src/config.js'); const { testOutbox } = await import('../src/otpProviders.js').catch(() => ({}));
+  assert.equal(config.playReview, null, 'off unless PLAY_REVIEW_PHONE and PLAY_REVIEW_CODE are both set');
+  config.playReview = { phone: '+919000012345', code: '424242' };
+  try {
+    const before = testOutbox ? testOutbox.length : 0;
+    const rq = await W.call('POST', '/api/auth/customer/otp/request', { phone: '9000012345' }); assert.equal(rq.status, 200);
+    if (testOutbox) assert.equal(testOutbox.length, before, 'no SMS sent for the reviewer number');
+    let v = await W.call('POST', '/api/auth/customer/otp/verify', { phone: '9000012345', otp: '111111', name: 'Play Review' }); assert.equal(v.status, 401);
+    v = await W.call('POST', '/api/auth/customer/otp/verify', { phone: '9000012345', otp: '424242', name: 'Play Review' }); assert.equal(v.status, 200); assert.ok(v.body.token);
+    // the rider sign-in never accepts the reviewer code
+    W.db.prepare('DELETE FROM otp_challenges WHERE phone=?').run('+919000012345');
+    await W.call('POST', '/api/auth/customer/otp/request', { phone: '9000012345' });
+    const rv = await W.call('POST', '/api/auth/rider/otp/verify', { phone: '9000012345', otp: '424242' }); assert.notEqual(rv.status, 200);
+  } finally { config.playReview = null; }
+});
