@@ -37,6 +37,7 @@ import * as Hours from '../services/hours.js';
 import * as Support from '../services/support.js';
 import * as Coupons from '../services/coupons.js';
 import * as Refunds from '../services/refunds.js';
+import { aiStatus, aiTest } from '../services/aiHelp.js';
 
 const IST = 330 * 60_000;
 const dayStart = (offset = 0) => { const t = Date.now() + IST; return new Date(Math.floor(t / 864e5) * 864e5 + offset * 864e5 - IST).toISOString(); };
@@ -216,6 +217,8 @@ export function adminRoutes(db) {
       { key: 'closed', level: 'info', n: one('SELECT COUNT(*) FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.admin_visible=1 AND r.approved=1 AND COALESCE(s.is_open,0)=0'), text: 'visible restaurant(s) {is|are} closed right now', path: '/restaurants' },
       // admin phones that can actually receive alerts: browser / installed web app devices, or the Android app once Firebase is set up
       { key: 'admin_alerts_off', level: 'warn', n: one(`SELECT COUNT(*) FROM push_subscriptions s JOIN users u ON u.id=s.user_id WHERE u.role='admin' AND u.active=1 AND (s.channel IS NULL OR s.channel<>'fcm'${fcmEnabled() ? " OR s.channel='fcm'" : ''})`) ? 0 : 1, text: 'No admin phone or computer can get order alerts. Open pakkalocal.online/admin in Chrome on your phone, sign in and allow notifications', path: '/settings', flag: true },
+      ...(() => { const a = aiStatus(); const bad = a.enabled && a.last_error && (!a.last_ok_at || a.last_error.at > a.last_ok_at);
+        return [{ key: 'ai_failing', level: 'warn', n: bad ? 1 : 0, text: `The AI in the customer help assistant is not answering: ${bad ? a.last_error.why : ''}. Customers get the built-in answers meanwhile`, path: '/settings', flag: true }]; })(),
       { key: 'route_line_off', level: 'info', n: routeProvider() === 'none' ? 1 : 0, text: 'Live maps show no road route line: no route service is set up (ORS_API_KEY or OSRM_URL in the hosting settings)', path: '/map', flag: true },
       { key: 'routing_off', level: 'info', n: Pricing.getConfig(db).enabled && Routing.providerName() === 'none' ? 1 : 0, text: 'Distance pricing is on without a routing engine (OSRM_URL), so orders are charged by the straight distance from the restaurant', path: '/distance', flag: true },
       { key: 'no_pickup', level: 'warn', n: Pricing.getConfig(db).enabled ? one('SELECT COUNT(*) FROM restaurants WHERE admin_visible=1 AND approved=1 AND pickup_lat IS NULL') : 0, text: 'visible restaurant(s) {has|have} no pickup point, so distance cannot be calculated for them', path: '/distance' },
@@ -343,6 +346,9 @@ export function adminRoutes(db) {
   });
   r.get('/phonepe/check', wrapA(async (req, res) => { const { checkConnection } = await import('../services/phonepe.js'); res.json(await checkConnection()); }));
   // the payment gateway chosen in the settings (Razorpay or PhonePe): are its keys accepted? (no secret is ever shown)
+  // AI help: is the free AI answering? (never shows the key)
+  r.get('/ai/status', (req, res) => res.json(aiStatus()));
+  r.post('/ai/test', wrapA(async (req, res) => res.json({ ...(await aiTest()), status: aiStatus() })));
   r.get('/payments/check', wrapA(async (req, res) => { const m = await import(config.paymentProvider === 'phonepe' ? '../services/phonepe.js' : '../services/razorpay.js'); res.json(await m.checkConnection()); }));
   r.post('/orders/:id/reoffer', wrap((req, res) => { const out = adminReoffer(db, req.user, Number(req.params.id)); if (!out.error) audit(db, req, 'order.reoffer', 'order', req.params.id, { riders: out.riders }); send(res, out); }));
   r.post('/orders/:id/unassign-rider', fresh, wrap((req, res) => { const out = adminUnassign(db, req.user, Number(req.params.id), req.body?.note); if (!out.error) audit(db, req, 'order.unassign_rider', 'order', req.params.id); send(res, out); }));
