@@ -971,3 +971,11 @@ body.p-admin .kv>*{overflow-wrap:break-word}body.p-admin .kv>:last-child{min-wid
 .sc-empty{margin:0;padding:34px 0;text-align:center;color:var(--sub);font-size:.9rem}
 .sc-pair{position:relative;display:block;width:70%;max-width:30px}.sc-pair i{position:absolute;bottom:0;left:0;width:100%}.sc-pair i.e{left:22%;width:56%}
 .a-bigs{border-radius:var(--r);box-shadow:var(--e1);margin-top:10px}
+
+/* ---------- map: 3D side-view rider and solid road route (2026-12-09) ---------- */
+.pl-mk-b{position:relative}.pl-mk-b .bd{position:absolute;left:0;top:0;width:64px;height:51px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.28));animation:pl-bob 2s ease-in-out infinite}
+.pl-mk-b .rb{display:block;transition:transform .3s}.pl-mk-b.west .rb{transform:scaleX(-1)}
+.pl-mk-b .gl{position:absolute;left:8px;top:42px;width:48px;height:12px;border-radius:50%;background:color-mix(in srgb,var(--c) 45%,transparent);animation:pl-glow 2s ease-out infinite}
+@keyframes pl-glow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 50%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+.leaflet-overlay-pane path.pl-route-case{filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
+@media (prefers-reduced-motion:reduce){.pl-mk-b .bd,.pl-mk-b .gl{animation:none}}

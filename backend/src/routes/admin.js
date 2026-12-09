@@ -7,6 +7,7 @@ import { adminView, decide, revealPayout, missing, DOC_LABEL, ID_TYPES, turndown
 import * as Locs from '../services/locations.js';
 import * as Pricing from '../services/distancePricing.js';
 import * as Routing from '../services/routing.js';
+import { routeProvider } from '../services/liveRoute.js';
 import { autoStatus } from '../services/daily.js';
 import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';
@@ -205,6 +206,7 @@ export function adminRoutes(db) {
       { key: 'support', level: 'warn', n: one("SELECT COUNT(*) FROM support_tickets WHERE status='open'"), text: 'customer support ticket(s) waiting for a reply', path: '/support' },
       { key: 'pay_failed', level: 'info', n: one("SELECT COUNT(*) FROM payments WHERE status IN ('FAILED','EXPIRED') AND substr(datetime(created_at,'+330 minutes'),1,10)=?", today), text: 'payment(s) failed or expired today', path: '/orders' },
       { key: 'closed', level: 'info', n: one('SELECT COUNT(*) FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.admin_visible=1 AND r.approved=1 AND COALESCE(s.is_open,0)=0'), text: 'visible restaurant(s) {is|are} closed right now', path: '/restaurants' },
+      { key: 'route_line_off', level: 'info', n: routeProvider() === 'none' ? 1 : 0, text: 'Live maps show no road route line: no route service is set up (ORS_API_KEY or OSRM_URL in the hosting settings)', path: '/map', flag: true },
       { key: 'routing_off', level: 'info', n: Pricing.getConfig(db).enabled && Routing.providerName() === 'none' ? 1 : 0, text: 'Distance pricing is on without a routing engine (OSRM_URL), so orders are charged by the straight distance from the restaurant', path: '/distance', flag: true },
       { key: 'no_pickup', level: 'warn', n: Pricing.getConfig(db).enabled ? one('SELECT COUNT(*) FROM restaurants WHERE admin_visible=1 AND approved=1 AND pickup_lat IS NULL') : 0, text: 'visible restaurant(s) {has|have} no pickup point, so distance cannot be calculated for them', path: '/distance' },
       { key: 'no_photo', level: 'info', n: one('SELECT COUNT(*) FROM food_items WHERE deleted=0 AND available=1 AND image_path IS NULL'), text: 'dish(es) without a photo', path: '/restaurants' }

@@ -45,6 +45,8 @@
 
   // ---------- maps (Leaflet, vendored under /vendor/leaflet; degrades to text when it is not available) ----------
   let cfgP = null; const cfg = () => (cfgP = cfgP || PL.api('/api/tracking/config').catch(() => { cfgP = null; return {}; }));
+  // road route: solid Pakka orange while the position is live, grey when it may be out of date
+  const ROUTE = (c) => (c === '#1e8e3e' ? '#d0450b' : '#9aa0aa');
   const COLORS = { live: '#1e8e3e', stale: '#e9a100', offline: '#8a8a8a', unavailable: '#8a8a8a' };
   const mmss = (s) => (s == null ? '' : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`);
   T.label = (st, age) => ({ live: 'Live', stale: `Last seen ${mmss(age)}`, offline: `Offline · last seen ${mmss(age)}`, unavailable: 'Location not available yet' }[st] || '');
@@ -60,8 +62,8 @@
         m.setLatLng([lat, lng]); if (m._c !== sig) { m.setIcon(ic()); m._c = sig; } if (title) { m.unbindTooltip(); m.bindTooltip(title); } },
       // road route from the delivery partner to the drop-off (points from the server's routing service); no route = no line
       line(key, pts, color) { if (!pts || pts.length < 2) { if (lines[key]) { lines[key].forEach((l) => map.removeLayer(l)); delete lines[key]; } return; }
-        if (!lines[key]) { lines[key] = [L.polyline(pts, { color: '#fff', weight: 8, opacity: 0.9, interactive: false }).addTo(map), L.polyline(pts, { color, weight: 4, opacity: 0.95, dashArray: '2 9', lineCap: 'round', interactive: false, className: 'pl-route' }).addTo(map)]; }
-        else lines[key].forEach((l, i) => { l.setLatLngs(pts); if (i) l.setStyle({ color }); }); },
+        if (!lines[key]) { lines[key] = [L.polyline(pts, { color: '#fff', weight: 10, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false, className: 'pl-route-case' }).addTo(map), L.polyline(pts, { color: ROUTE(color), weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false, className: 'pl-route' }).addTo(map)]; }
+        else lines[key].forEach((l, i) => { l.setLatLngs(pts); if (i) l.setStyle({ color: ROUTE(color) }); }); },
       keep(keys) { for (const k of Object.keys(marks)) if (!keys.includes(k)) { map.removeLayer(marks[k]); delete marks[k]; } for (const k of Object.keys(lines)) if (!keys.includes(k)) { lines[k].forEach((l) => map.removeLayer(l)); delete lines[k]; } },
       // fit keeps the markers and the whole road route in view
       fit() { const pts = [...Object.values(marks).map((m) => m.getLatLng()), ...Object.values(lines).flatMap((l) => l[0].getLatLngs())], sig = [...Object.keys(marks), ...Object.keys(lines)].sort().join(','); if (!pts.length || sig === fitted) return; fitted = sig; pts.length === 1 ? map.setView(pts[0], 16) : map.fitBounds(L.latLngBounds(pts).pad(0.3)); } };
@@ -70,23 +72,28 @@
   // Inline SVG (no image download); class names let tests and screen readers tell them apart.
   const SCOOTER = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M8.6 17h6.8M15 17l-2-7h-3M13 10h3l2.2 4.6M6 14.4l2-4.4"/><path d="M15.5 6.5h2.5"/></svg>';
   const HOME = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/></svg>';
-  // Delivery partner: a raised, shaded badge (3D look) with a rider on a scooter, a soft shadow under it, a pulse ring in the
-  // live / last-seen / offline colour and, when the phone reports it, an arrow showing the direction of travel. Our own drawing.
-  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = (x) => Math.max(0, Math.min(255, Math.round(x * f))); return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`; };
-  const RIDER3D = (color) => { const id = 'g' + color.slice(1), dk = shade(color, 0.42); return `<svg class="r3d" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs>
-      <radialGradient id="${id}b" cx="35%" cy="25%" r="80%"><stop offset="0" stop-color="${shade(color, 1.5)}"/><stop offset=".55" stop-color="${color}"/><stop offset="1" stop-color="${shade(color, 0.6)}"/></radialGradient>
-      <radialGradient id="${id}h" cx="50%" cy="0%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-      <linearGradient id="${id}x" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a52"/><stop offset="1" stop-color="#d4500f"/></linearGradient></defs>
-    <ellipse cx="32" cy="60" rx="16" ry="3.6" fill="#000" opacity=".25"/>
-    <circle cx="32" cy="32" r="24" fill="${dk}"/><circle cx="32" cy="28" r="24" fill="url(#${id}b)"/><circle cx="32" cy="28" r="22.6" fill="none" stroke="#fff" stroke-width="2.6"/>
-    <ellipse cx="32" cy="15" rx="15" ry="7.5" fill="url(#${id}h)"/>
-    <g transform="translate(12 13)">
-      <circle cx="9" cy="25" r="4.6" fill="#fff"/><circle cx="9" cy="25" r="2" fill="${dk}"/><circle cx="31" cy="25" r="4.6" fill="#fff"/><circle cx="31" cy="25" r="2" fill="${dk}"/>
-      <path d="M5.5 21.5Q6.5 15.5 13.5 15.5H23l2 6z" fill="#fff"/><path d="M23 21.5L28.5 12H32" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <rect x="2" y="6.5" width="11.5" height="9" rx="2" fill="url(#${id}x)" stroke="#fff" stroke-width="1.4"/><path d="M2.8 10h10" stroke="#fff" stroke-width="1" opacity=".7"/>
-      <path d="M15.5 15.5L18 7.5h5.5l3 6.5-3.2 1.2-1.6-3.1-2 3.4z" fill="#fff"/><path d="M23.2 9.2l4.4 2.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-      <circle cx="20.8" cy="4.2" r="3.7" fill="#fff"/><path d="M21.6 3.2h3.3" stroke="${dk}" stroke-width="1.6" stroke-linecap="round"/></g></svg>`; };
-  const riderIcon = (color, heading) => L.divIcon({ className: 'pl-mk pl-mk-rider pl-mk-3d', html: `<span class="ring" style="--c:${color}"></span>${heading != null ? `<span class="hd" style="--h:${heading}deg;--c:${color}"></span>` : ''}${RIDER3D(color)}`, iconSize: [64, 66], iconAnchor: [32, 38], tooltipAnchor: [0, -34] });
+  // Delivery partner: a shaded 3D rider on a scooter (side view) with the Pakka box, a soft shadow, and a glow on the ground
+  // in the live / last-seen / offline colour. Faces right when heading east, left when heading west. Our own drawing.
+  const RIDER = `<svg class="rb" viewBox="0 0 70 56" width="64" height="51" aria-hidden="true"><defs>
+    <radialGradient id="plr-hel" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffb37a"/><stop offset=".45" stop-color="#f26b25"/><stop offset="1" stop-color="#a83707"/></radialGradient>
+    <linearGradient id="plr-jac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a4c"/><stop offset="1" stop-color="#b83c08"/></linearGradient>
+    <linearGradient id="plr-box" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9a52"/><stop offset=".6" stop-color="#e35a12"/><stop offset="1" stop-color="#a83707"/></linearGradient>
+    <linearGradient id="plr-boxs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b84309"/><stop offset="1" stop-color="#8a2e04"/></linearGradient>
+    <linearGradient id="plr-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#dfe3ea"/><stop offset="1" stop-color="#8d93a1"/></linearGradient>
+    <radialGradient id="plr-tyre" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#4a4f5c"/><stop offset="1" stop-color="#111318"/></radialGradient></defs>
+    <circle cx="15" cy="43" r="7.5" fill="url(#plr-tyre)"/><circle cx="15" cy="43" r="3" fill="#c8ccd4"/><circle cx="15" cy="43" r="1.2" fill="#555"/>
+    <circle cx="54" cy="43" r="7.5" fill="url(#plr-tyre)"/><circle cx="54" cy="43" r="3" fill="#c8ccd4"/><circle cx="54" cy="43" r="1.2" fill="#555"/>
+    <path d="M8 40Q9 31 19 30L37 30Q41 30 42 34L44 40Q32 43 22 41Q14 45 8 40Z" fill="url(#plr-body)" stroke="#fff" stroke-width=".8"/>
+    <path d="M42 34L50 18L54 18" stroke="#2b2f3a" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 40Q50 34 56 36L58 41Q55 37 50 41Z" fill="url(#plr-body)" stroke="#fff" stroke-width=".6"/>
+    <path d="M47 23L52 21L53 30L47 33Z" fill="url(#plr-body)" stroke="#fff" stroke-width=".6"/><circle cx="53.5" cy="25" r="1.7" fill="#fff8c4" stroke="#c9a400" stroke-width=".4"/>
+    <rect x="3" y="17" width="17" height="15" rx="2.5" fill="url(#plr-boxs)"/><rect x="3.5" y="16" width="16" height="14" rx="2.5" fill="url(#plr-box)" stroke="#fff" stroke-width=".9"/>
+    <text x="11.5" y="27" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="8" fill="#fff">P</text>
+    <path d="M24 31L22 21Q22 16 27 16L33 16Q37 17 36 22L34 30Z" fill="url(#plr-jac)" stroke="#fff" stroke-width=".7"/>
+    <path d="M33 19L42 22L48 19" stroke="url(#plr-jac)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M25 30L36 31L40 40" stroke="#2b3a66" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="29.5" cy="10" r="7" fill="url(#plr-hel)" stroke="#fff" stroke-width=".9"/><path d="M31 6.5Q37 8 36.5 12L31.5 12Z" fill="#1d2230"/><ellipse cx="27" cy="7" rx="2.6" ry="1.4" fill="#fff" opacity=".75"/></svg>`;
+  const riderIcon = (color, heading) => L.divIcon({ className: `pl-mk pl-mk-rider pl-mk-b${heading != null && heading > 180 && heading < 360 ? ' west' : ''}`, html: `<span class="gl" style="--c:${color}"></span><span class="bd">${RIDER}</span>`, iconSize: [64, 56], iconAnchor: [32, 50], tooltipAnchor: [0, -44] });
   const dropIcon = () => L.divIcon({ className: 'pl-mk pl-mk-drop', html: `<span class="pin">${HOME}</span>`, iconSize: [32, 40], iconAnchor: [16, 38], tooltipAnchor: [0, -36] });
   const live = (el, fn, ms, admin) => { if (!el || el._pl) return; el._pl = true; let m; const run = async () => { if (!document.body.contains(el)) return clearInterval(iv); if (m === undefined) m = await makeMap(el, admin); if (!document.hidden) fn(m); }; const iv = setInterval(run, ms); run(); };
 
