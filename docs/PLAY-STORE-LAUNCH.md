@@ -17,7 +17,7 @@ payment and testers (marked **YOU**).
 | Privacy policy | `https://pakkalocal.online/privacy` |
 | Account deletion page (Play requirement) | `https://pakkalocal.online/delete-account` |
 | In-app deletion (Play requirement) | Customer app → Account → **Delete my account** (type DELETE) |
-| Store graphics | `mobile/customer-android/store-listing/` (icon 512, feature graphic 1024×500, phone screenshots 1080×1920) |
+| Store graphics | `mobile/customer-android/store-listing/` (icon 512, feature graphic 1024×500, 5 phone screenshots 1080×2400) |
 
 The app asks for two permissions, used only through the website: **notifications** (order updates) and **location**
 (only when the customer taps "use my location" for a delivery address; never in the background).
@@ -138,6 +138,12 @@ $env:JAVA_HOME = "C:\Users\gowth\android-sdk\jdk-17"
 Website changes (menus, prices, screens) need **no** new app version: the app always shows the live site.
 
 ## Checks done
+
+- Installed the signed release on an Android 15 emulator with Chrome: it opens full screen (no address bar, so the
+  site-to-app link is verified), the home, menus and offers work, and it never offers to "install" itself. Store screenshots
+  (1080×2400) were taken from that run.
+- Fixed during that test: the app crashed at start until the library's "manage data" screen was declared and code shrinking
+  was turned off (the library finds some classes by name). The app is about 4 MB.
 
 - `app-release.aab` and `app-release.apk` build, signed with the upload key (SHA-256
   `40:F0:A2:31:45:7E:C8:16:E0:03:FB:B3:A7:B5:1C:D3:5D:08:09:3D:09:E9:2E:28:3C:36:95:D4:E2:58:B7:C9`, also in assetlinks.json).

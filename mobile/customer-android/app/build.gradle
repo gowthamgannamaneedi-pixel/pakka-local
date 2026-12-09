@@ -31,9 +31,7 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            minifyEnabled false      // the browser helper library finds some of its classes by name; shrinking renamed them and the app crashed at start
             if (ks.getProperty('storeFile')) signingConfig signingConfigs.release
         }
     }
