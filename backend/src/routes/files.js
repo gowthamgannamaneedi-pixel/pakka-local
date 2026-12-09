@@ -4,6 +4,7 @@ import path from 'node:path';
 import { config } from '../config.js';
 import { authenticate, audit } from '../auth.js';
 import { DOCS } from '../services/riderApplication.js';
+import { photoFor } from '../services/support.js';
 
 const MIME = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
 const NAME = /^[0-9a-f-]{36}\.(png|jpg|webp|pdf)$/;
@@ -40,5 +41,7 @@ export function fileRoutes(db) {
     const name = o && db.prepare('SELECT photo_path FROM riders WHERE user_id=?').pluck().get(o.rider_id);
     name ? sendFile(res, 'private', name) : res.status(404).json({ error: 'File not found.' });
   });
+  // photo attached to a support report -> the customer who sent it, or an admin
+  r.get('/support-photo/:msgId', auth, (req, res) => { const name = photoFor(db, req.user, Number(req.params.msgId)); name ? sendFile(res, 'private', name) : res.status(404).json({ error: 'File not found.' }); });
   return r;
 }

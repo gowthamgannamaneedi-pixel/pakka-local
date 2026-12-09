@@ -3,7 +3,8 @@
 // Admins see every ticket in the admin portal and reply when free; each side is notified of new messages.
 import crypto from 'node:crypto';
 import { config } from '../config.js';
-import { iso, notify, notifyAdmins, serviceArea } from './core.js';
+import { iso, notify, notifyAdmins, serviceArea, saveUpload } from './core.js';
+import { freshness } from './tracking.js';
 import { availability } from './hours.js';
 import { aiAnswer, aiEnabled, onTopic, offTask, OFF_TOPIC } from './aiHelp.js';
 
@@ -47,10 +48,10 @@ const t12 = (iso2) => { const d = new Date(iso2), tm = d.toLocaleTimeString('en-
 
 const shapeT = (t) => ({ id: t.id, code: code(t.id), topic: t.topic, status: t.status, order_code: t.order_code, created_at: t.created_at, updated_at: t.updated_at,
   last: t.last_body ?? null, unread: t.unread ?? 0, customer: t.customer_name !== undefined ? { name: t.customer_name, phone: t.customer_phone } : undefined });
-const shapeM = (m) => ({ id: m.id, from: m.sender_role, body: m.body, created_at: m.created_at });
+const shapeM = (m) => ({ id: m.id, from: m.sender_role, body: m.body, created_at: m.created_at, photo: m.image_path ? `/api/files/support-photo/${m.id}` : null });
 
-function addMsg(db, ticketId, role, senderId, body) {
-  const id = db.prepare('INSERT INTO support_messages (ticket_id,sender_role,sender_id,body) VALUES (?,?,?,?)').run(ticketId, role, senderId ?? null, body).lastInsertRowid;
+function addMsg(db, ticketId, role, senderId, body, image = null) {
+  const id = db.prepare('INSERT INTO support_messages (ticket_id,sender_role,sender_id,body,image_path) VALUES (?,?,?,?,?)').run(ticketId, role, senderId ?? null, body, image).lastInsertRowid;
   db.prepare('UPDATE support_tickets SET updated_at=? WHERE id=?').run(iso(), ticketId);
   return id;
 }
@@ -93,6 +94,67 @@ export function customerSend(db, user, ref, raw) {
   if (t.status !== 'open') db.prepare("UPDATE support_tickets SET status='open' WHERE id=?").run(t.id);      // a reply reopens a closed ticket
   notifyAdmins(db, `Reply on ${code(t.id)}`, body.slice(0, 140), null, `sup:c:${t.id}:${Date.now()}`);
   return getMine(db, user, t.id + 1000);
+}
+
+// ---------- "Get help" on one order: its live facts first (C), then a short report with items and a photo (B) ----------
+// Same rules as the rest of support: the customer cannot cancel or refund; the report goes to the team, who decide.
+export const ITEM_PROBLEMS = { missing: 'Item missing', wrong: 'Wrong item', cold: 'Food was cold', spilled: 'Spilled or leaked', quality: 'Bad taste or quality', quantity: 'Less quantity than expected' };
+export const OTHER_PROBLEMS = { payment: 'Payment or refund problem', late: 'Delivered very late', other: 'Something else' };
+const REPORT_DAYS = 3;                                               // food problems can be reported up to 3 days after delivery
+const kmBetween = (a, b) => { const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLng = (b.lng - a.lng) * Math.PI / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+export function orderHelp(db, user, ref, now = Date.now()) {
+  const o = db.prepare('SELECT o.*, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.order_code=? AND o.customer_id=?').get(String(ref || '').trim().toUpperCase(), user.id);
+  if (!o) return { error: 'Order not found.', status: 404 };
+  const items = db.prepare('SELECT id, qty, name FROM order_items WHERE order_id=? ORDER BY id').all(o.id);
+  const p = db.prepare('SELECT status, amount_paise, updated_at FROM payments WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+  const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+  const deliveredAt = db.prepare("SELECT created_at FROM order_events WHERE order_id=? AND event_type='DELIVERED' ORDER BY id DESC LIMIT 1").pluck().get(o.id) || null;
+  const inProgress = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status);
+  let trip = null;
+  if (o.status === 'PICKED_UP' && o.rider_id) { const l = db.prepare('SELECT lat, lng, received_at FROM rider_locations WHERE rider_id=?').get(o.rider_id), f = freshness(l, now);
+    trip = { state: f.state, km: l && o.dest_lat != null && ['live', 'stale'].includes(f.state) ? Math.round(kmBetween(l, { lat: o.dest_lat, lng: o.dest_lng }) * 1.3 * 10) / 10 : null }; }
+  const left = o.eta_at && inProgress ? Math.round((Date.parse(o.eta_at) - now) / 60_000) : null;
+  const t = db.prepare("SELECT id, status FROM support_tickets WHERE customer_id=? AND order_code=? AND status<>'closed' ORDER BY id DESC LIMIT 1").get(user.id, o.order_code);
+  const recent = deliveredAt && now - Date.parse(deliveredAt) < REPORT_DAYS * 864e5;
+  return { order: { code: o.order_code, status: o.status, status_text: STATUS[o.status] || o.status.toLowerCase(), restaurant: o.restaurant, total_paise: o.total_paise, placed_at: o.created_at, delivered_at: deliveredAt },
+    in_progress: inProgress, eta_min: left, late_min: left != null && left < 0 ? -left : 0, trip, items,
+    payment: p ? { status: p.status, amount_paise: p.amount_paise, at: p.updated_at } : null, refund: rf ? { status: rf.status, amount_paise: rf.amount_paise } : null,
+    open_ticket: t ? { code: code(t.id), status: t.status } : null,
+    can: { items: o.status === 'DELIVERED' && !!recent, payment: true, late: o.status === 'DELIVERED' && !!recent, other: FINISHED.includes(o.status) } };
+}
+export function reportIssue(db, user, b = {}) {
+  const h = orderHelp(db, user, b.order_code); if (h.error) return h;
+  const prob = String(b.problem || ''), isItem = prob in ITEM_PROBLEMS, label = ITEM_PROBLEMS[prob] || OTHER_PROBLEMS[prob];
+  if (!label) return { error: 'Choose what went wrong.', status: 400 };
+  const allowed = isItem ? h.can.items : h.can[prob];
+  if (!allowed) return { error: h.in_progress ? 'This order is still on its way. You can report a problem once it is delivered.' : 'This problem can no longer be reported for this order. Please ask the help assistant.', status: 409, code: 'NOT_REPORTABLE' };
+  const ids = Array.isArray(b.items) ? [...new Set(b.items.map(Number))] : [];
+  const chosen = h.items.filter((i) => ids.includes(i.id));
+  if (isItem && (!chosen.length || chosen.length !== ids.length)) return { error: 'Choose the items that had the problem.', status: 400 };
+  const note = clean(b.note, 500);
+  if (prob === 'other' && note.length < 3) return { error: 'Tell us a little about the problem.', status: 400 };
+  let image = null;
+  if (b.photo) image = saveUpload(b.photo, { scope: 'private', maxBytes: 3_000_000 });
+  const body = clean(`${label}${chosen.length ? `: ${chosen.map((i) => `${i.qty}× ${i.name}`).join(', ')}` : ''}${note ? `\nNote: ${note}` : ''}${image ? '\n(photo attached)' : ''}`);
+  const topic = prob === 'payment' ? 'Payment or refund' : 'Order issue';
+  if (h.open_ticket) {                                              // one conversation per order: add to the open one
+    const tid = Number(h.open_ticket.code.slice(4)) - 1000;
+    addMsg(db, tid, 'customer', user.id, body, image); db.prepare("UPDATE support_tickets SET status='open' WHERE id=?").run(tid);
+    notifyAdmins(db, `Update on ${h.open_ticket.code}`, `${h.order.code}: ${body.slice(0, 120)}`, null, `sup:c:${tid}:${Date.now()}`);
+    return { ticket: shapeT(db.prepare('SELECT * FROM support_tickets WHERE id=?').get(tid)), added: true };
+  }
+  if (db.prepare("SELECT COUNT(*) FROM support_tickets WHERE customer_id=? AND created_at>?").pluck().get(user.id, new Date(Date.now() - 3600_000).toISOString()) >= 5)
+    return { error: 'You have opened several tickets in the last hour. Please continue in an existing ticket.', status: 429 };
+  const id = db.transaction(() => { const tid = db.prepare("INSERT INTO support_tickets (customer_id,topic,order_code,status) VALUES (?,?,?,'open')").run(user.id, topic, h.order.code).lastInsertRowid;
+    addMsg(db, tid, 'customer', user.id, body, image); return tid; })();
+  notifyAdmins(db, `New support ticket ${code(id)}`, `${label} · ${h.order.code} (${h.order.restaurant})${chosen.length ? `: ${chosen.map((i) => i.name).join(', ').slice(0, 100)}` : ''}`, null, `sup:new:${id}`);
+  return { ticket: shapeT(db.prepare('SELECT * FROM support_tickets WHERE id=?').get(id)) };
+}
+// support photo: the customer who sent it, or an admin
+export function photoFor(db, user, msgId) {
+  const m = db.prepare('SELECT m.image_path, t.customer_id FROM support_messages m JOIN support_tickets t ON t.id=m.ticket_id WHERE m.id=?').get(msgId);
+  return m?.image_path && (user.role === 'admin' || (user.role === 'customer' && m.customer_id === user.id)) ? m.image_path : null;
 }
 
 // ---------- admin ----------

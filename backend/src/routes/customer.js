@@ -87,6 +87,8 @@ export function customerRoutes(db) {
   // ---------- help & support: assistant + tickets with the Pakka Local team ----------
   r.post('/support/assistant', noStore, wrapA(async (req, res) => res.json(await Support.assistantSmart(db, req.user, req.body?.q, req.body?.history))));
   r.post('/support/assistant/unresolved', noStore, wrap((req, res) => res.json(Support.unresolved(db, req.user))));
+  r.get('/support/order/:code', noStore, (req, res) => send(res, Support.orderHelp(db, req.user, req.params.code)));
+  r.post('/support/issue', noStore, wrap((req, res) => send(res, Support.reportIssue(db, req.user, req.body || {}), 201)));
   r.get('/support/topics', noStore, (req, res) => res.json({ topics: Support.TOPICS }));
   r.get('/support/tickets', noStore, (req, res) => res.json(Support.listMine(db, req.user)));
   r.post('/support/tickets', noStore, wrap((req, res) => send(res, Support.create(db, req.user, req.body || {}), 201)));

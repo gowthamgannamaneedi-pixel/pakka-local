@@ -33,7 +33,6 @@ test('admin sees it, replies; the customer is notified and sees the reply; the c
 });
 
 test('privacy: nobody sees another customer’s ticket; only admins use the inbox', async () => {
-  const other = await W.customer(W.ph(399), 'Ravi');
   const code = (await W.call('GET', '/api/customer/support/tickets', null, W.cust)).body.tickets[0].code;
   assert.equal((await W.call('GET', `/api/customer/support/tickets/${code}`, null, other)).status, 404);
   assert.equal((await W.call('POST', `/api/customer/support/tickets/${code}/messages`, { body: 'hi' }, other)).status, 404);
@@ -118,4 +117,31 @@ test('AI stays on topic: off-topic and trick questions never reach it; made-up p
   reply = 'Your order PL20990101ZZZZZZ is ready.'; a = await ask('do your cooks wear gloves'); assert.equal(a.ai, undefined, 'invented order code is not shown');
   reply = 'Try Swiggy instead.'; a = await ask('do your cooks wear gloves'); assert.equal(a.ai, undefined, 'other apps are never suggested');
   setAiSender(null);
+});
+
+test('Get help on an order: live facts, report only after delivery, items must be from the order, photo private, one ticket per order', async () => {
+  const call = W.call, cust = W.cust;
+  const o = await W.paidOrder(); const oid = W.db.prepare('SELECT id FROM orders WHERE order_code=?').pluck().get(o.order_code);
+  let h = (await call('GET', `/api/customer/support/order/${o.order_code}`, null, cust)).body;
+  assert.equal(h.in_progress, true); assert.equal(h.payment.status, 'SUCCESS'); assert.equal(h.can.items, false); assert.ok(h.items.length >= 1);
+  assert.equal(JSON.stringify(h).includes('dest_'), false);
+  const item = h.items[0].id;
+  let r = await call('POST', '/api/customer/support/issue', { order_code: o.order_code, problem: 'missing', items: [item] }, cust);
+  assert.equal(r.status, 409); assert.equal(r.body.code, 'NOT_REPORTABLE');
+  r = await call('POST', '/api/customer/support/issue', { order_code: o.order_code, problem: 'payment', note: 'charged twice' }, cust); assert.equal(r.status, 201, 'payment can be reported any time');
+  const payTk = r.body.ticket.code;
+  W.db.prepare("UPDATE orders SET status='DELIVERED' WHERE id=?").run(oid); W.db.prepare("INSERT INTO order_events (order_id,event_type,actor_role) VALUES (?,'DELIVERED','rider')").run(oid);
+  h = (await call('GET', `/api/customer/support/order/${o.order_code}`, null, cust)).body; assert.equal(h.can.items, true); assert.equal(h.open_ticket.code, payTk);
+  r = await call('POST', '/api/customer/support/issue', { order_code: o.order_code, problem: 'missing', items: [999999] }, cust); assert.equal(r.status, 400, 'item not in this order');
+  r = await call('POST', '/api/customer/support/issue', { order_code: o.order_code, problem: 'missing', items: [] }, cust); assert.equal(r.status, 400);
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  r = await call('POST', '/api/customer/support/issue', { order_code: o.order_code, problem: 'missing', items: [item], note: 'raita not there', photo: png }, cust);
+  assert.equal(r.status, 201); assert.equal(r.body.added, true, 'added to the open ticket of this order'); assert.equal(r.body.ticket.code, payTk);
+  const t = (await call('GET', `/api/customer/support/tickets/${payTk}`, null, cust)).body, last = t.messages.at(-1);
+  assert.match(last.body, /^Item missing: 1× .+\nNote: raita not there\n\(photo attached\)$/); assert.ok(last.photo);
+  assert.equal((await call('GET', last.photo, null, cust)).status, 200, 'the customer sees their photo');
+  assert.equal((await call('GET', last.photo, null, W.admin)).status, 200, 'admins see it');
+  assert.equal((await call('GET', last.photo)).status, 401);
+  r = await call('POST', '/api/customer/support/issue', { order_code: 'PL20990101ZZZZZZ', problem: 'payment' }, cust); assert.equal(r.status, 404);
+  r = await call('POST', '/api/customer/support/issue', { order_code: o.order_code, problem: 'refund_me_now' }, cust); assert.equal(r.status, 400);
 });

@@ -1091,7 +1091,7 @@
     const rcard = `<div class="u-box u-crest">${img(restPic(o.restaurant, o.restaurant_image, o.items.map((i) => i.name).join(' ')))}<span class="txt"><b>${e(o.restaurant)}</b><small>${nItems} item${nItems > 1 ? 's' : ''} · ${rs(o.total_paise)} · ${e(o.order_code)}</small></span></div>`;
     const chat = o.chat && (o.chat.open || o.chat.any) ? `<button class="u-box u-chatbtn" data-act="chat-open" data-code="${e(o.order_code)}"><span class="ic">${I('chat')}${o.chat.unread ? `<i class="dot">${o.chat.unread}</i>` : ''}</span><span class="txt"><b>${o.chat.unread ? `${o.chat.unread} new message${o.chat.unread > 1 ? 's' : ''}` : 'Message your delivery partner'}</b><small>${o.chat.open ? 'Gate number, landmark or where to meet' : 'Chat history for this order'}</small></span>${I('chev')}</button>` : '';
     const bar = `<div class="u-trkbar"><span>Updated ${PL.time(new Date().toISOString())}</span><button class="btn ghost sm" data-act="trk-refresh" aria-label="Refresh order status">${I('refresh')} Refresh</button></div>`;
-    const help = `<button class="u-helpbtn" data-act="go" data-path="/support?order=${e(code)}">${I('chat')}<span><b>Need help with this order?</b><small>Ask the assistant or our team</small></span>${I('chev')}</button>`;
+    const help = `<button class="u-helpbtn" data-act="go" data-path="/help/${e(code)}">${I('chat')}<span><b>Need help with this order?</b><small>Where it is, payment, or report a problem</small></span>${I('chev')}</button>`;
     // not registered for phone notifications yet: one clear button (a tap reliably shows the phone's permission question)
     const allow = PL.state.push === 'off' ? `<div class="u-allow">${I('bell')}<span><b>Get updates on your phone</b><small>Know when it’s accepted, picked up and delivered, even with the app closed</small></span><button class="btn sm" data-act="push-on">Allow</button></div>` : '';
     return `${map}${bar}${hero}${allow}${banner}${refundCard}${chat}${rcard}${help}
@@ -1181,11 +1181,12 @@
   const mailCard = () => `<a class="u-ig u-mail" href="mailto:${CARE}?subject=${encodeURIComponent('Pakka Local support')}"><span class="ig">${mailIcon}</span><span class="tx"><b>Email customer support</b><small>${CARE} · we reply as soon as we can</small></span><span class="fb">Email</span></a>`;
   async function support() {
     const qs = new URLSearchParams(location.hash.split('?')[1] || ''); if (qs.get('order')) S.hbOrder = qs.get('order');
-    const { tickets } = await PL.api('/api/customer/support/tickets');
+    const [{ tickets }, { orders: recentO }] = await Promise.all([PL.api('/api/customer/support/tickets'), PL.api('/api/customer/orders').catch(() => ({ orders: [] }))]);
+    const helpO = recentO.filter((o) => !['EXPIRED', 'PAYMENT_PENDING'].includes(o.status)).slice(0, 3);
     // first message: the assistant greets with the order in progress (time, track) or the usual questions
     if (!S.hb) { const g = await PL.post('/api/customer/support/assistant', { q: '__start__' }).catch(() => ({ reply: 'Hi! Ask me anything about your orders.', actions: [] }));
       S.hb = [{ from: 'bot', body: g.reply, acts: g.actions }]; }
-    return `<div class="u-pg u-help">${mailCard()}
+    return `<div class="u-pg u-help">${helpO.length ? `<div class="u-sec" style="margin-top:2px"><h2>Get help with an order<small>See where it is, payment, or report a problem</small></h2></div>${helpO.map((o) => `<button class="u-ihopt" data-act="go" data-path="/help/${e(o.order_code)}"><span class="ic">${I('receipt')}</span><span><b>${e(o.restaurant)}</b><small>${rs(o.total_paise)} · ${PL.dt(o.created_at)}</small></span>${I('chev')}</button>`).join('')}` : ''}${mailCard()}
       <div class="u-hbox"><div class="hd"><span class="av">${I('chat')}</span><span><b>Help assistant</b><small>Instant answers from your orders</small></span></div>
         <div class="log" id="hb-log">${S.hb.map((m, k) => bubble(m.from, m.body, m.from === 'bot' ? (m.ai ? '<small class="u-ai">AI answer · it can make mistakes. Don’t share OTPs or card details.</small>' : '') + botActs(m.acts) + (m.fb && k === S.hb.length - 1 && !S.hbBusy ? feedback : '') : '')).join('')}${S.hbBusy ? `<div class="u-bub bot"><span class="who">${I('chat')}</span><div class="b typing"><i></i><i></i><i></i></div></div>` : ''}</div>
         <form data-form="hb-ask" class="u-hform"><input name="q" placeholder="Type your question…" autocomplete="off" maxlength="300" aria-label="Your question"><button class="btn" type="submit" aria-label="Send">${I('chev')}</button></form></div>
@@ -1222,10 +1223,73 @@
         <button class="btn block lg mt" type="submit">Send to the team</button></form></div></div>`; }
   PL.forms['tk-new'] = async (f) => { const v = PL.form(f); const r = await PL.run(() => PL.post('/api/customer/support/tickets', { topic: v.topic, order_code: v.order_code || undefined, message: v.message, pass: S.hbPass }));
     if (!r) return; S.hbTopic = null; S.hbOrder = null; S.hbPass = null; S.hb = null; PL.toast(`Ticket ${r.ticket.code} created. Our team will reply here.`, 'ok'); PL.go(`/support/${r.ticket.code}`, true); };
+  // ---------- "Get help" on one order: the order's live facts first, then a short report (problem → items & photo → send) ----------
+  const IH_GROUPS = { items: [['missing', 'An item is missing'], ['wrong', 'I got a wrong item']], quality: [['cold', 'Food was cold'], ['spilled', 'Spilled or leaked'], ['quality', 'Bad taste or quality'], ['quantity', 'Less quantity than expected']],
+    payment: [['payment', 'Payment or refund problem']], late: [['late', 'Delivered very late']] };
+  const IH_ITEM = ['missing', 'wrong', 'cold', 'spilled', 'quality', 'quantity'];
+  async function orderHelpView({ code }) {
+    const h = await PL.api('/api/customer/support/order/' + encodeURIComponent(code)); const o = h.order;
+    if (!S.ih || S.ih.code !== o.code) S.ih = { code: o.code, open: false, ans: null };
+    const ih = S.ih, pay = h.payment, rf = h.refund;
+    const top = h.in_progress
+      ? `<div class="u-ihtop"><span><span class="lb">${e(o.status_text)}</span><br>${h.trip?.km != null ? `Your delivery partner is about ${h.trip.km} km away` : e(o.restaurant)}</span>${h.late_min ? `<b class="late">${h.late_min > 90 ? 'Running late' : `${h.late_min} min late`}</b>` : h.eta_min != null ? `<b>~${Math.max(1, h.eta_min)} min</b>` : ''}</div>`
+      : `<div class="u-ihtop ${o.status === 'DELIVERED' ? 'ok' : ''}"><span><span class="lb">${e(o.status_text)}</span><br>${e(o.restaurant)} · ${rs(o.total_paise)}</span>${o.delivered_at ? `<small>${PL.time(o.delivered_at)}</small>` : ''}</div>`;
+    const payCard = pay ? `<div class="u-ihcard"><span class="lb">Payment</span><br>${pay.status === 'SUCCESS' ? `${I('check')} ${rs(pay.amount_paise)} received ${PL.dt(pay.at)}` : pay.status === 'PENDING' ? 'Waiting for the payment to complete' : 'Payment not received, so the order was not placed. If money left your account, the bank returns it in 5–7 working days.'}
+      ${rf ? `<br><span class="lb">Refund</span><br>${rs(rf.amount_paise)} · ${rf.status === 'REFUND_COMPLETED' ? 'sent back to your payment method' : rf.status === 'REFUND_FAILED' ? 'could not be sent; our team is on it' : 'started; it reaches your payment method in 5–7 working days'}` : ''}</div>` : '';
+    const tk = h.open_ticket ? `<button class="u-ihcard u-ihtk" data-act="go" data-path="/support/${e(h.open_ticket.code)}"><span><span class="lb">You reported a problem</span><br>Ticket <b>${e(h.open_ticket.code)}</b> · ${h.open_ticket.status === 'answered' ? 'the team replied' : 'with our team'}</span>${I('chev')}</button>` : '';
+    const opt = (k, ic, label, ok, why) => `<button class="u-ihopt ${ok ? '' : 'off'}" data-act="ih-opt" data-k="${k}" ${ok ? '' : 'aria-disabled="true"'}><span class="ic">${ic}</span><span><b>${label}</b>${ok ? '' : `<small>${why}</small>`}</span>${I('chev')}</button>`;
+    const notYet = h.in_progress ? 'You can report this once it’s delivered' : 'Too long ago to report here: ask the assistant';
+    const ans = ih.ans === 'late' ? `<div class="u-ihans">${h.in_progress ? `${h.late_min ? `Sorry, it’s running ${h.late_min > 90 ? '' : `about ${h.late_min} min `}late.` : h.eta_min != null ? `It should reach you in about ${Math.max(1, h.eta_min)} min.` : 'It’s on its way.'} Follow it live on the map, or message your delivery partner from the order page.<div class="row mt2" style="gap:8px"><button class="btn sm" data-act="go" data-path="/orders/${e(o.code)}">Track live</button></div>`
+        : h.can.late ? `It was delivered ${o.delivered_at ? PL.time(o.delivered_at) : ''}. If it came very late, tell our team.<div class="mt2"><button class="btn sm" data-act="ih-start" data-k="late">Report a late delivery</button></div>` : 'This order is not in progress.'}</div>`
+      : ih.ans === 'payment' ? `<div class="u-ihans">${pay?.status === 'SUCCESS' ? `We received ${rs(pay.amount_paise)} for this order.` : 'We did not receive a payment for this order.'}${rf ? ` A refund of ${rs(rf.amount_paise)} is ${rf.status === 'REFUND_COMPLETED' ? 'complete' : 'on its way'}.` : ''} Charged twice, or the amount looks wrong?<div class="mt2"><button class="btn sm" data-act="ih-start" data-k="payment">Report a payment problem</button></div></div>` : '';
+    return `<div class="u-pg u-ih">${top}${tk}${payCard}
+      <div class="lb mt">Something wrong?</div>
+      ${opt('late', I('clock'), 'It’s late', true)}${ih.ans === 'late' ? ans : ''}
+      ${opt('items', I('receipt'), 'Item missing or wrong', h.can.items, notYet)}
+      ${opt('quality', I('alert'), 'Food quality, cold or spilled', h.can.items, notYet)}
+      ${opt('payment', '₹', 'Payment or refund', true)}${ih.ans === 'payment' ? ans : ''}
+      ${opt('other', I('chat'), 'Something else: ask the assistant', true)}
+      <p class="small mute mt2" style="text-align:center">Problems you report go to the Pakka Local team with your order details. They reply in your ticket and you get a notification.</p>
+      ${ih.open ? ihSheet(h) : ''}</div>`;
+  }
+  function ihSheet(h) {
+    const ih = S.ih, item = IH_ITEM.includes(ih.prob), steps = 3, opts = IH_GROUPS[ih.group] || [];
+    const bar = `<div class="u-ihsteps">${[1, 2, 3].map((n) => `<i class="${n <= ih.step ? 'on' : ''}"></i>`).join('')}</div><div class="small mute">Step ${ih.step} of ${steps}</div>`;
+    let body;
+    if (ih.step === 1) body = `<h3>What went wrong?</h3>${opts.map(([k, l]) => `<button class="u-ihpick ${ih.prob === k ? 'on' : ''}" data-act="ih-prob" data-k="${k}"><span class="rd"></span>${l}</button>`).join('')}
+      <button class="btn block lg mt" data-act="ih-next" ${ih.prob ? '' : 'disabled'}>Next</button>`;
+    else if (ih.step === 2) body = `<h3>${item ? 'Which items had the problem?' : 'Tell us a little more'}</h3>
+      ${item ? `<div class="u-ihitems">${h.items.map((i) => `<button class="u-ihit ${ih.items?.includes(i.id) ? 'on' : ''}" data-act="ih-item" data-id="${i.id}"><span class="cb">${ih.items?.includes(i.id) ? I('check') : ''}</span>${i.qty}× ${e(i.name)}</button>`).join('')}</div>` : ''}
+      <textarea data-ihnote rows="2" maxlength="500" placeholder="${ih.prob === 'payment' ? 'For example: charged twice, UPI reference…' : 'Anything else we should know? (optional)'}">${e(ih.note || '')}</textarea>
+      <label class="u-ihphoto">${ih.photo ? `<img src="${ih.photo.startsWith('data:') ? ih.photo : 'data:image/jpeg;base64,' + ih.photo}" alt="Your photo"><span>Photo added · tap to change</span>` : `${I('plus')}<span>Add a photo${item ? ' — helps us sort it faster' : ' (optional)'}</span>`}<input type="file" accept="image/*" data-ihphoto hidden></label>
+      <div class="row mt" style="gap:8px"><button class="btn ghost" data-act="ih-back">Back</button><button class="btn lg" style="flex:1" data-act="ih-next" ${item && !ih.items?.length ? 'disabled' : ''}>Next: check and send</button></div>`;
+    else { const label = Object.values(IH_GROUPS).flat().find(([k]) => k === ih.prob)?.[1] || '', its = h.items.filter((i) => ih.items?.includes(i.id));
+      body = `<h3>Check and send</h3><div class="u-ihcard"><b>${e(label)}</b>${its.length ? `<br>${its.map((i) => `${i.qty}× ${e(i.name)}`).join(', ')}` : ''}${ih.note ? `<br><span class="mute">“${e(ih.note)}”</span>` : ''}${ih.photo ? '<br>Photo attached' : ''}<br><span class="small mute">Order ${e(h.order.code)} · ${e(h.order.restaurant)}</span></div>
+      <p class="small mute">Our team checks it with the restaurant and replies in your ticket. Refunds, if any, are decided by the team.</p>
+      <div class="row mt" style="gap:8px"><button class="btn ghost" data-act="ih-back">Back</button><button class="btn lg" style="flex:1" data-act="ih-send" ${ih.busy ? 'disabled' : ''}>${ih.busy ? 'Sending…' : 'Send to the team'}</button></div>`; }
+    return `<div class="u-ihdim" data-act="ih-close"></div><div class="u-ihsheet" role="dialog" aria-label="Report a problem"><button class="u-ihx" data-act="ih-close" aria-label="Close">${I('x')}</button>${bar}${body}</div>`;
+  }
+  PL.actions['ih-opt'] = (el) => { const k = el.dataset.k, ih = S.ih; if (el.getAttribute('aria-disabled')) return PL.toast(el.querySelector('small')?.textContent || 'Not available for this order', 'info');
+    if (k === 'other') return PL.go(`/support?order=${encodeURIComponent(ih.code)}`);
+    if (k === 'late' || k === 'payment') { ih.ans = ih.ans === k ? null : k; return PL.rerender(); }
+    Object.assign(ih, { open: true, group: k, prob: k === 'items' ? null : null, step: 1, items: [], note: '', photo: null }); PL.rerender(); };
+  PL.actions['ih-start'] = (el) => { const k = el.dataset.k; Object.assign(S.ih, { open: true, group: k, prob: k, step: 2, items: [], note: '', photo: null }); PL.rerender(); };
+  PL.actions['ih-close'] = () => { S.ih.open = false; PL.rerender(); };
+  PL.actions['ih-prob'] = (el) => { S.ih.prob = el.dataset.k; PL.rerender(); };
+  PL.actions['ih-item'] = (el) => { const id = Number(el.dataset.id), a = S.ih.items || (S.ih.items = []); a.includes(id) ? a.splice(a.indexOf(id), 1) : a.push(id); PL.rerender(); };
+  PL.actions['ih-next'] = () => { S.ih.step = Math.min(3, S.ih.step + 1); PL.rerender(); };
+  PL.actions['ih-back'] = () => { const ih = S.ih; ih.step = ih.step === 2 && ['payment', 'late'].includes(ih.group) ? (ih.open = false, 2) : Math.max(1, ih.step - 1); PL.rerender(); };
+  PL.actions['ih-send'] = async () => { const ih = S.ih; if (ih.busy) return; ih.busy = true; PL.rerender();
+    const r = await PL.run(() => PL.post('/api/customer/support/issue', { order_code: ih.code, problem: ih.prob, items: IH_ITEM.includes(ih.prob) ? ih.items : [], note: ih.note || '', photo: ih.photo || undefined }));
+    ih.busy = false; if (!r) return PL.rerender();
+    S.ih = null; PL.celebrate?.({ title: 'Sent to our team', sub: `Ticket ${r.ticket.code}. We’ll reply there and notify you.`, ms: 1800 }); PL.go(`/support/${r.ticket.code}`, true); };
+  document.addEventListener('input', (ev) => { if (ev.target.matches?.('[data-ihnote]') && S.ih) S.ih.note = ev.target.value; });
+  document.addEventListener('change', async (ev) => { const t = ev.target; if (!t.matches?.('[data-ihphoto]') || !S.ih) return;
+    try { S.ih.photo = await PL.readFile(t.files[0], { max: 1400 }); PL.rerender(); } catch (x) { PL.toast(x.message, 'bad'); } });
   async function supportTicket({ code }) {
     const { ticket: t, messages } = await PL.api(`/api/customer/support/tickets/${encodeURIComponent(code)}`);
     return `<div class="u-pg u-help"><div class="u-tkhead"><div><b>${e(t.code)}</b><small>${e(t.topic)}${t.order_code ? ` · ${e(t.order_code)}` : ''} · opened ${PL.dt(t.created_at)}</small></div><span class="u-tag ${ST[t.status][1]}">${ST[t.status][0]}</span></div>
-      <div class="u-hbox"><div class="log tall" id="tk-log">${messages.map((m) => bubble(m.from === 'customer' ? 'me' : 'team', m.body, `<span class="tm">${m.from === 'admin' ? 'Pakka Local team · ' : ''}${PL.time(m.created_at)}</span>`)).join('')}
+      <div class="u-hbox"><div class="log tall" id="tk-log">${messages.map((m) => bubble(m.from === 'customer' ? 'me' : 'team', m.body, `${m.photo ? `<img class="u-tkimg" alt="Photo" data-authimg="${e(m.photo)}">` : ''}<span class="tm">${m.from === 'admin' ? 'Pakka Local team · ' : ''}${PL.time(m.created_at)}</span>`)).join('')}
         ${t.status === 'open' ? `<div class="u-wait small mute">${I('clock')} Our team usually replies within a few hours.</div>` : ''}</div>
         <form data-form="tk-send" data-code="${e(t.code)}" class="u-hform"><input name="body" placeholder="${t.status === 'closed' ? 'Write to reopen this ticket…' : 'Type a message…'}" autocomplete="off" maxlength="1000" aria-label="Message"><button class="btn" type="submit" aria-label="Send">${I('chev')}</button></form></div></div>`; }
   PL.forms['tk-send'] = async (f) => { const body = PL.form(f).body.trim(); if (!body) return; const r = await PL.run(() => PL.post(`/api/customer/support/tickets/${encodeURIComponent(f.dataset.code)}/messages`, { body })); if (r) { f.reset(); PL.rerender(); } };
@@ -1254,5 +1318,6 @@
       '/r/:id': { title: 'Menu', render: menu, poll: 15000, noNav: true, after: () => { filterMenu(); S.popId = null; focusDish(); }, skel: 'menu' }, '/cart': { title: 'Cart', render: cart, poll: 15000, noNav: true, after: () => { S.popId = null; }, skel: 'detail' }, '/pay/:code': { title: 'Payment', render: pay, noNav: true, skel: 'detail' },
       '/orders': { title: 'My orders', render: orders, poll: 10000 }, '/orders/:code': { title: 'Track order', render: track, poll: 5000, skel: 'detail', after: () => { PL.track.customerMount(); mountLottie(); } }, '/me': { title: 'Account', render: account }, '/addresses': { title: 'Delivery addresses', render: addresses }, '/places': { title: 'Find your place', render: placesView }, '/addresses/:id': { title: 'Delivery address', render: addressForm },
       '/support': { title: 'Help & support', render: support, after: () => { const l = PL.$('#hb-log'); if (l) l.scrollTop = l.scrollHeight; } }, '/support/new': { title: 'Contact the team', render: supportNew },
+      '/help/:code': { title: 'Help with this order', render: orderHelpView },
       '/support/:code': { title: 'Support ticket', render: supportTicket, poll: 6000, after: () => { const l = PL.$('#tk-log'); if (l) l.scrollTop = l.scrollHeight; } } } });
 })();

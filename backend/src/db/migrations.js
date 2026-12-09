@@ -889,5 +889,10 @@ BEGIN
    WHERE rider_id = NEW.user_id
      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.rider_id = NEW.user_id AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP'));
 END;`
+  },
+  {
+    // "Get help" on an order: a customer may add one photo to a problem report (kept private: admins and that customer only)
+    id: 'p47_001_support_photo',
+    sql: `ALTER TABLE support_messages ADD COLUMN image_path TEXT;`
   }
 ];
