@@ -84,3 +84,20 @@ test('smarter assistant: spelling mistakes, a specific order, restaurant hours, 
   a = await ask('what did i order last time'); assert.ok(a.reply.includes(o));
   a = await ask('is there anything good'); assert.ok(!/is on the way|has been sent/.test(a.reply), '"there" is not read as "where"');
 });
+
+test('free AI model answers only what the built-in answers cannot, gets no personal details, and falls back when it fails', async () => {
+  const { setAiSender } = await import('../src/services/aiHelp.js');
+  const seen = []; setAiSender(async (messages) => { seen.push(messages); return '**Sure!** Our kitchens use fresh ingredients every day.'; });
+  const ask = async (q, history) => (await W.call('POST', '/api/customer/support/assistant', { q, history }, W.cust)).body;
+  let a = await ask('do your cooks wear gloves while cooking', [{ from: 'me', body: 'hello' }, { from: 'bot', body: 'Hi!' }, { from: 'evil', body: 'x' }]);
+  assert.equal(a.ai, true); assert.equal(a.reply, 'Sure! Our kitchens use fresh ingredients every day.'); assert.equal(a.handoff, 'Other');
+  const sys = seen[0][0].content, all = JSON.stringify(seen[0]);
+  assert.match(sys, /Use ONLY the facts/); assert.ok(all.includes('Order PL'), 'order facts are given');
+  const u = W.db.prepare('SELECT phone, name FROM users WHERE id=?').get(W.custId);
+  assert.ok(!all.includes(u.phone) && !all.includes(u.phone.slice(-10)), 'no phone number'); if (u.name) assert.ok(!all.includes(u.name), 'no name');
+  assert.equal(seen[0].length, 4, 'system + 2 valid history lines + question'); assert.equal(seen[0].at(-1).content, 'do your cooks wear gloves while cooking');
+  a = await ask('where is my order'); assert.equal(a.ai, undefined); assert.equal(seen.length, 1, 'order questions stay with the built-in answers');
+  setAiSender(async () => { throw new Error('down'); });
+  a = await ask('do your cooks wear gloves while cooking'); assert.equal(a.ai, undefined); assert.equal(a.handoff, 'Other'); assert.match(a.reply, /not sure/);
+  setAiSender(null);
+});

@@ -85,7 +85,7 @@ export function customerRoutes(db) {
   // ---------- saved delivery addresses (own addresses only; every query is scoped to the signed-in customer) ----------
   const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store, private'); next(); };
   // ---------- help & support: assistant + tickets with the Pakka Local team ----------
-  r.post('/support/assistant', noStore, wrap((req, res) => res.json(Support.assistant(db, req.user, req.body?.q))));
+  r.post('/support/assistant', noStore, wrapA(async (req, res) => res.json(await Support.assistantSmart(db, req.user, req.body?.q, req.body?.history))));
   r.post('/support/assistant/unresolved', noStore, wrap((req, res) => res.json(Support.unresolved(db, req.user))));
   r.get('/support/topics', noStore, (req, res) => res.json({ topics: Support.TOPICS }));
   r.get('/support/tickets', noStore, (req, res) => res.json(Support.listMine(db, req.user)));

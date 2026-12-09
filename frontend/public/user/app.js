@@ -1187,7 +1187,7 @@
       S.hb = [{ from: 'bot', body: g.reply, acts: g.actions }]; }
     return `<div class="u-pg u-help">${mailCard()}
       <div class="u-hbox"><div class="hd"><span class="av">${I('chat')}</span><span><b>Help assistant</b><small>Instant answers from your orders</small></span></div>
-        <div class="log" id="hb-log">${S.hb.map((m, k) => bubble(m.from, m.body, m.from === 'bot' ? botActs(m.acts) + (m.fb && k === S.hb.length - 1 && !S.hbBusy ? feedback : '') : '')).join('')}${S.hbBusy ? `<div class="u-bub bot"><span class="who">${I('chat')}</span><div class="b typing"><i></i><i></i><i></i></div></div>` : ''}</div>
+        <div class="log" id="hb-log">${S.hb.map((m, k) => bubble(m.from, m.body, m.from === 'bot' ? (m.ai ? '<small class="u-ai">AI answer · it can make mistakes. Don’t share OTPs or card details.</small>' : '') + botActs(m.acts) + (m.fb && k === S.hb.length - 1 && !S.hbBusy ? feedback : '') : '')).join('')}${S.hbBusy ? `<div class="u-bub bot"><span class="who">${I('chat')}</span><div class="b typing"><i></i><i></i><i></i></div></div>` : ''}</div>
         <form data-form="hb-ask" class="u-hform"><input name="q" placeholder="Type your question…" autocomplete="off" maxlength="300" aria-label="Your question"><button class="btn" type="submit" aria-label="Send">${I('chev')}</button></form></div>
       <div class="u-sec"><h2>Your tickets<small>Chats with the Pakka Local team</small></h2></div>
       ${tickets.length ? `<div class="u-tickets">${tickets.map((t) => `<button class="u-tk" data-act="go" data-path="/support/${e(t.code)}"><span class="tkt"><b>${e(t.code)}</b><span class="u-tag ${ST[t.status][1]}">${ST[t.status][0]}</span></span>
@@ -1197,7 +1197,8 @@
   PL.forms['hb-ask'] = async (f) => { const q = PL.form(f).q.trim(); if (!q) return; f.reset(); await hbAsk(q); };
   PL.actions['hb-ask'] = (el) => hbAsk(el.dataset.q);
   async function hbAsk(q) { S.hb.push({ from: 'me', body: q }); S.hbBusy = true; PL.rerender();
-    try { const a = await PL.post('/api/customer/support/assistant', { q }); await new Promise((r) => setTimeout(r, 450)); S.hb.push({ from: 'bot', body: a.reply, acts: a.actions, fb: true }); if (a.handoff) S.hbTopic = a.handoff; }
+    try { const history = S.hb.slice(0, -1).filter((m) => m.from === 'me' || m.from === 'bot').slice(-6).map((m) => ({ from: m.from, body: String(m.body || '').slice(0, 500) }));
+      const a = await PL.post('/api/customer/support/assistant', { q, history }); await new Promise((r) => setTimeout(r, 450)); S.hb.push({ from: 'bot', body: a.reply, acts: a.actions, fb: true, ai: !!a.ai }); if (a.handoff) S.hbTopic = a.handoff; }
     catch (x) { S.hb.push({ from: 'bot', body: 'Sorry, I could not answer just now. Please try again in a moment.', fb: true }); }
     S.hbBusy = false; PL.rerender(); }
   PL.actions['hb-ok'] = () => { S.hb.at(-1).fb = false; S.hb.push({ from: 'bot', body: 'Great! Anything else I can help with?' }); PL.rerender(); };

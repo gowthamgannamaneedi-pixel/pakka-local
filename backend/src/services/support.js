@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { iso, notify, notifyAdmins, serviceArea } from './core.js';
 import { availability } from './hours.js';
+import { aiAnswer, aiEnabled } from './aiHelp.js';
 
 // ---------- the assistant comes first ----------
 // A ticket can only be opened with a pass the assistant gives after the customer says its answer did not solve the problem.
@@ -241,6 +242,35 @@ export function assistant(db, user, raw) {
   return ruled;
 }
 
+// The built-in answer first; when it has nothing (or the customer is in a conversation it can't follow), the free AI model
+// answers from the facts below. Without AI_API_KEY, or if the service fails, the built-in answer is returned unchanged.
+export async function assistantSmart(db, user, raw, history) {
+  const base = assistant(db, user, raw);
+  if (!base.fallback || !aiEnabled()) { const { fallback, ...r } = base; return r; }
+  const hist = (Array.isArray(history) ? history : []).filter((h) => h && typeof h.body === 'string' && ['me', 'bot'].includes(h.from)).slice(-6).map((h) => ({ from: h.from, body: h.body.slice(0, 500) }));
+  const text = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) });
+  const { fallback, ...r } = base;
+  return text ? { reply: text, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true } : r;
+}
+// Facts the model may use: this customer's recent orders and refunds, open kitchens, and dishes matching the question.
+// No name, phone number or address.
+function factsFor(db, user, raw) {
+  const L = [], now = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }); L.push(`Time in Hyderabad: ${now}`);
+  const orders = db.prepare(`SELECT o.id, o.order_code, o.status, o.total_paise, o.created_at, o.eta_at, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id
+    WHERE o.customer_id=? AND o.status NOT IN ('EXPIRED') ORDER BY o.id DESC LIMIT 3`).all(user.id);
+  if (!orders.length) L.push('Customer orders: none yet.');
+  for (const o of orders) { const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}x ${i.name}`).join(', ');
+    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+    L.push(`Order ${o.order_code}: ${o.restaurant}; ${items}; total ${rs(o.total_paise)}; status: ${STATUS[o.status] || o.status}; placed ${t12(o.created_at)}${o.eta_at && !FINISHED.includes(o.status) ? `; expected around ${t12(o.eta_at)}` : ''}${rf ? `; refund ${rs(rf.amount_paise)} ${String(rf.status).toLowerCase().replace(/_/g, ' ')}` : ''}`); }
+  const rests = db.prepare('SELECT id, name, cuisine FROM restaurants WHERE approved=1 AND admin_visible=1 ORDER BY name').all();
+  L.push('Restaurants: ' + (rests.map((r) => { const a = availability(db, r.id); return `${r.name}${r.cuisine ? ` (${r.cuisine})` : ''}: ${openTxt(a)}${a.today ? `, today ${a.today}` : ''}`; }).join('; ') || 'none listed'));
+  const q = raw.toLowerCase(), words = q.replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const m = menuSearch(db, q, words), dishes = m && m.want.length ? m.hits : popular(db);
+  if (dishes.length) L.push('Dishes (menu price, delivery extra): ' + dishes.map((x) => `${x.name} ${rs(x.price)} at ${x.rest}`).join('; '));
+  const a = serviceArea(db); if (a) L.push(`Delivery area: within ${a.km} km of ${a.name}.`);
+  return L.join('\n');
+}
+
 function ruleAnswer(db, user, raw) {
   const q = ` ${String(raw ?? '').toLowerCase().replace(/[^a-z0-9₹ ]+/g, ' ')} `;
   const orders = db.prepare(`SELECT o.*, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.customer_id=? AND o.status NOT IN ('EXPIRED') ORDER BY o.id DESC LIMIT 5`).all(user.id);
@@ -291,5 +321,5 @@ function ruleAnswer(db, user, raw) {
   if (has(q, ' rider', ' delivery partner', ' delivery boy', ' call ', ' contact ')) return { reply: active.length ? 'You can message your delivery partner from the order page once one is assigned.' : 'Once a delivery partner is assigned to your order, you can message them from the order page.', actions: active.length ? [{ label: 'Open my order', path: `/orders/${active[0].order_code}` }] : [] };
   if (has(q, ' missing', ' wrong item', ' wrong order', ' spilled', ' leak', ' cold', ' thanda', ' quality', ' bad food', ' bad taste', ' stale', ' damaged', ' less quantity', ' quantity', ' hair', ' not fresh')) return { reply: `Sorry about that. Tap “Not solved” and I’ll connect you to our team: tell them what went wrong (a photo helps) and they will sort it out with the restaurant. You can also email ${CARE}.`, actions: [], handoff: 'Order issue' };
   if (has(q, ' hi ', ' hii', ' hello', ' hey ', ' namaste', ' namaskaram', ' good morning', ' good evening')) return { reply: 'Hi! I can tell you where your order is and explain refunds, payments, delivery charges, timings, coupons and more. Ask me anything.', actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'Payment issue', ask: 'Money deducted but no order' }] };
-  return { reply: `I’m not sure about that one. Try a few words like “where is my order”, “refund”, “payment”, “delivery charge” or “timings”. If I still can’t help, tap “Not solved” and I’ll connect you to our team, or email ${CARE}.`, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'Payment issue', ask: 'Money deducted but no order' }], handoff: 'Other' };
+  return { reply: `I’m not sure about that one. Try a few words like “where is my order”, “refund”, “payment”, “delivery charge” or “timings”. If I still can’t help, tap “Not solved” and I’ll connect you to our team, or email ${CARE}.`, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'Payment issue', ask: 'Money deducted but no order' }], handoff: 'Other', fallback: true };
 }

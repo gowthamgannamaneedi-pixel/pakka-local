@@ -1,0 +1,24 @@
+# Free AI answers in customer Help
+
+The help assistant answers orders, refunds, payments, menus and restaurant hours by itself (free, on our server).
+For questions it cannot answer, it can ask a free open-source AI model (Meta's Llama, run by Groq on its free plan).
+
+## Switch it on (one time, about 5 minutes)
+1. Open https://console.groq.com and sign up (Google sign-in works; no card needed).
+2. Go to **API Keys** → **Create API Key** → name it `pakka-local` → copy the key.
+3. In Hostinger: **Websites → pakkalocal.online → Node.js → Settings and redeploy → Environment variables**.
+   Add `AI_API_KEY` and paste the key there (only there, never in chat or code). Save and redeploy.
+4. Open Help in the customer app and ask something unusual (e.g. "do you deliver to the bus stop?").
+   An AI answer shows the note "AI answer · it can make mistakes".
+
+## What it sends
+The question, the last few chat lines, and order facts (order code, restaurant, items, totals, status), open restaurants
+and matching dishes with prices. Never the customer's name, phone number or address.
+
+## Limits (to stay free)
+- 20 AI answers per customer per hour, 500 per day for the whole site (`AI_PER_CUSTOMER_HOUR`, `AI_DAILY_LIMIT`).
+- If the limit is reached or the service is down, the built-in answer is shown instead. Nothing breaks.
+- Another model: set `AI_MODEL` (for example `llama-3.1-8b-instant`, which has a higher free limit).
+
+## Switch it off
+Delete `AI_API_KEY` in Hostinger and redeploy.
