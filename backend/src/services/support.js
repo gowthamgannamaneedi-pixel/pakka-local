@@ -220,16 +220,24 @@ const KEEP = new Set('there these those which while about would could should aft
 const fix = (w, vocab) => { if (w.length < 5 || KEEP.has(w) || vocab.includes(w)) return w;
   let best = w, bd = (w.length >= 7 ? 2 : 1) + 1; for (const v of vocab) { const k = dist(w, v); if (k < bd) { best = v; bd = k; } } return best; };
 const FOOD = new Set(VOCAB.slice(VOCAB.indexOf('biryani'), VOCAB.indexOf('cheapest')));
+// common words in restaurant names that say nothing about which restaurant is meant
+const GENERIC_NAME = new Set(['restaurant', 'restaurants', 'family', 'kitchen', 'hotel', 'food', 'foods', 'cafe', 'fast', 'center', 'centre', 'corner', 'point', 'house', 'mess', 'dhaba', 'bhavan', 'grand', 'spicy', 'spice', 'tiffin', 'tiffins', 'court', 'express', 'junction', 'king', 'kings', 'palace', 'treat', 'zone', 'street', 'world', 'land', 'home', 'style', 'special', 'original', 'veg', 'nonveg', 'tasty', 'delight', 'delights', 'paradise', 'mandi', 'meals', 'bakery', 'bakers', 'sweets', 'juice', 'juices', 'shop', 'stall', 'cart', 'order', 'later', 'today', 'evening', 'night', 'morning', 'deliver', 'delivered', 'delivery']);
+// words about the service, never dish names: a question with only these is not a menu search
+const SERVICE = new Set('charge charges charged extra fee fees cost costs rain rains raining rainy weather late night midnight early morning evening time timing timings hours delivery deliver delivered delivering deliveries refund refunds refunded payment payments pay paid paying money deducted cancel cancelled cancellation order orders ordered otp login address location coupon coupons discount offer offers tip tips rider agent partner minimum distance surge wait waiting slow fast quick schedule scheduled later tomorrow support help problem issue complaint wrong missing'.split(' '));
 const STOP = new Set('the a an is are am i me my you your we our to of in on at for and or with from have has had do does did can could will would want need please pls plz any some what which who how much many there this that it its get give show tell about know like order food item items dish dishes today now near hai hain kya ka ki ke me mujhe chahiye price cost rate available menu cheap cheapest under below best suggest recommend hungry eat good tasty rs rupees veg nonveg non only also'.split(' '));
 const dietOf = (q) => (/\bnon ?veg\b/.test(q) ? 'nonveg' : /\bveg\b|vegetarian/.test(q) ? 'veg' : /\begg\b/.test(q) ? 'egg' : null);
+// today's hours come as { open: 'HH:MM', close: 'HH:MM' } or { closed: true }; shown as "11:00 AM – 10:30 PM"
+const hm12 = (s) => { const [h, m] = String(s).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const hoursTxt = (t) => (!t ? '' : t.closed ? 'closed today' : t.open && t.close ? `${hm12(t.open)} – ${hm12(t.close)}` : '');
 const openTxt = (a) => (a.open ? 'open now' : a.reason === 'outside_hours' && a.next_open_at ? `closed, opens ${t12(a.next_open_at)}` : 'closed right now');
 // dishes on the menus customers can order from, matched by the words of the question
 function menuSearch(db, q, words) {
   const max = (q.match(/(?:under|below|less than|within|upto|up to)\s*₹?\s*(\d{2,4})/) || [])[1], diet = dietOf(q);
   const rows = db.prepare(`SELECT f.id, f.name, f.diet, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest
     FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1`).all();
-  const want = words.filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w));
-  let hits = rows.map((x) => { const n = ` ${x.name.toLowerCase()} `; return { ...x, score: want.filter((w) => n.includes(w.length > 4 ? w.slice(0, -1) : ` ${w}`) || n.includes(w)).length }; })
+  const want = words.filter((w) => w.length >= 3 && !STOP.has(w) && !SERVICE.has(w) && !/^\d+$/.test(w));
+  // a search word must start a word of the dish name ("late" does not find "chocolate"); long words may drop a last letter (biryanis -> biryani)
+  let hits = rows.map((x) => { const dw = x.name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); return { ...x, score: want.filter((w) => { const st = w.length > 4 ? w.slice(0, -1) : w; return dw.some((d) => d.startsWith(st)); }).length }; })
     .filter((x) => (want.length ? x.score > 0 : true) && (!max || x.price <= max * 100) && (!diet || x.diet === diet || (diet === 'veg' && x.diet == null && !/chicken|mutton|egg|fish|prawn|keema/i.test(x.name))));
   if (!hits.length) return null;
   const cheap = /cheap|lowest|low price|budget|under|below|less than/.test(q);
@@ -274,10 +282,11 @@ export function assistant(db, user, raw) {
       actions: [{ label: 'Open last order', path: `/orders/${last.order_code}` }, { label: 'All my orders', path: '/orders' }] };
   }
   // 3. is <restaurant> open / its timings
-  const rest = rests.find((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !['restaurant', 'family', 'kitchen', 'hotel', 'foods', 'cafe'].includes(w)).some((w) => q.includes(` ${w} `)));
-  if (rest && /open|close|closed|timing|hours|time|available|working|today/.test(q) && !/order (is|was)|my order/.test(q)) {
-    const a = availability(db, rest.id);
-    return { reply: `${rest.name} is ${openTxt(a)}.${a.today ? ` Today’s hours: ${a.today}.` : ''}`, actions: [{ label: `Open ${rest.name}`, path: `/r/${rest.id}` }] };
+  // only a distinctive word of the name counts ("Prince", not "Fast", "Food" or "Center"), and the question must be about opening times
+  const rest = rests.find((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC_NAME.has(w) && !FOOD.has(w)).some((w) => q.includes(` ${w} `)));
+  if (rest && /\b(open|opens|opened|close|closes|closed|timings?|hours|working)\b/.test(q) && !/order (is|was)|my order/.test(q)) {
+    const a = availability(db, rest.id), h = hoursTxt(a.today);
+    return { reply: `${rest.name} is ${openTxt(a)}.${h ? ` Today’s hours: ${h}.` : ''}`, actions: [{ label: `Open ${rest.name}`, path: `/r/${rest.id}` }] };
   }
   // 4. "money deducted": what actually happened to the latest payment
   if (/deducted|debited|money cut|amount cut|paisa cut|paid but|payment (failed|pending|issue|problem)|charged twice|double payment/.test(q)) {
@@ -286,7 +295,7 @@ export function assistant(db, user, raw) {
     if (o) return { reply: `We did not receive the payment for your latest order ${o.order_code} (${rs(o.total_paise)}), so it was not placed. If money left your account, the bank returns it automatically, usually within 5–7 working days. Not back by then? Tap “Not solved” and share the UPI transaction ID.`, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Payment or refund' };
   }
   // 5. food questions: "do you have biryani", "veg items under 150", "price of chicken 65", "suggest something"
-  const foodAsk = /price|cost|rate|how much is|do you have|is there|available|menu|cheap|under ₹?\d|below ₹?\d|suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q);
+  const foodAsk = /price|cost|rate|how much is|do you have|available|menu|cheap|under ₹?\d|below ₹?\d|suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q);
   const ruled = ruleAnswer(db, user, ` ${q} `);
   if (foodAsk || ruled.handoff === 'Other') {
     const m = menuSearch(db, q, words);
@@ -299,9 +308,9 @@ export function assistant(db, user, raw) {
       if (top.length) return { reply: `Popular right now:\n${top.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest}`).join('\n')}`, actions: restActs(top) };
       return { reply: 'Have a look at Home: it shows the kitchens open right now and their best dishes.', actions: [{ label: 'See restaurants', path: '/home' }] };
     }
-    if (m === null && (foodAsk ? words.some((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w)) : words.some((w) => FOOD.has(w)))) return { reply: 'I couldn’t find that dish on any menu open for orders right now. Try another name (for example “biryani” or “paneer”), or browse the restaurants.', actions: [{ label: 'Search dishes', path: '/search' }] };
+    if (m === null && (foodAsk ? words.some((w) => w.length >= 3 && !STOP.has(w) && !SERVICE.has(w) && !/^\d+$/.test(w)) : words.some((w) => FOOD.has(w)))) return { reply: 'I couldn’t find that dish on any menu open for orders right now. Try another name (for example “biryani” or “paneer”), or browse the restaurants.', actions: [{ label: 'Search dishes', path: '/search' }] };
   }
-  return ruled;
+  return ruled.fallback ? ruled : { ...ruled, faq: true };      // faq: a general keyword answer, not one built from this customer's data
 }
 
 // The built-in answer first; when it has nothing (or the customer is in a conversation it can't follow), the free AI model
@@ -309,15 +318,20 @@ export function assistant(db, user, raw) {
 export async function assistantSmart(db, user, raw, history) {
   if (offTask(raw)) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };      // poems, code, homework, tricks: never
   const base = assistant(db, user, raw);
-  if (!base.fallback || !aiEnabled()) { const { fallback, ...r } = base; return r; }
+  // a longer question that only matched a general keyword answer ("hostel" in a question about a party order) goes to the AI,
+  // with that answer as a hint; short questions and answers from the customer's own orders stay with the built-in answers
+  const longFaq = !!base.faq && String(raw ?? '').trim().split(/\s+/).length >= 10;
+  if ((!base.fallback && !longFaq) || !aiEnabled()) { const { fallback, faq, ...r } = base; return r; }
   const hist = (Array.isArray(history) ? history : []).filter((h) => h && typeof h.body === 'string' && ['me', 'bot'].includes(h.from)).slice(-6).map((h) => ({ from: h.from, body: h.body.slice(0, 500) }));
-  const { fallback, ...r } = base;
+  const { fallback, faq, ...r } = base;
   // off-topic questions never reach the AI
   const names = db.prepare("SELECT name FROM restaurants WHERE approved=1 AND admin_visible=1 UNION SELECT name FROM food_items WHERE deleted=0 AND available=1").pluck().all()
     .flatMap((n) => n.toLowerCase().split(/[^a-z0-9]+/)).filter((w) => w.length >= 4);
-  if (!onTopic(raw, hist, names)) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };
-  const out = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) });
-  if (out?.off) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }] };
+  if (!onTopic(raw, hist, names)) return longFaq ? r : { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };
+  const hint = longFaq ? `
+Built-in help text for a similar question (use it only where it answers what the customer actually asked): ${r.reply}` : '';
+  const out = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) + hint });
+  if (out?.off) return longFaq ? r : { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }] };
   return typeof out === 'string' ? { reply: out, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true } : r;
 }
 // Facts the model may use: this customer's recent orders and refunds, open kitchens, and dishes matching the question.
@@ -331,7 +345,7 @@ function factsFor(db, user, raw) {
     const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
     L.push(`Order ${o.order_code}: ${o.restaurant}; ${items}; total ${rs(o.total_paise)}; status: ${STATUS[o.status] || o.status}; placed ${t12(o.created_at)}${o.eta_at && !FINISHED.includes(o.status) ? `; expected around ${t12(o.eta_at)}` : ''}${rf ? `; refund ${rs(rf.amount_paise)} ${String(rf.status).toLowerCase().replace(/_/g, ' ')}` : ''}`); }
   const rests = db.prepare('SELECT id, name, cuisine FROM restaurants WHERE approved=1 AND admin_visible=1 ORDER BY name').all();
-  L.push('Restaurants: ' + (rests.map((r) => { const a = availability(db, r.id); return `${r.name}${r.cuisine ? ` (${r.cuisine})` : ''}: ${openTxt(a)}${a.today ? `, today ${a.today}` : ''}`; }).join('; ') || 'none listed'));
+  L.push('Restaurants: ' + (rests.map((r) => { const a = availability(db, r.id); return `${r.name}${r.cuisine ? ` (${r.cuisine})` : ''}: ${openTxt(a)}${hoursTxt(a.today) ? `, today ${hoursTxt(a.today)}` : ''}`; }).join('; ') || 'none listed'));
   const q = raw.toLowerCase(), words = q.replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
   const m = menuSearch(db, q, words), dishes = m && m.want.length ? m.hits : popular(db);
   if (dishes.length) L.push('Dishes (menu price, delivery extra): ' + dishes.map((x) => `${x.name} ${rs(x.price)} at ${x.rest}`).join('; '));

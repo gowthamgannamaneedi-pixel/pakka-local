@@ -81,6 +81,22 @@ test('smarter assistant: spelling mistakes, a specific order, restaurant hours, 
   a = await ask('do you have pizzaa'); assert.match(a.reply, /couldn’t find that dish/);
   const first = item.rest.split(' ').find((w) => w.length >= 4);
   a = await ask(`is ${first} open`); assert.match(a.reply, /open now|closed/);
+  // today's hours read as times (not "[object Object]"), and the AI facts use the same text
+  const rid = W.db.prepare('SELECT id FROM restaurants WHERE name=?').pluck().get(item.rest);
+  W.db.prepare('DELETE FROM restaurant_hours WHERE restaurant_id=?').run(rid);
+  for (let d = 0; d < 7; d++) W.db.prepare('INSERT INTO restaurant_hours (restaurant_id,dow,closed,open_min,close_min) VALUES (?,?,0,660,1350)').run(rid, d);
+  a = await ask(`${first} timings`); assert.ok(a.reply.includes('11:00 AM – 10:30 PM'), JSON.stringify([first, item.rest, a.reply])); assert.ok(a.reply.includes('11:00 AM – 10:30 PM'), a.reply); assert.ok(!a.reply.includes('[object'), a.reply);
+  W.db.prepare('DELETE FROM restaurant_hours WHERE restaurant_id=?').run(rid);
+  // a common word of a restaurant's name ("Fast", "Food", "Center") does not make a question about that restaurant
+  const pr = W.db.prepare("INSERT INTO restaurants (name,approved,admin_visible) VALUES ('Prince Fast Food Center',1,1)").run().lastInsertRowid;
+  a = await ask('Can I order food now and get it delivered later in the evening, like a scheduled order?'); assert.ok(!a.reply.includes('Prince'), a.reply);
+  a = await ask('is prince open now'); assert.ok(a.reply.startsWith('Prince Fast Food Center is'), a.reply);
+  W.db.prepare('DELETE FROM restaurants WHERE id=?').run(pr);
+  // a question about charges is not a menu search, and a word inside a dish name ("late" in "chocolate") is not a match
+  const choc = W.db.prepare("INSERT INTO food_items (restaurant_id,name,base_price_paise) VALUES (?,'Banana Chocolate Bowl',20000)").run(W.rest).lastInsertRowid;
+  a = await ask('Is there any extra charge if it rains or late at night?'); assert.ok(!a.reply.includes('Chocolate'), a.reply);
+  a = await ask('price of chocolate bowl'); assert.ok(a.reply.includes('Banana Chocolate Bowl'), a.reply);
+  W.db.prepare('DELETE FROM food_items WHERE id=?').run(choc);
   a = await ask('what did i order last time'); assert.ok(a.reply.includes(o));
   a = await ask('is there anything good'); assert.ok(!/is on the way|has been sent/.test(a.reply), '"there" is not read as "where"');
 });
@@ -97,8 +113,13 @@ test('free AI model answers only what the built-in answers cannot, gets no perso
   assert.ok(!all.includes(u.phone) && !all.includes(u.phone.slice(-10)), 'no phone number'); if (u.name) assert.ok(!all.includes(u.name), 'no name');
   assert.equal(seen[0].length, 4, 'system + 2 valid history lines + question'); assert.equal(seen[0].at(-1).content, 'do your cooks wear gloves while cooking');
   a = await ask('where is my order'); assert.equal(a.ai, undefined); assert.equal(seen.length, 1, 'order questions stay with the built-in answers');
+  // a long question that only hit a keyword answer ("hostel") goes to the AI with that answer as a hint; the short form does not
+  a = await ask('Can I place one big order on Pakka Local for a birthday party of 15 friends in my hostel?'); assert.equal(a.ai, true); assert.equal(seen.length, 2);
+  assert.match(seen[1][0].content, /Built-in help text for a similar question/);
+  a = await ask('where do you deliver'); assert.equal(a.ai, undefined); assert.equal(seen.length, 2, 'short questions keep the built-in answer');
   setAiSender(async () => { throw new Error('down'); });
   a = await ask('do your cooks wear gloves while cooking'); assert.equal(a.ai, undefined); assert.equal(a.handoff, 'Other'); assert.match(a.reply, /not sure/);
+  a = await ask('Can I place one big order on Pakka Local for a birthday party of 15 friends in my hostel?'); assert.equal(a.ai, undefined); assert.match(a.reply, /deliver/, 'AI down: the built-in answer');
   setAiSender(null);
 });
 
