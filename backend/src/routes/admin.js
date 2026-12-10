@@ -32,7 +32,10 @@ import { audienceUsers, campaignStats, processCampaigns, pushEnabled } from '../
 import { saveUpload } from '../services/core.js';
 import { USERNAME_RE } from './auth.js';
 import { mountMenu, ADDR, saveAddress, putHours, setStatus } from './restaurant.js';
-import { restaurantStep } from '../services/core.js';
+import { restaurantStep, deliveryCodeFor, derivedOtp } from '../services/core.js';
+// Delivery and pickup codes for admins (owner, 10 Dec 2026): shown on every paid order so an admin can help a rider or
+// customer at the door. Not for unpaid / failed orders (no code is in use there).
+const UNPAID = ['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'];
 import * as Hours from '../services/hours.js';
 import * as Support from '../services/support.js';
 import * as Coupons from '../services/coupons.js';
@@ -233,9 +236,9 @@ export function adminRoutes(db) {
   // orders
   // q searches every order (code, restaurant, customer name or mobile), not only the latest 100
   r.get('/orders', (req, res) => { const st = req.query.status ? String(req.query.status) : '', q = String(req.query.q || '').trim().slice(0, 60), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    res.json({ orders: db.prepare(`SELECT o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name,COALESCE(NULLIF((SELECT legal_name FROM riders WHERE user_id=w.id),''), w.name) AS rider_name,w.phone AS rider_phone FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id
+    res.json({ orders: db.prepare(`SELECT o.id,o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name,o.customer_phone,COALESCE(NULLIF((SELECT legal_name FROM riders WHERE user_id=w.id),''), w.name) AS rider_name,w.phone AS rider_phone FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id
     WHERE ${st ? 'o.status=?' : "o.status NOT IN ('PAYMENT_PENDING')"} ${q ? `AND (${['o.order_code', 'r.name', 'o.customer_name', 'o.customer_phone', 'w.name', '(SELECT legal_name FROM riders WHERE user_id=w.id)', 'w.phone'].map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})` : ''} ORDER BY o.id DESC LIMIT 100`)
-      .all(...(st ? [st] : []), ...(q ? [like, like, like, like, like, like, like] : [])) }); });
+      .all(...(st ? [st] : []), ...(q ? [like, like, like, like, like, like, like] : [])).map(({ id, ...x }) => ({ ...x, delivery_otp: UNPAID.includes(x.status) ? null : deliveryCodeFor(db, { id, order_code: x.order_code }) })) }); });
   // Read-only customer directory for the admin portal (no actions; order totals count delivered orders only).
   r.get('/customers', (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
@@ -255,7 +258,11 @@ export function adminRoutes(db) {
   r.get('/orders/search/:code', (req, res) => {
     const o = db.prepare('SELECT * FROM orders WHERE order_code=?').get(String(req.params.code).trim().toUpperCase());
     if (!o) return res.status(404).json({ error: 'No order found with that ID.' });
+    const paid = !UNPAID.includes(o.status);
     res.json({ order: o, restaurant: db.prepare('SELECT id,name,address,phone FROM restaurants WHERE id=?').get(o.restaurant_id),
+      codes: paid ? { delivery: deliveryCodeFor(db, o), pickup: derivedOtp('pickup', o.order_code) } : null,
+      // the account that placed the order (its name and number can differ from the name and number typed for delivery)
+      account: db.prepare('SELECT id,name,phone,email,created_at,(SELECT COUNT(*) FROM orders x WHERE x.customer_id=u.id AND x.status NOT IN (\'PAYMENT_PENDING\',\'PAYMENT_FAILED\',\'EXPIRED\')) AS orders FROM users u WHERE u.id=?').get(o.customer_id) || null,
       rider: o.rider_id ? db.prepare("SELECT COALESCE(NULLIF(r.legal_name,''),u.name) AS name,u.phone,r.vehicle_reg_no FROM users u JOIN riders r ON r.user_id=u.id WHERE u.id=?").get(o.rider_id) : null,
       items: db.prepare('SELECT * FROM order_items WHERE order_id=?').all(o.id), payment: db.prepare('SELECT provider,merchant_order_id,provider_txn_id,status,amount_paise FROM payments WHERE order_id=?').get(o.id),
       refund: db.prepare('SELECT id,status,amount_paise,reason FROM refunds WHERE order_id=?').get(o.id) || null,

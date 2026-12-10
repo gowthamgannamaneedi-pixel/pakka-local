@@ -1058,3 +1058,8 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 .a-pop-ul{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px dashed var(--line)}.a-pop-ul li{display:flex;justify-content:space-between;gap:10px;font-size:.86rem;padding:2px 0}.a-pop-ul li span:last-child{color:var(--sub);white-space:nowrap}
 .a-pop-a{margin-top:12px}.a-pop-a .btn{flex:1}
 .a-pop.bad .a-pop-a .btn:not(.ghost){background:#b42318;border-color:#b42318}
+/* admin: delivery OTP and pickup code (10 Dec 2026) */
+.a-otp{font:800 .95rem var(--font);letter-spacing:.14em;color:var(--ink);background:var(--warn-l);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.a-otp.lg{display:inline-block;font-size:1.5rem;padding:4px 12px;margin:4px 0 2px}
+.a-codes{display:grid;grid-template-columns:1fr 1fr;gap:14px}.a-codes>div{display:grid;justify-items:start;gap:2px}
+@media(max-width:520px){.a-codes{grid-template-columns:1fr}}
