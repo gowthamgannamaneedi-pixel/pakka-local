@@ -55,8 +55,8 @@ test('order updates use plain words and the restaurant name', async () => {
   const o = await W.paidOrder();
   await W.call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, W.owner);
   const notes = W.db.prepare("SELECT title, body FROM notifications WHERE user_id=? AND order_id=? ORDER BY id").all(W.custId, o.id);
-  assert.ok(notes.some((x) => x.title === 'Order placed!' && x.body.includes('Test Kitchen')));
-  assert.ok(notes.some((x) => x.title === 'Order accepted' && x.body.includes('Test Kitchen accepted your order')));
+  assert.ok(notes.some((x) => x.title === 'Order placed ✅' && x.body.includes('Test Kitchen')));
+  assert.ok(notes.some((x) => x.title === 'Order accepted 👍' && x.body.includes('Test Kitchen accepted your order')));
 });
 
 test('admin can switch test ordering for everyone on and off (0/1 only)', async () => {

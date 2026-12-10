@@ -430,7 +430,7 @@ function paymentAlert(db, o, p, test) {
   const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}× ${i.name}`).join(', ');
   const late = o.status !== 'PAYMENT_PENDING' ? 'Paid after the order expired: refund started. ' : '';
   for (const id of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().all())
-    notify(db, id, 'transactional', `${test ? 'TEST: ' : ''}New order · ${PLrs(p.amount_paise)} paid · ${rest}`, `${late}${o.customer_name ? `${o.customer_name} ordered ` : 'Ordered: '}${items.length > 160 ? items.slice(0, 159) + '…' : items} · ${o.order_code}`,
+    notify(db, id, 'transactional', `${test ? '🧪 Test order' : '🛍️ New order'} · ${PLrs(p.amount_paise)}`, `${late}${o.customer_name || 'A customer'} · ${items.length > 160 ? items.slice(0, 159) + '…' : items} · ${rest}`,
       '/admin/#/orders', o.id, `pay:${p.id}:${id}`, 'admin_payment');
 }
 
@@ -449,7 +449,7 @@ export function settlePayment(db, merchantOrderId, outcome, providerTxn, raw) {
         Coupons.markUsed(db, o.id);
         refreshEta(db, o, 'PLACED');
         logEvent(db, o.id, 'PAYMENT_SUCCESS', null, { provider_txn: providerTxn });
-        notify(db, o.customer_id, 'transactional', 'Order placed!', `Payment received. We’ve sent your order to ${db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id) || 'the restaurant'} (${o.order_code}).`, `/user/orders/${o.order_code}`, o.id, `st:${o.id}:PLACED`);
+        notify(db, o.customer_id, 'transactional', 'Order placed ✅', `${db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id) || 'The restaurant'} got your order: ${dishList(db, o.id)}. Paid ${PLrs(p.amount_paise)}.`, `/user/orders/${o.order_code}`, o.id, `st:${o.id}:PLACED`);
         for (const u of db.prepare('SELECT user_id FROM restaurant_users WHERE restaurant_id=?').pluck().all(o.restaurant_id))
           notify(db, u, 'transactional', 'New order', `New order ${o.order_code}`, `/restaurant/#/order/${o.id}`, o.id, `new:${o.id}:${u}`, 'restaurant_new');
         noRiderAlert(db, o);
@@ -500,11 +500,17 @@ function move(db, id, from, to, extra = '', params = []) {
   return db.prepare(`UPDATE orders SET status=?, updated_at=?${extra} WHERE id=? AND status IN (${from.map(() => '?').join(',')})`).run(to, iso(), ...params, id, ...from).changes === 1;
 }
 // order updates for the customer, in plain words with the restaurant's name (shown on the phone even with the app closed)
-const FRIENDLY = { ACCEPTED: ['Order accepted', '{r} accepted your order and will start cooking now.'], PREPARING: ['Your food is being prepared', '{r} is cooking your order.'],
-  READY: ['Food is packed', 'Your order from {r} is packed. A delivery partner is picking it up.'], RIDER_ASSIGNED: ['Delivery partner assigned', 'A delivery partner is heading to {r} for your order.'],
-  PICKED_UP: ['On the way!', 'Your order from {r} has been picked up and is on its way to you.'], DELIVERED: ['Delivered. Enjoy your meal!', 'Your order from {r} was delivered. Tap to rate it.'] };
+const FRIENDLY = { ACCEPTED: ['Order accepted 👍', '{r} accepted your order and will start cooking now.'], PREPARING: ['Your food is being prepared 🍳', '{r} is cooking your order.'],
+  READY: ['Food is packed 📦', 'Your order from {r} is packed. A delivery partner is picking it up.'], RIDER_ASSIGNED: ['Delivery partner assigned', 'A delivery partner is heading to {r} for your order.'],
+  PICKED_UP: ['On the way! 🛵', '{p} picked up your order from {r}.{eta}'], DELIVERED: ['Delivered. Enjoy your meal! 😋', 'How was your food from {r}? Tap to rate.'] };
+// "2× Chicken Biryani, 1× Coke" (shortened when long), for customer and admin notifications
+const dishList = (db, orderId) => { const s = db.prepare('SELECT qty, name FROM order_items WHERE order_id=? ORDER BY id').all(orderId).map((i) => `${i.qty}× ${i.name}`).join(', '); return s.length > 120 ? s.slice(0, 119) + '…' : s; };
 export const statusNote = (db, o, key, title, body) => { const f = FRIENDLY[key], r = f && db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id);
-  return notify(db, o.customer_id, 'transactional', f ? f[0] : title, f ? `${f[1].replace('{r}', r || 'The restaurant')} (${o.order_code})` : body, `/user/orders/${o.order_code}`, o.id, `st:${o.id}:${key}`); };
+  // after pickup only: the delivery partner's first name (never a phone number) and the arrival time when the order has one
+  const cur = f && db.prepare('SELECT rider_id, eta_at FROM orders WHERE id=?').get(o.id), full = cur?.rider_id && db.prepare('SELECT name FROM users WHERE id=?').pluck().get(cur.rider_id);
+  const p = full ? String(full).trim().split(/\s+/)[0] : 'Your delivery partner', m = cur?.eta_at ? Math.round((Date.parse(cur.eta_at) - Date.now()) / 60000) : 0;
+  const text = f && f[1].replace('{r}', r || 'the restaurant').replace('{p}', p).replace('{eta}', m > 1 ? ` Arriving in about ${m} min.` : '').replace(/^the /, 'The ');
+  return notify(db, o.customer_id, 'transactional', f ? f[0] : title, f ? text : body, `/user/orders/${o.order_code}`, o.id, `st:${o.id}:${key}`); };
 export function restaurantStep(db, actor, restId, id, step, body = {}) {
   return db.transaction(() => {
     const o = RS(db, restId, id);

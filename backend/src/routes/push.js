@@ -51,7 +51,8 @@ export function pushRoutes(db) {
   });
   // In-app notification centre for every portal: the caller's own notifications only (read-only, plus "mark all read").
   r.get('/inbox', auth, (req, res) => res.json({
-    notifications: db.prepare('SELECT id,event_id,title,body,deep_link,kind,created_at,read_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 40').all(req.user.id),
+    // with the order's code and restaurant, so the list can group one order's updates and show the code as a small tag
+    notifications: db.prepare('SELECT n.id,n.event_id,n.title,n.body,n.deep_link,n.kind,n.created_at,n.read_at,n.order_id,o.order_code,r.name AS restaurant FROM notifications n LEFT JOIN orders o ON o.id=n.order_id LEFT JOIN restaurants r ON r.id=o.restaurant_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 40').all(req.user.id),
     unread: db.prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL').pluck().get(req.user.id) }));
   // one notification, opened from the in-app list: the caller's own only
   r.post('/inbox/:id(\\d+)/read', lim, auth, (req, res) => { const c = db.prepare('UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE id=? AND user_id=?').run(new Date().toISOString(), Number(req.params.id), req.user.id).changes;

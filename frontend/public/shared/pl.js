@@ -74,10 +74,11 @@
     [...box.children].forEach((x) => { if (x.dataset.k === key) x.remove(); });            // never stack the same message twice
     while (box.children.length >= 3) box.firstElementChild.remove();
     const t = document.createElement('div'); t.className = 'toast t-' + k; t.dataset.k = key; if (k === 'bad') t.setAttribute('role', 'alert');
-    t.innerHTML = `<span class="ti">${PL.icon(TICON[k] || 'check')}</span><span class="tx">${o.title ? `<b>${e(o.title)}</b>` : ''}<span>${e(msg)}</span></span>${o.path ? `<button class="ta" data-act="go" data-path="${e(o.path)}">${e(o.label || 'View')}</button>` : ''}<button class="tc" aria-label="Dismiss">${PL.icon('x')}</button>`;
+    const ms = o.ms || (k === 'bad' ? 5200 : o.title ? 5200 : 3000); t.style.setProperty('--tms', ms + 'ms');
+    t.innerHTML = `<i class="tp" aria-hidden="true"></i><span class="ti">${PL.icon(TICON[k] || 'check')}</span><span class="tx">${o.title ? `<b>${e(o.title)}</b>` : ''}<span>${e(msg)}</span></span>${o.path ? `<button class="ta" data-act="go" data-path="${e(o.path)}">${e(o.label || 'View')}</button>` : ''}<button class="tc" aria-label="Dismiss">${PL.icon('x')}</button>`;
     const out = () => { if (!t.isConnected || t.classList.contains('out')) return; t.classList.add('out'); setTimeout(() => t.remove(), 220); };
     t.querySelector('.tc').onclick = out; t.addEventListener('click', (ev) => { if (ev.target.closest('.ta')) out(); });
-    box.append(t); setTimeout(out, o.ms || (k === 'bad' ? 5200 : o.title ? 5200 : 3000)); return t;
+    box.append(t); setTimeout(out, ms); return t;
   };
   // run an action, toast on failure, only show success text when the backend says OK
   PL.run = async (fn, ok) => { try { const r = await fn(); if (ok) PL.toast(ok, 'ok'); return r; } catch (err) { PL.toast(err.message, true); return null; } };
@@ -286,7 +287,7 @@
   // ---------- notification centre: bell + unread badge + drawer, for every portal ----------
   // Reads the account's own notifications from the server. A toast is shown only for notifications that really arrived
   // since the last check; order offers and new-order alerts are skipped here because their own alert cards handle them.
-  const NOTOAST = new Set(['restaurant_new', 'rider_offer', 'promo']);
+  const NOTOAST = new Set(['restaurant_new', 'rider_offer', 'promo', 'admin_payment', 'admin_alert']);      // admin: the pop-up shows these
   const I = (PL.inbox = { list: [], unread: 0, max: null, t: null,
     btn: () => `<button class="iconbtn nc-btn" data-act="inbox" aria-label="Notifications${I.unread ? `, ${I.unread} unread` : ''}" title="Notifications">${PL.icon('bell')}<i class="nc-n ${I.unread ? '' : 'hide'}">${I.unread > 9 ? '9+' : I.unread || ''}</i></button>`,
     async load() { if (!PL.session()) return; let d; try { d = await PL.api('/api/push/inbox'); } catch { return; }
@@ -303,20 +304,51 @@
   const pathOf = (u) => { if (!u) return ''; try { const x = new URL(u, location.origin); if (x.pathname.split('/')[1] !== location.pathname.split('/')[1]) return ''; if (x.hash.startsWith('#/')) return x.hash.slice(1); const seg = x.pathname.split('/').filter(Boolean); return seg.length > 1 ? '/' + seg.slice(1).join('/') : ''; } catch { return ''; } };
   const ago = (t) => { const ms = Date.now() - Date.parse(String(t).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(t) ? '' : 'Z')), m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : PL.dt(new Date(Date.now() - ms).toISOString()); };
   PL.ago = ago;
-  // icon by what the notification is about (status wording comes from the server's own titles)
-  const icoOf = (n) => ({ restaurant_new: 'receipt', rider_offer: 'bike', promo: 'percent', test: 'check' }[n.kind]) || [[/picked|on its way|on the way/i, 'bike'], [/ready/i, 'box'], [/prepar/i, 'chef'], [/deliver/i, 'check'], [/refund|cashout|payout|paid/i, 'wallet'], [/cancel|reject|fail/i, 'alert'], [/accept/i, 'check'], [/placed|new order|confirmed/i, 'receipt']].find(([re]) => re.test(n.title + ' ' + n.body))?.[1] || 'bell';
-  const listHtml = () => `<div class="nc-list">${I.list.length ? I.list.map((n) => { const p = pathOf(n.deep_link); return `<button class="nc-item ${n.read_at ? '' : 'new'}" data-act="inbox-go" data-id="${n.id}" data-path="${e(p)}"><span class="nc-ic k-${e(n.kind || '')}">${PL.icon(icoOf(n))}</span><span class="grow"><b>${e(n.title)}</b><span>${e(n.body)}</span><small>${e(ago(n.created_at))}</small></span>${n.read_at ? '' : '<i class="nc-dot" aria-label="Unread"></i>'}</button>`; }).join('')
-    : `<div class="nc-empty">${PL.icon('bell')}<b>You’re all caught up</b><span>Order updates and alerts will appear here.</span></div>`}</div>`;
+  // what a notification is about: icon and colour (green orders, red problems, blue support, amber money, purple offers)
+  const toneOf = (n) => { const t = `${n.title} ${n.body}`;
+    if (n.kind === 'admin_alert' || /cancel|reject|fail|no delivery partner|not accepted|turned it down|couldn.t|could not/i.test(t)) return ['alert', 'r'];
+    if (n.kind === 'promo') return ['percent', 'p'];
+    if (n.kind !== 'admin_payment' && /refund|cashout|payout|settle|wallet/i.test(t)) return ['wallet', 'y'];
+    if (/ticket|support|repl(y|ied)|message/i.test(n.title)) return ['chat', 'b'];
+    if (n.kind === 'rider_offer' || /picked|on its way|on the way|delivery partner/i.test(t)) return ['bike', 'g'];
+    if (/deliver/i.test(n.title)) return ['check', 'g'];
+    if (/ready|packed/i.test(t)) return ['box', 'g'];
+    if (/prepar|cooking/i.test(t)) return ['chef', 'g'];
+    if (['admin_payment', 'restaurant_new'].includes(n.kind) || /new order|placed|paid|received|accepted|confirmed/i.test(t)) return ['receipt', 'g'];
+    return [n.kind === 'test' ? 'check' : 'bell', n.kind === 'test' ? 'b' : 'n']; };
+  // older notifications carry the order code and "TEST:" inside the text: show those as small tags instead
+  const isTest = (n) => /^(TEST:|🧪)/.test(n.title || '');
+  const clean = (s) => String(s || '').replace(/^TEST:\s*/, '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '').replace(/\s*\(PL[\w-]{6,}\)/, '').replace(/\s*·\s*PL[\w-]{6,}$/, '').trim();
+  const tms = (t) => Date.parse(String(t).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(t) ? '' : 'Z'));
+  const dayOf = (t) => { const d = tms(t), s = new Date(); s.setHours(0, 0, 0, 0); return d >= +s ? 'Today' : d >= s - 864e5 ? 'Yesterday' : 'Earlier'; };
+  const when = (t) => { const d = new Date(tms(t)), m = Math.max(0, Math.round((Date.now() - d) / 60000)), g = dayOf(t);
+    return m < 1 ? 'now' : m < 60 ? `${m} min` : g === 'Today' ? `${Math.floor(m / 60)} h` : g === 'Yesterday' ? d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+  const short = (c) => (c.length > 12 ? `${c.slice(0, 2)}…${c.slice(-6)}` : c);
+  const actOf = (p) => (/riders|agents/.test(p) ? 'Open agents' : /live/.test(p) ? 'Open live map' : /support|ticket|help/.test(p) ? 'Open ticket' : /payout|earn/.test(p) ? 'Open payouts' : /order/.test(p) ? (PL.portal === 'user' ? 'Track order' : 'Open order') : 'Open');
+  const FILT = { user: [['all', 'All'], ['orders', 'Orders'], ['offers', 'Offers']], admin: [['all', 'All'], ['unread', 'Unread'], ['orders', 'Orders'], ['alerts', 'Alerts']] };
+  const chips = () => FILT[PL.portal] || [['all', 'All'], ['unread', 'Unread']];
+  const pass = (n) => { const f = I.f || 'all'; return f === 'all' || (f === 'unread' ? !n.read_at : f === 'offers' ? n.kind === 'promo' : f === 'alerts' ? toneOf(n)[1] === 'r' : f === 'orders' ? !!n.order_id && n.kind !== 'admin_alert' : true); };
+  const itemHtml = (n) => { const p = pathOf(n.deep_link), [ic, t] = toneOf(n), body = clean(n.body), code = n.order_code && !body.includes(n.order_code) ? n.order_code : '';
+    return `<button class="nc-item ${n.read_at ? '' : 'new'}" data-act="inbox-go" data-id="${n.id}" data-path="${e(p)}"><span class="nc-ic t-${t}">${PL.icon(ic)}</span><span class="grow"><span class="nc-tt"><b>${e(clean(n.title))}</b><small>${e(when(n.created_at))}</small>${n.read_at ? '' : '<i class="nc-dot" aria-label="Unread"></i>'}</span><span class="nc-bd">${e(body)}</span>${code || isTest(n) ? `<span class="nc-tags">${code ? `<i title="${e(code)}">${e(short(code))}</i>` : ''}${isTest(n) ? '<i class="test">Test payment</i>' : ''}</span>` : ''}${!n.read_at && p ? `<span class="nc-act">${e(n.kind === 'promo' ? 'See offer' : actOf(p))} →</span>` : ''}</span></button>`; };
+  // customer: one order's updates sit together as a small timeline, newest on top
+  const groupHtml = (g) => { const h = g[0], p = pathOf(h.deep_link), un = g.some((n) => !n.read_at), [ic, t] = toneOf(h);
+    return `<button class="nc-og ${un ? 'new' : ''}" data-act="inbox-go" data-id="${g.map((n) => n.id).join(',')}" data-path="${e(p)}"><span class="nc-oh"><span class="nc-ic t-${t}">${PL.icon(ic)}</span><span class="grow"><b>${e(h.restaurant || 'Your order')}</b><small>${g.length} updates</small></span>${p ? `<span class="nc-act">${e(actOf(p))} →</span>` : ''}</span><span class="nc-tl">${g.slice(0, 6).map((n, i) => `<span class="${i ? '' : 'cur'}${n.read_at ? '' : ' un'}"><i></i><span class="grow">${e(clean(n.title))}${i ? '' : `<em>${e(clean(n.body))}</em>`}</span><small>${e(when(n.created_at))}</small></span>`).join('')}</span></button>`; };
+  const listHtml = () => { const L = I.list.filter(pass).sort((a, z) => tms(z.created_at) - tms(a.created_at)), rows = [], at = new Map(); let out = '', last = '';
+    for (const n of L) { if (PL.portal === 'user' && n.order_id && n.kind !== 'promo') { if (at.has(n.order_id)) { at.get(n.order_id).push(n); continue; } at.set(n.order_id, rows[rows.push([n]) - 1]); } else rows.push([n]); }
+    for (const g of rows) { const d = dayOf(g[0].created_at); if (d !== last) { out += `<div class="nc-grp">${d}</div>`; last = d; } out += g.length > 1 ? groupHtml(g) : itemHtml(g[0]); }
+    const f = I.f || 'all', ch = I.list.length ? `<div class="nc-chips" role="tablist" aria-label="Show">${chips().map(([k, l]) => `<button class="nc-chip ${f === k ? 'on' : ''}" data-act="inbox-f" data-f="${k}" role="tab" aria-selected="${f === k}">${l}${k === 'unread' && I.unread ? `<i>${I.unread > 99 ? '99+' : I.unread}</i>` : ''}</button>`).join('')}</div>` : '';
+    return `<div class="nc-list">${ch}${out || (I.list.length ? `<div class="nc-empty">${PL.icon('filter')}<b>Nothing here</b><span>Try another filter.</span></div>` : `<div class="nc-empty">${PL.icon('bell')}<b>You’re all caught up</b><span>Order updates and alerts will appear here.</span></div>`)}</div>`; };
+  PL.actions['inbox-f'] = (el) => { I.f = el.dataset.f; const open = PL.$('.nc-list'); if (open) open.outerHTML = listHtml(); };
   PL.actions.inbox = async () => { await I.load();
-    PL.modal(`<div class="nc-head"><h3>Notifications</h3>${I.unread ? `<button class="btn ghost sm" data-act="inbox-read">Mark all read</button>` : ''}</div>${PL.push ? `<div class="nc-push">${PL.push.card(PL.portal === 'user' ? 'user' : PL.portal)}</div>` : ''}${listHtml()}`, { cls: 'ov-nc' }); };
+    PL.modal(`<div class="nc-head"><h3>Notifications</h3>${I.unread ? `<button class="nc-all" data-act="inbox-read">Mark all as read</button>` : ''}</div>${PL.push ? `<div class="nc-push">${PL.push.card(PL.portal === 'user' ? 'user' : PL.portal)}</div>` : ''}${listHtml()}`, { cls: 'ov-nc' }); };
   PL.actions['inbox-read'] = async (el) => { const r = await PL.run(() => PL.post('/api/push/inbox/read')); if (!r) return; el.remove(); I.list.forEach((n) => { n.read_at = n.read_at || 'now'; }); I.unread = 0; await I.load(); };
   // opening a notification marks it read (dot and counter update at once), then goes to its screen if it has one
   const markRead = (id) => { const n = I.list.find((x) => String(x.id) === String(id)); if (!n || n.read_at) return; n.read_at = 'now'; I.unread = Math.max(0, I.unread - 1);
     document.querySelectorAll('.nc-n').forEach((b) => { b.textContent = I.unread > 9 ? '9+' : I.unread; b.classList.toggle('hide', !I.unread); });
     PL.post(`/api/push/inbox/${id}/read`).catch(() => {}); };
   PL.markInboxRead = markRead;
-  PL.actions['inbox-go'] = async (el) => { markRead(el.dataset.id);
-    if (!el.dataset.path) { el.classList.remove('new'); el.querySelector('.nc-dot')?.remove(); return; }
+  PL.actions['inbox-go'] = async (el) => { el.dataset.id.split(',').forEach(markRead);
+    if (!el.dataset.path) { el.classList.remove('new'); el.querySelectorAll('.nc-dot,.nc-act').forEach((x) => x.remove()); return; }
     await PL.closeModalAsync(); PL.go(el.dataset.path); };
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data?.type === 'push') I.load(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) I.load(); });

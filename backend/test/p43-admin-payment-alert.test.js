@@ -17,8 +17,8 @@ test('a successful payment is pushed once to the admin with the amount and order
   await dispatchPush(W.db); await dispatchPush(W.db);
   const a = sent.filter((x) => x.kind === 'admin_payment'); assert.equal(a.length, 1);
   assert.equal(a[0].endpoint, 'https://push.example/adm'); assert.equal(a[0].urgent, true); assert.equal(a[0].url, '/admin/#/orders');
-  assert.ok(a[0].title.includes(`₹${p.amount_paise / 100}`) && a[0].title.includes('Test Kitchen'), a[0].title);
-  assert.ok(a[0].body.includes(o.order_code) && a[0].body.includes('1× Biryani'), a[0].body);
+  assert.ok(a[0].title.includes(`₹${p.amount_paise / 100}`), a[0].title);      // short title: amount first (9 Dec 2026)
+  assert.ok(a[0].body.includes('Test Kitchen') && a[0].body.includes('1× Biryani'), a[0].body);
   const full = W.db.prepare('SELECT customer_phone FROM orders WHERE id=?').pluck().get(o.id); assert.ok(!JSON.stringify(a[0]).includes(full.slice(-10)));
 });
 

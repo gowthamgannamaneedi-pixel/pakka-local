@@ -20,8 +20,8 @@ test('paid order alert: who ordered what, and the open admin page sees it at onc
   assert.deepEqual(first.items, []);
   const o = await W.paidOrder();
   const r = (await W.call('GET', `/api/admin/new-paid?after=${first.latest}`, null, W.admin)).body;      // first.latest can be 0
-  assert.equal(r.items.length, 1); assert.match(r.items[0].title, /^(TEST: )?New order · ₹\d+ paid · Test Kitchen$/);
-  assert.ok(r.items[0].body.includes(o.order_code) && /ordered 1× Biryani/.test(r.items[0].body), r.items[0].body);
+  assert.equal(r.items.length, 1); assert.match(r.items[0].title, /^(🧪 Test order|🛍️ New order) · ₹\d+$/); assert.ok(r.items[0].body.endsWith(' · Test Kitchen'), r.items[0].body);
+  assert.match(r.items[0].body, / · 1× Biryani · /); assert.equal(r.items[0].order.order_code, o.order_code); assert.equal(r.items[0].order.dishes[0].qty, 1); assert.equal(r.items[0].order.restaurant, 'Test Kitchen'); assert.ok(!('customer_phone' in r.items[0].order));
   assert.equal(adminAlerts('noriders:%').length, 0, 'a partner is online: no no-partner alert');
 });
 

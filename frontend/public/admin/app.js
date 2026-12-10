@@ -108,9 +108,13 @@
   // "Got it" marks the alert read for this admin only.
   const W = { last: null, busy: false }, hereNow = () => location.hash.slice(1).split('?')[0] || '/overview';
   const popBox = () => { let b = document.getElementById('a-pops'); if (!b) { b = document.createElement('div'); b.id = 'a-pops'; b.className = 'a-pops'; b.setAttribute('role', 'alert'); document.body.appendChild(b); } return b; };
-  const pop = (x) => { const box = popBox(), bad = x.kind === 'admin_alert', d = document.createElement('div'), to = /#\/riders/.test(x.deep_link || '') ? '/riders' : bad ? '/live' : '/orders';
-    d.className = `a-pop${bad ? ' bad' : ''}`; d.dataset.id = x.id;
-    d.innerHTML = `<div class="a-pop-h">${bad ? '⚠️' : '🛎️'} <b>${e(x.title)}</b></div><div class="a-pop-b">${e(x.body)}</div><div class="a-pop-a"><button class="btn sm" data-act="pop-open" data-id="${x.id}" data-path="${to}">${to === '/riders' ? 'Open agents' : to === '/live' ? 'Open live orders' : 'Open orders'}</button><button class="btn ghost sm" data-act="pop-ok" data-id="${x.id}">Got it</button></div>`;
+  // a paid order shows its bill (amount, restaurant, who ordered what); an urgent alert gets a red header
+  const pop = (x) => { const box = popBox(), bad = x.kind === 'admin_alert', o = x.order, d = document.createElement('div'), to = /#\/riders/.test(x.deep_link || '') ? '/riders' : bad ? '/live' : o ? `/search/${o.order_code}` : '/orders';
+    d.className = `a-pop${bad ? ' bad' : ''}${o?.test ? ' test' : ''}`; d.dataset.id = x.id;
+    const head = bad ? x.title : o?.test ? 'Test order paid' : 'New order paid', fee = o ? (o.delivery_paise || 0) + (o.surge_paise || 0) : 0;
+    const inner = o ? `<div class="a-pop-amt"><b>${rs(o.total_paise)}</b><span>${e(o.restaurant || '')}</span></div><div class="a-pop-who">${e(o.customer_name || 'A customer')} ordered</div><ul class="a-pop-ul">${o.dishes.slice(0, 5).map((i) => `<li><span>${i.qty}× ${e(i.name)}</span><span>${rs(i.qty * i.price_paise)}</span></li>`).join('')}${o.dishes.length > 5 ? `<li><span>+${o.dishes.length - 5} more</span><span></span></li>` : ''}${fee ? `<li><span>Delivery</span><span>${rs(fee)}</span></li>` : ''}</ul>`
+      : `${bad ? '' : `<div class="a-pop-who">${e(x.title)}</div>`}<div class="a-pop-b">${e(x.body)}</div>`;
+    d.innerHTML = `<div class="a-pop-top">${PL.icon(bad ? 'alert' : 'receipt')}<span>${e(head)}</span><small>${e(PL.ago(x.created_at))}</small></div><div class="a-pop-in">${inner}<div class="a-pop-a"><button class="btn sm" data-act="pop-open" data-id="${x.id}" data-path="${e(to)}">${to === '/riders' ? 'Open agents' : to === '/live' ? 'Open live orders' : o ? 'Open order' : 'Open orders'}</button><button class="btn ghost sm" data-act="pop-ok" data-id="${x.id}">Got it</button></div></div>`;
     box.prepend(d); while (box.children.length > 4) box.lastElementChild.remove(); };
   const popGone = async (id, read) => { document.querySelector(`.a-pop[data-id="${id}"]`)?.remove(); if (read) { try { await PL.post(`/api/push/inbox/${id}/read`, {}); } catch {} PL.inbox?.load?.(); if (hereNow() === '/overview') PL.rerender(); } };
   PL.actions['pop-ok'] = (el) => popGone(el.dataset.id, true);

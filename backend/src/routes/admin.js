@@ -361,6 +361,10 @@ export function adminRoutes(db) {
     const first = req.query.after === undefined, after = Math.max(0, Number(req.query.after) || 0);
     const latest = db.prepare("SELECT COALESCE(MAX(id),0) FROM notifications WHERE user_id=? AND kind IN ('admin_payment','admin_alert')").pluck().get(req.user.id);
     const items = !first ? db.prepare("SELECT id,title,body,kind,deep_link,order_id,created_at FROM notifications WHERE user_id=? AND kind IN ('admin_payment','admin_alert') AND id>? ORDER BY id LIMIT 10").all(req.user.id, after) : [];
+    // a paid order's pop-up shows the bill: amount, restaurant, customer's name (no phone or address), dishes and delivery fee
+    for (const n of items) { if (n.kind !== 'admin_payment' || !n.order_id) continue;
+      const o = db.prepare('SELECT o.order_code, o.customer_name, o.total_paise, o.delivery_paise, o.surge_paise, r.name AS restaurant FROM orders o LEFT JOIN restaurants r ON r.id=o.restaurant_id WHERE o.id=?').get(n.order_id);
+      if (o) n.order = { ...o, test: /^🧪/.test(n.title), dishes: db.prepare('SELECT qty, name, customer_price_paise AS price_paise FROM order_items WHERE order_id=? ORDER BY id').all(n.order_id) }; }
     res.json({ latest, items });
   });
   // Order alert health for this admin: devices that get alerts, and how fast the last payment alerts were sent and received.

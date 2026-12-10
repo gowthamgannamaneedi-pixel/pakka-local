@@ -1512,3 +1512,12 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 /* Account: a quiet "Delete my account" link under Sign out */
 .u-delacc{display:block;margin:18px auto 4px;background:none;border:0;color:var(--mute,#6b7280);font-size:13px;text-decoration:underline;padding:8px 12px;min-height:40px;cursor:pointer}
 .u-delacc:hover{color:var(--bad)}
+/* live order progress in 4 steps (10 Dec 2026) */
+.u-st4{display:flex;gap:4px;margin-top:7px}.u-st4 i{flex:1;height:4px;border-radius:99px;background:rgba(127,133,148,.28)}
+.u-st4 i.d{background:#22c55e}.u-st4 i.c{background:linear-gradient(90deg,#22c55e 0 50%,rgba(127,133,148,.28) 50%);background-size:200% 100%;animation:u-st4 1.6s linear infinite}
+@keyframes u-st4{from{background-position:100% 0}to{background-position:0 0}}
+.u-live .u-st4{max-width:220px}.u-live .u-st4 i{background:rgba(255,255,255,.22)}.u-live .u-st4 i.d{background:#4ade80}.u-live .u-st4 i.c{background:linear-gradient(90deg,#4ade80 0 50%,rgba(255,255,255,.22) 50%);background-size:200% 100%}
+.u-leta{flex:none;display:grid;justify-items:center;line-height:1;font:600 .66rem var(--font);opacity:.85}.u-leta b{font:800 1.15rem var(--head);color:#4ade80;opacity:1}
+.u-st4w{padding:10px 14px 2px}.u-st4w .u-st4{margin:0}.u-st4w .u-st4 i{height:5px}
+.u-st4l{display:flex;justify-content:space-between;margin-top:5px;font:600 .68rem var(--font);color:var(--mute)}.u-st4l span{flex:1}.u-st4l span:nth-child(2),.u-st4l span:nth-child(3){text-align:center}.u-st4l span:last-child{text-align:right}.u-st4l .on{color:var(--u-green-d,#0e7f53);font-weight:800}
+@media(prefers-reduced-motion:reduce){.u-st4 i.c{animation:none}}
