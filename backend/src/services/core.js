@@ -557,6 +557,7 @@ export function claimOrder(db, riderId, orderId) {
     const gone = { error: 'This order is no longer available.', status: 409 };
     const c = db.prepare("UPDATE orders SET rider_id=?, updated_at=? WHERE id=? AND rider_id IS NULL AND status IN ('ACCEPTED','PREPARING','READY')").run(riderId, iso(), orderId);
     if (c.changes !== 1) return gone;
+    db.prepare('UPDATE orders SET rider_admin=(SELECT admin_mode FROM riders WHERE user_id=?) WHERE id=?').run(riderId, orderId);      // admin as delivery partner: fee stays with Pakka Local
     try { db.prepare("INSERT INTO rider_assignments (order_id,rider_id,status,responded_at) VALUES (?,?,'ACCEPTED',?) ON CONFLICT(order_id,rider_id) DO UPDATE SET status='ACCEPTED', responded_at=excluded.responded_at").run(orderId, riderId, iso()); }
     catch { throw Object.assign(new Error('race'), { rollback: true }); }
     logEvent(db, orderId, 'RIDER_ACCEPTED', { id: riderId, role: 'rider' });
@@ -665,6 +666,9 @@ export function verifyDelivery(db, riderId, orderId, otp) {
     }
     if (!move(db, orderId, ['PICKED_UP'], 'DELIVERED')) return { error: 'Order state changed.', status: 409 };
     db.prepare('UPDATE delivery_verifications SET verified_at=? WHERE order_id=?').run(iso(), orderId);
+    // taken in admin mode: no rider earning and nothing to pay out; the whole delivery fee is Pakka Local's (kept in the event)
+    if (o.rider_admin && o.rider_payout_paise) { logEvent(db, orderId, 'ADMIN_MODE_DELIVERY', { id: riderId, role: 'rider' }, { rider_fee_kept_paise: o.rider_payout_paise });
+      db.prepare('UPDATE orders SET rider_payout_paise=0 WHERE id=?').run(orderId); o.rider_payout_paise = 0; }
     const L = (type, id, kind, amt) => amt && db.prepare('INSERT INTO platform_transactions (account_type,account_id,kind,amount_paise,order_id) VALUES (?,?,?,?,?)').run(type, id, kind, amt, orderId);
     L('restaurant', o.restaurant_id, 'restaurant_payout', o.restaurant_payout_paise);
     L('rider', riderId, 'rider_earning', o.rider_payout_paise);

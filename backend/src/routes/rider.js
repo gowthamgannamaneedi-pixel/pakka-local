@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requireRole } from '../auth.js';
+import { authenticate, requireRole, requireFreshAuth, audit } from '../auth.js';
 import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, saveUpload, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts } from '../services/core.js';
 import { send, parse, wrap } from './util.js';
 import crypto from 'node:crypto';
@@ -43,6 +43,20 @@ export function riderRoutes(db) {
   };
   const restaurantMaps = (c) => { if (c.restaurant && !c.restaurant.maps_link) c.restaurant.maps_link = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${c.restaurant.name} ${c.restaurant.address || ''}`)}`; return c; };
 
+  // "Admin as delivery partner" (owner, 10 Dec 2026): turning it on needs the partner's login password; turning it off does
+  // not. Orders taken while it is on pay no rider earning: the delivery fee stays with Pakka Local. Both are in the audit log.
+  const fresh = requireFreshAuth(db);
+  const adminMode = (uid) => { const x = db.prepare('SELECT admin_mode, admin_mode_at FROM riders WHERE user_id=?').get(uid);
+    const k = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(json_extract(e.metadata,'$.rider_fee_kept_paise')),0) AS kept FROM order_events e JOIN orders o ON o.id=e.order_id WHERE e.event_type='ADMIN_MODE_DELIVERY' AND o.rider_id=?").get(uid);
+    return { on: !!x?.admin_mode, since: x?.admin_mode ? x.admin_mode_at : null, deliveries: k.n, kept_paise: k.kept }; };
+  r.get('/admin-mode', (req, res) => res.json(adminMode(req.user.id)));
+  r.post('/admin-mode', (req, res, next) => (req.body?.on === true ? fresh(req, res, next) : next()), wrap((req, res) => {
+    const d = parse(z.object({ on: z.boolean() }), req, res); if (!d) return;
+    const x = me(req); if (!x) return res.status(404).json({ error: 'Profile not found.' });
+    if (d.on && x.verification_status !== 'approved') return res.status(403).json({ error: 'Only an approved delivery partner can turn this on.' });
+    if (!!x.admin_mode !== d.on) { db.prepare('UPDATE riders SET admin_mode=?, admin_mode_at=? WHERE user_id=?').run(d.on ? 1 : 0, iso(), req.user.id); audit(db, req, d.on ? 'rider.admin_mode_on' : 'rider.admin_mode_off', 'user', req.user.id); }
+    res.json(adminMode(req.user.id));
+  }));
   r.get('/me', (req, res) => { touch(req); const x = me(req); const m = missing(x);
     res.json({ rider: { verification_status: x.verification_status, is_online: x.is_online, vehicle_reg_no: x.vehicle_reg_no, vehicle_category: x.vehicle_category, can_take_orders: x.verification_status === 'approved',
       missing_count: m.length, profile_complete: !m.length, decision_note: x.decision_note, suspended_until: x.verification_status === 'suspended' ? x.suspended_until : null, correction_fields: x.correction_fields ? JSON.parse(x.correction_fields) : [] } }); });

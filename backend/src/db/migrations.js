@@ -931,5 +931,13 @@ BEGIN SELECT RAISE(ABORT, 'order destination is fixed once payment has started')
     // When a phone actually received a notification (reported by the service worker), to measure alert delays.
     id: 'p51_001_notification_seen_at',
     sql: `ALTER TABLE notifications ADD COLUMN seen_at TEXT;`
+  },
+  {
+    // "Admin as delivery partner" (owner, 10 Dec 2026): an admin who also delivers. While it is on, the delivery fee of the
+    // orders they take stays with Pakka Local (no rider earning, nothing to pay out). Saved on each order when it is taken.
+    id: 'p53_001_rider_admin_mode',
+    sql: `ALTER TABLE riders ADD COLUMN admin_mode INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE riders ADD COLUMN admin_mode_at TEXT;
+ALTER TABLE orders ADD COLUMN rider_admin INTEGER NOT NULL DEFAULT 0;`
   }
 ];

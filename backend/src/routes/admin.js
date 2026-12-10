@@ -489,7 +489,7 @@ export function adminRoutes(db) {
       ORDER BY CASE r.verification_status WHEN 'pending' THEN 0 WHEN 'reverification_required' THEN 1 WHEN 'corrections_requested' THEN 2 WHEN 'draft' THEN 3 ELSE 4 END, COALESCE(r.submitted_at, u.created_at) ASC`).all(...(st ? [st] : []));
     const rows = req.query.status === 'review' ? rows0.filter((x) => rvById.has(x.id)) : rows0;
     res.json({ counts: { ...Object.fromEntries(db.prepare('SELECT verification_status s, COUNT(*) n FROM riders GROUP BY s').all().map((x) => [x.s, x.n])), review: rv.length },
-      riders: rows.map((x) => ({ id: x.id, name: x.name, legal_name: x.legal_name, phone: x.phone, active: x.active, verification_status: x.verification_status, is_online: x.is_online,
+      riders: rows.map((x) => ({ id: x.id, name: x.name, legal_name: x.legal_name, phone: x.phone, active: x.active, verification_status: x.verification_status, is_online: x.is_online, admin_mode: !!x.admin_mode,
         vehicle_category: x.vehicle_category, vehicle_reg_no: x.vehicle_reg_no, submitted_at: x.submitted_at, decided_at: x.decided_at, missing_count: missing(x).length, turndowns: rvById.get(x.id) || null, balance: balances(db, 'rider', x.id) })) });
   });
   // STAGING ONLY: made-up demo numbers (+91 5..., never a real Indian mobile) can never receive a code, so admin may confirm them.
