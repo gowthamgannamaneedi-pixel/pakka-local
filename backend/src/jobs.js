@@ -54,7 +54,7 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     setInterval(() => { try { endSuspensions(db); } catch (e) { console.error('suspension job:', e.message); } }, 60_000),
     setInterval(() => { try { expireStalePayments(db); } catch (e) { console.error('payment expiry:', e.message); } }, 60_000),
     setInterval(() => { try { autoCancelStale(db); } catch (e) { console.error('auto cancel:', e.message); } }, 60_000),
-    setInterval(() => { try { noRiderWatch(db); noCoverageWatch(db); } catch (e) { console.error('no rider watch:', e.message); } }, 60_000),      // nobody online while orders wait (every 10 min) or restaurants are open (every 30 min): alert admins
+    setInterval(() => { try { noRiderWatch(db); noCoverageWatch(db); } catch (e) { console.error('no rider watch:', e.message); } }, 10_000),      // every 10 s so the alert is near-instant      // nobody online while orders wait (every 10 min) or restaurants are open (every 30 min): alert admins
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await reconcileDue(db); await razorpayDue(db); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 30_000); })(),
     // a fresh payment is confirmed within seconds even when the customer's page never came back from their UPI app
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await razorpayDue(db, { recentMs: 4 * 60_000 }); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 5000); })(),

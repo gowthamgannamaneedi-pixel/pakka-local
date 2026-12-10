@@ -41,13 +41,13 @@ test('no delivery partner online: urgent alert at payment, again only after 10 m
   } finally { online(); }
 });
 
-test('restaurants open with nobody online: alert after 2 minutes, every 30 minutes; all closed: none', async () => {
+test('restaurants open with nobody online: alert at once, then every 30 minutes; all closed: none', async () => {
   offline();
   try {
   for (let d = 0; d < 7; d++) W.db.prepare('INSERT OR REPLACE INTO restaurant_hours (restaurant_id,dow,closed,open_min,close_min) VALUES (?,?,0,0,1439)').run(W.rest, d);
   const t0 = Date.now();
-  assert.equal(noCoverageWatch(W.db, t0), false, 'gap just started');
-  assert.equal(noCoverageWatch(W.db, t0 + 3 * 60_000), true);
+  assert.equal(noCoverageWatch(W.db, t0), true, 'alert as soon as the gap starts');
+  assert.equal(noCoverageWatch(W.db, t0 + 3 * 60_000), false, 'not twice for the same gap');
   assert.match(adminAlerts('nocover:%').at(-1).body, /Test Kitchen/);
   assert.equal(noCoverageWatch(W.db, t0 + 10 * 60_000), false, 'not again within 30 minutes');
   W.db.prepare('UPDATE restaurant_operating_status SET is_open=0 WHERE restaurant_id=?').run(W.rest);
@@ -70,7 +70,11 @@ test('Recent alerts: read ones disappear for that admin only; alert report and p
   assert.ok((await W.call('GET', '/api/admin/notifications', null, second)).body.notifications.length > 0, 'the other admin still sees theirs');
   const nid = W.db.prepare("SELECT id FROM notifications WHERE kind='admin_payment' ORDER BY id DESC LIMIT 1").pluck().get();
   assert.equal((await W.call('POST', '/api/push/seen', { nid, t: 'bad' })).status, 400);
-  assert.equal((await W.call('POST', '/api/push/seen', { nid, t: clickToken(nid) })).status, 200);
+  const did = W.db.prepare('SELECT id FROM push_deliveries WHERE notification_id=? LIMIT 1').pluck().get(nid);
+  assert.equal((await W.call('POST', '/api/push/seen', { nid, did, t: clickToken(nid) })).status, 200);
+  if (did) assert.ok(W.db.prepare('SELECT seen_at FROM push_deliveries WHERE id=?').pluck().get(did), 'each device reports when it got the alert');
+  const other = W.db.prepare('SELECT id FROM push_deliveries WHERE notification_id<>? LIMIT 1').pluck().get(nid);
+  if (other) { await W.call('POST', '/api/push/seen', { nid, did: other, t: clickToken(nid) }); assert.equal(W.db.prepare('SELECT seen_at FROM push_deliveries WHERE id=?').pluck().get(other), null, 'a token for one alert cannot mark another'); }
   const h = (await W.call('GET', '/api/admin/alerts-health', null, W.admin)).body;
   assert.ok(Array.isArray(h.devices) && h.devices.length >= 1); assert.ok(h.admins.some((a) => a.me));
   assert.ok(h.recent.length >= 1 && 'deliveries' in h.recent[0]);

@@ -380,7 +380,7 @@ export function adminRoutes(db) {
         (SELECT MAX(d.sent_at) FROM push_deliveries d WHERE d.subscription_id=s.id AND d.status='sent') AS last_sent_at
       FROM push_subscriptions s WHERE s.user_id=? ORDER BY s.id`).all(req.user.id);
     const recent = db.prepare("SELECT id,title,created_at,seen_at,clicked_at FROM notifications WHERE user_id=? AND kind='admin_payment' ORDER BY id DESC LIMIT 8").all(req.user.id)
-      .map((n) => ({ ...n, deliveries: db.prepare('SELECT subscription_id,status,sent_at,attempts,last_error FROM push_deliveries WHERE notification_id=? ORDER BY id').all(n.id) }));
+      .map((n) => ({ ...n, deliveries: db.prepare('SELECT subscription_id,status,sent_at,seen_at,attempts,last_error FROM push_deliveries WHERE notification_id=? ORDER BY id').all(n.id) }));
     const admins = db.prepare("SELECT u.id, u.name, (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id=u.id) AS devices FROM users u WHERE u.role='admin' AND u.active=1 ORDER BY u.id").all()
       .map((a) => ({ name: a.name, devices: a.devices, me: a.id === req.user.id }));
     res.json({ push_on: pushEnabled(), devices, recent, admins });

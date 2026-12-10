@@ -939,5 +939,10 @@ BEGIN SELECT RAISE(ABORT, 'order destination is fixed once payment has started')
     sql: `ALTER TABLE riders ADD COLUMN admin_mode INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE riders ADD COLUMN admin_mode_at TEXT;
 ALTER TABLE orders ADD COLUMN rider_admin INTEGER NOT NULL DEFAULT 0;`
+  },
+  {
+    // when each device actually received a push (reported by its service worker), to find the phone that holds alerts back
+    id: 'p55_001_delivery_seen_at',
+    sql: `ALTER TABLE push_deliveries ADD COLUMN seen_at TEXT;`
   }
 ];

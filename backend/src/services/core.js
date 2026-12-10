@@ -98,20 +98,21 @@ export function noRiderAlert(db, o, now = Date.now()) {
   notifyAdmins(db, 'No delivery partner online', `${o.order_code} from ${rest} is paid and waiting, but no delivery partner is online. Call a partner to go online.`, o.id, `noriders:${o.id}:${now}`, 'admin_alert', '/admin/#/live');
   return true;
 }
-// Restaurants open but no delivery partner online (owner, 9 Dec 2026): alert the admins even before any order comes in, once
-// the gap has lasted 2 minutes (a phone briefly losing signal is not a gap), then every 30 minutes while it lasts.
-// All restaurants closed: no alert.
+// Restaurants open but no delivery partner online (owner, 9 Dec 2026): alert the admins even before any order comes in.
+// At once when the gap starts (10 Dec 2026: no 2-minute wait; a phone briefly losing signal already counts as online for
+// rider_online_ttl_sec), then every 30 minutes while it lasts; a new gap soon after the last alert waits 5 minutes, so a
+// partner flicking online and offline does not flood the admins. All restaurants closed: no alert.
 let gapSince = null;
 export function noCoverageWatch(db, now = Date.now()) {
   const open = db.prepare('SELECT id, name FROM restaurants WHERE approved=1 AND admin_visible=1 ORDER BY name').all()
     .filter((r) => availability(db, r.id, now).open).map((r) => r.name);      // open right now, as customers see it (hours, paused, location)
   if (!open.length || eligibleRiderCount(db) > 0) { gapSince = null; return false; }
   if (gapSince == null) gapSince = now;
-  if (now - gapSince < 2 * 60_000) return false;
-  if (db.prepare("SELECT 1 FROM notifications WHERE kind='admin_alert' AND event_id LIKE 'nocover:%' AND created_at > ?").get(new Date(now - 30 * 60_000).toISOString())) return false;
+  const last = Date.parse(db.prepare("SELECT MAX(created_at) FROM notifications WHERE kind='admin_alert' AND event_id LIKE 'nocover:%'").pluck().get() || '') || 0;
+  if (now - last < (last >= gapSince ? 30 : 5) * 60_000) return false;
   const names = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.join(', ');
   notifyAdmins(db, 'No delivery partner online', `${open.length} restaurant${open.length > 1 ? 's are' : ' is'} open (${names}) but no delivery partner is online, so new orders can’t be delivered. Call a partner to go online.`,
-    null, `nocover:${Math.floor(now / (30 * 60_000))}`, 'admin_alert', '/admin/#/riders');
+    null, `nocover:${now}`, 'admin_alert', '/admin/#/riders');
   return true;
 }
 export function noRiderWatch(db, now = Date.now()) {

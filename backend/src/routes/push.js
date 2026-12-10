@@ -68,7 +68,10 @@ export function pushRoutes(db) {
   r.post('/seen', lim, (req, res) => {
     const nid = Number(req.body?.nid);
     if (!Number.isInteger(nid) || !verifyClick(nid, req.body?.t)) return res.status(400).json({ error: 'Invalid request.' });
-    db.prepare('UPDATE notifications SET seen_at=COALESCE(seen_at, ?) WHERE id=?').run(new Date().toISOString(), nid); res.json({ ok: true });
+    const at = new Date().toISOString(); db.prepare('UPDATE notifications SET seen_at=COALESCE(seen_at, ?) WHERE id=?').run(at, nid);
+    // which device got it when: the delivery must belong to this same (signed) notification
+    if (Number.isInteger(Number(req.body?.did))) db.prepare('UPDATE push_deliveries SET seen_at=COALESCE(seen_at, ?) WHERE id=? AND notification_id=?').run(at, Number(req.body.did), nid);
+    res.json({ ok: true });
   });
   // click tracking: called by the service worker, authenticated by a signed per-notification token
   r.post('/click', lim, (req, res) => {
