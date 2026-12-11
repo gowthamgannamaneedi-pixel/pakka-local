@@ -130,7 +130,7 @@ export function adminRoutes(db) {
   r.get('/analytics', (req, res) => {
     const [from, to] = range(req.query), all = (sql, ...a) => db.prepare(sql).all(...a);
     const REAL = "o.status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED')";
-    const earned = "(SELECT COALESCE(SUM(t.amount_paise),0) FROM platform_transactions t WHERE t.order_id=o.id AND t.account_type='platform' AND t.kind IN ('markup','commission','delivery_margin','surge','coupon'))";
+    const earned = "(SELECT COALESCE(SUM(t.amount_paise),0) FROM platform_transactions t WHERE t.order_id=o.id AND t.account_type='platform' AND t.kind IN ('markup','commission','delivery_margin','surge','coupon','kept_payment'))";
     const by_restaurant = all(`SELECT r.id, r.name, COUNT(o.id) AS orders,
         SUM(o.status='DELIVERED') AS delivered, SUM(o.status IN ('PLACED','ACCEPTED','PREPARING','READY','PICKED_UP')) AS in_progress,
         SUM(o.status='REJECTED') AS rejected, SUM(o.status='CANCELLED') AS cancelled,
@@ -171,23 +171,23 @@ export function adminRoutes(db) {
     const [from, to] = range(req.query), live = (s) => one('SELECT COUNT(*) FROM orders WHERE status=?', s);
     const plat = (kinds) => one(`SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='platform' AND kind IN (${kinds.map(() => '?').join(',')}) AND created_at>=? AND created_at<?`, ...kinds, from, to);
     const collected = one("SELECT SUM(total_paise) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to);
-    const revenue = plat(['markup', 'commission', 'delivery_margin', 'surge', 'coupon']);
+    const revenue = plat(['markup', 'commission', 'delivery_margin', 'surge', 'coupon', 'kept_payment']);
     const gateway = Math.round(collected * Number(getSetting(db, 'gateway_fee_bps')) / 10000);
     const refunds = one("SELECT SUM(amount_paise) FROM refunds WHERE created_at>=? AND created_at<?", from, to);
     const liab = (t) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type=?", t);
-    const dayRev = (a, b) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon') AND created_at>=? AND created_at<?", a, b);
+    const dayRev = (a, b) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon','kept_payment') AND created_at>=? AND created_at<?", a, b);
     const expenses = one('SELECT SUM(amount_paise) FROM operating_expenses WHERE spent_on>=? AND spent_on<=?', new Date(Date.parse(from) + IST).toISOString().slice(0, 10), new Date(Date.parse(to) + IST - 1).toISOString().slice(0, 10));
     const day = (col) => `substr(datetime(${col}, '+330 minutes'), 1, 10)`;
-    const rev = Object.fromEntries(db.prepare(`SELECT ${day('created_at')} AS d, SUM(amount_paise) AS v FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon') AND created_at>=? AND created_at<? GROUP BY d`).all(from, to).map((x) => [x.d, x.v]));
+    const rev = Object.fromEntries(db.prepare(`SELECT ${day('created_at')} AS d, SUM(amount_paise) AS v FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon','kept_payment') AND created_at>=? AND created_at<? GROUP BY d`).all(from, to).map((x) => [x.d, x.v]));
     const col = Object.fromEntries(db.prepare(`SELECT ${day('updated_at')} AS d, SUM(total_paise) AS v, COUNT(*) AS n FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<? GROUP BY d`).all(from, to).map((x) => [x.d, x]));
     const daily = []; for (let t = Date.parse(from), i = 0; t < Date.parse(to) && i < 62; t += 864e5, i++) { const d = new Date(t + IST).toISOString().slice(0, 10); daily.push({ date: d, revenue_paise: rev[d] || 0, collected_paise: col[d]?.v || 0, orders: col[d]?.n || 0 }); }
     // one day: the same figures hour by hour (India time), so a single day still has a shape
     let hourly = null; if (Date.parse(to) - Date.parse(from) <= 864e5) { hourly = Array.from({ length: 24 }, (_, h) => ({ hour: h, collected_paise: 0, revenue_paise: 0, orders: 0 }));
       const hr = (c) => `CAST((julianday(${c})-julianday(?))*24 AS INTEGER)`;
       for (const x of db.prepare(`SELECT ${hr('updated_at')} AS h, SUM(total_paise) AS v, COUNT(*) AS n FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<? GROUP BY h`).all(from, from, to)) if (hourly[x.h]) { hourly[x.h].collected_paise = x.v; hourly[x.h].orders = x.n; }
-      for (const x of db.prepare(`SELECT ${hr('created_at')} AS h, SUM(amount_paise) AS v FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon') AND created_at>=? AND created_at<? GROUP BY h`).all(from, from, to)) if (hourly[x.h]) hourly[x.h].revenue_paise = x.v; }
+      for (const x of db.prepare(`SELECT ${hr('created_at')} AS h, SUM(amount_paise) AS v FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon','kept_payment') AND created_at>=? AND created_at<? GROUP BY h`).all(from, from, to)) if (hourly[x.h]) hourly[x.h].revenue_paise = x.v; }
     res.json({ daily, hourly, summary: summary(db, from, to), range: { from, to }, current: { pending_acceptance: live('PLACED'), preparing: live('ACCEPTED') + live('PREPARING'), ready: live('READY'), active_deliveries: live('PICKED_UP'), delivered: one("SELECT COUNT(*) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to), rejected: one("SELECT COUNT(*) FROM orders WHERE status='REJECTED' AND updated_at>=? AND updated_at<?", from, to) },
-      money: { collected_paise: collected, platform_revenue_paise: revenue, markup_paise: plat(['markup']), commission_paise: plat(['commission']), delivery_margin_paise: plat(['delivery_margin']), surge_paise: plat(['surge']), coupon_discount_paise: -plat(['coupon']), tax_liability_paise: plat(['tax_liability']),
+      money: { collected_paise: collected, platform_revenue_paise: revenue, markup_paise: plat(['markup']), commission_paise: plat(['commission']), delivery_margin_paise: plat(['delivery_margin']), surge_paise: plat(['surge']), coupon_discount_paise: -plat(['coupon']), kept_payment_paise: plat(['kept_payment']), tax_liability_paise: plat(['tax_liability']),
         gateway_fee_estimate_paise: gateway, expenses_paise: expenses, refunds_paise: refunds, estimated_net_profit_paise: revenue - gateway - expenses,
         restaurant_payable_paise: liab('restaurant') - one("SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type='restaurant' AND status IN ('PENDING','APPROVED')") * 0,
         rider_payable_paise: liab('rider'), today_revenue_paise: dayRev(dayStart(), dayStart(1)), yesterday_revenue_paise: dayRev(dayStart(-1), dayStart()), all_time_revenue_paise: dayRev('0', '9'),
@@ -311,8 +311,8 @@ export function adminRoutes(db) {
   r.get('/refunds', (req, res) => res.json({ refunds: Refunds.adminList(db, ['awaiting_details', 'requested', 'approved', 'completed', 'rejected', 'failed'].includes(req.query.stage) ? req.query.stage : null) }));
   r.post('/refunds/:id(\\d+)/paid', requireFreshAuth(db), wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), 'paid', req.body || {});
     if (out.ok) audit(db, req, 'refund.paid', 'refund', req.params.id, { utr: req.body?.utr }); send(res, out); }));
-  r.post('/refunds/:id(\\d+)/:action(approve|reject|failed)', wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), req.params.action, req.body || {});
-    if (out.ok) audit(db, req, 'refund.' + req.params.action, 'refund', req.params.id, { note: req.body?.note }); send(res, out); }));
+  r.post('/refunds/:id(\\d+)/:action(approve|reject|failed|coupon)', wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), req.params.action, req.body || {});
+    if (out.ok) audit(db, req, 'refund.' + req.params.action, 'refund', req.params.id, { note: req.body?.note, ...(out.coupon && { coupon: out.coupon }) }); send(res, out); }));
   r.post('/refunds/:id/settle', wrap((req, res) => {          // SANDBOX ONLY stand-in for the PhonePe refund status/webhook
     if (!config.sandboxPayments) return res.status(404).json({ error: 'Not found.' });      // a refund is only ever marked complete by hand in a test environment
     audit(db, req, 'refund.sandbox_settle', 'refund', req.params.id, { ok: !!req.body?.ok }); send(res, settleRefund(db, Number(req.params.id), !!req.body?.ok)); }));

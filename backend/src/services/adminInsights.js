@@ -2,7 +2,7 @@
 import { getSetting } from './core.js';
 
 const ACTIVE = "('PLACED','ACCEPTED','PREPARING','READY','PICKED_UP')";
-const PLATFORM = "('markup','commission','delivery_margin','surge','coupon')";
+const PLATFORM = "('markup','commission','delivery_margin','surge','coupon','kept_payment')";
 const REAL = "o.status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED')";
 const NO_RIDER_MIN = 5;      // an accepted order without a delivery partner for this long is marked
 

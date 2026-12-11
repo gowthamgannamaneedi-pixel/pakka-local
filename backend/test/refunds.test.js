@@ -57,3 +57,31 @@ test('failed payment goes back to the customer to fix; reject needs a reason', a
   assert.equal((await W.call('POST', `/api/customer/orders/${o2.order_code}/refund-upi`, { upi_id: 'asha@okhdfcbank' }, W.cust)).body.refund.stage, 'requested');
   assert.equal((await W.call('POST', `/api/admin/refunds/${id2}/paid`, { utr: 'UTR123456', reauth_password: PW }, W.admin)).status, 409);
 });
+
+test('coupon instead of a refund: one-time coupon for that customer only, payment kept counts as revenue once; or link a coupon already given', async () => {
+  const rev = () => W.db.prepare("SELECT COALESCE(SUM(amount_paise),0) FROM platform_transactions WHERE account_type='platform' AND kind='kept_payment'").pluck().get();
+  const o3 = await W.paidOrder();
+  await W.call('POST', `/api/restaurant/orders/${o3.id}/reject`, { reason: 'Technical issue' }, W.owner);
+  const id3 = W.db.prepare('SELECT id FROM refunds WHERE order_id=?').pluck().get(o3.id), before = rev();
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id3}/coupon`, {}, W.cust)).status, 403);
+  const r = await W.call('POST', `/api/admin/refunds/${id3}/coupon`, { days: 30 }, W.admin);
+  assert.equal(r.status, 200); assert.match(r.body.coupon, /^BACK/);
+  assert.equal(rev() - before, o3.total_paise);
+  const c = W.db.prepare('SELECT * FROM coupons WHERE code=?').get(r.body.coupon);
+  assert.equal(c.discount_type, 'flat'); assert.equal(c.value, o3.total_paise); assert.equal(c.max_uses, 1);
+  assert.deepEqual(JSON.parse(c.only_phones), [W.db.prepare('SELECT phone FROM users WHERE id=?').pluck().get(W.custId)]);
+  const v = (await W.call('GET', `/api/customer/orders/${o3.order_code}`, null, W.cust)).body.refund_detail;
+  assert.equal(v.coupon_code, r.body.coupon); assert.equal(v.can_edit, false); assert.equal(v.stage, 'completed');
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id3}/coupon`, {}, W.admin)).status, 409, 'not twice');
+  assert.equal(rev() - before, o3.total_paise, 'revenue booked once');
+  // a refund already rejected because a coupon was given by hand: link that coupon
+  const o4 = await W.paidOrder();
+  await W.call('POST', `/api/restaurant/orders/${o4.id}/reject`, { reason: 'Technical issue' }, W.owner);
+  const id4 = W.db.prepare('SELECT id FROM refunds WHERE order_id=?').pluck().get(o4.id);
+  await W.call('POST', `/api/admin/refunds/${id4}/reject`, { note: 'Coupon code' }, W.admin);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id4}/coupon`, { code: 'NOPE404' }, W.admin)).status, 404);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id4}/coupon`, { code: r.body.coupon.toLowerCase() }, W.admin)).status, 200);
+  assert.equal(rev() - before, o3.total_paise + o4.total_paise);
+  const ov = (await W.call('GET', '/api/admin/overview', null, W.admin)).body.money;
+  assert.ok(ov.kept_payment_paise >= o3.total_paise + o4.total_paise);
+});

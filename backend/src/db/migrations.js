@@ -962,5 +962,10 @@ UPDATE orders SET coupon_rule=(SELECT CASE c.discount_type WHEN 'percent' THEN (
   || CASE WHEN c.max_discount_paise IS NOT NULL THEN ' · max ₹' || (c.max_discount_paise/100) ELSE '' END
   || CASE WHEN c.min_order_paise > 0 THEN ' · min bill ₹' || (c.min_order_paise/100) ELSE '' END FROM coupons c WHERE c.id=orders.coupon_id) WHERE coupon_id IS NOT NULL;
 UPDATE orders SET coupon_name='Anupama 3rd-order offer', coupon_rule='Chicken Biryani Single for ₹39 on the 3rd Anupama order', coupon_scope='Anupama Family Restaurant' WHERE coupon_code='ANUPAMA39';`
+  },
+  {
+    // A refund can be settled with a coupon instead of money: the coupon given is kept on the refund (the payment kept is booked as platform revenue).
+    id: 'p57_001_refund_coupon',
+    sql: `ALTER TABLE refunds ADD COLUMN coupon_id INTEGER REFERENCES coupons(id);`
   }
 ];

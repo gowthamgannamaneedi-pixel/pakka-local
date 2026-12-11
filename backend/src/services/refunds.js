@@ -1,7 +1,8 @@
 // Manual UPI refunds (no payment gateway refund API yet).
 // A refund is still started only by the system (restaurant rejected / order cancelled): customers never start one.
 // Stages: awaiting_details -> requested (customer gave a UPI ID) -> approved -> completed (admin paid, UTR recorded)
-//         and rejected / failed with a reason. A refund is "completed" only when the admin records the payment reference.
+//         and rejected / failed with a reason. A refund is "completed" only when the admin records the payment reference,
+//         or when it is settled with a coupon for the customer instead (then the payment we kept counts as platform revenue).
 import { iso, notify, logEvent } from './core.js';
 
 export const UPI_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,63}$/;
@@ -16,8 +17,9 @@ const tellCustomer = (db, r, stage, body) => {
 // What the customer sees for their own order (UPI shown back only to its owner).
 export function customerRefund(db, orderId) {
   const r = db.prepare('SELECT * FROM refunds WHERE order_id=?').get(orderId); if (!r) return null;
-  return { id: r.id, amount_paise: r.amount_paise, stage: r.stage, stage_text: STAGE_TEXT[r.stage], upi_id: r.upi_id, upi_name: r.upi_name, reference: r.stage === 'completed' ? r.utr : null,
-    note: ['rejected', 'failed'].includes(r.stage) ? r.admin_note : null, can_edit: ['awaiting_details', 'requested', 'failed'].includes(r.stage), updated_at: r.updated_at,
+  const cp = r.coupon_id ? db.prepare('SELECT code FROM coupons WHERE id=?').pluck().get(r.coupon_id) : null;
+  return { id: r.id, amount_paise: r.amount_paise, stage: r.stage, stage_text: cp ? 'Given as a coupon' : STAGE_TEXT[r.stage], coupon_code: cp, upi_id: r.upi_id, upi_name: r.upi_name, reference: r.stage === 'completed' ? r.utr : null,
+    note: ['rejected', 'failed'].includes(r.stage) ? r.admin_note : null, can_edit: !cp && ['awaiting_details', 'requested', 'failed'].includes(r.stage), updated_at: r.updated_at,
     history: db.prepare('SELECT stage, created_at FROM refund_events WHERE refund_id=? ORDER BY id').all(r.id) };
 }
 
@@ -39,7 +41,7 @@ export function submitUpi(db, customerId, orderCode, b) {
 
 export function adminList(db, stage) {
   const where = stage ? 'WHERE f.stage=?' : '';
-  return db.prepare(`SELECT f.id, f.amount_paise, f.stage, f.reason, f.upi_id, f.upi_name, f.upi_submitted_at, f.utr, f.admin_note, f.processed_at, f.created_at, f.updated_at, f.status,
+  return db.prepare(`SELECT f.id, f.amount_paise, f.stage, f.reason, f.upi_id, f.upi_name, f.upi_submitted_at, f.utr, f.admin_note, f.processed_at, f.created_at, f.updated_at, f.status, (SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code,
       o.order_code, o.status AS order_status, o.rejection_reason, u.name AS customer_name, u.phone AS customer_phone, r.name AS restaurant
     FROM refunds f JOIN orders o ON o.id=f.order_id JOIN users u ON u.id=o.customer_id JOIN restaurants r ON r.id=o.restaurant_id ${where}
     ORDER BY CASE f.stage WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 WHEN 'failed' THEN 2 WHEN 'awaiting_details' THEN 3 ELSE 4 END, f.id DESC LIMIT 200`).all(...(stage ? [stage] : []))
@@ -72,7 +74,35 @@ export function adminAct(db, admin, id, action, b = {}) {
       if (r.stage !== 'approved') return { error: 'Only an approved refund can be marked as failed.', status: 409 };
       if (!note) return { error: 'Say why the payment failed so the customer can fix it.', status: 400 };
       to('failed'); event(db, id, 'failed', admin.id, note); tellCustomer(db, r, 'failed', `The refund payment did not go through: ${note}. Please check your UPI ID.`);
+    } else if (action === 'coupon') { return toCoupon(db, admin, r, b, note, now);
     } else return { error: 'Unknown action.', status: 400 };
     return { ok: true };
   })();
+}
+
+// Settle a refund with a coupon instead of money: a new one-time coupon for the same amount for this customer only,
+// or a coupon the admin already gave them (code). The payment we kept is booked once as platform revenue ('kept_payment');
+// the coupon's discount is booked as a cost when it is used, as for every coupon. Runs inside adminAct's transaction.
+function toCoupon(db, admin, r, b, note, now) {
+  if (r.coupon_id) return { error: 'This refund is already settled with a coupon.', status: 409 };
+  if (r.stage === 'completed' || r.stage === 'approved') return { error: r.stage === 'completed' ? 'This refund is already paid.' : 'This refund is approved for payment. Mark it failed first if you want to give a coupon instead.', status: 409 };
+  const o = db.prepare('SELECT o.id, o.order_code, o.customer_id, u.phone FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(r.order_id);
+  let c;
+  if (b.code) {
+    c = db.prepare('SELECT id, code FROM coupons WHERE code=? AND deleted_at IS NULL').get(String(b.code).trim());
+    if (!c) return { error: 'No coupon with that code.', status: 404 };
+  } else {
+    const days = Math.min(365, Math.max(1, Number(b.days) || 90)), code = 'BACK' + o.order_code.slice(-6).toUpperCase();
+    if (db.prepare('SELECT 1 FROM coupons WHERE code=? AND deleted_at IS NULL').get(code)) return { error: `A coupon called ${code} already exists.`, status: 409 };
+    const id = db.prepare(`INSERT INTO coupons (code,description,discount_type,value,min_order_paise,max_uses,per_customer_limit,ends_at,active,only_phones,hidden,created_by)
+      VALUES (?,?,'flat',?,0,1,1,?,1,?,0,?)`).run(code, `Instead of the refund for ${o.order_code}`, r.amount_paise, new Date(Date.parse(now) + days * 864e5).toISOString(), JSON.stringify([o.phone]), admin.id).lastInsertRowid;
+    c = { id, code };
+  }
+  db.prepare("UPDATE refunds SET stage='completed', status='REFUND_COMPLETED', coupon_id=?, admin_note=?, reviewed_by=?, processed_at=?, updated_at=? WHERE id=?").run(c.id, note || null, admin.id, now, now, r.id);
+  event(db, r.id, 'completed', admin.id, `Given as coupon ${c.code}`);
+  db.prepare("INSERT OR IGNORE INTO platform_transactions (account_type,account_id,kind,amount_paise,order_id,ref_id,note) VALUES ('platform',0,'kept_payment',?,?,?,?)")
+    .run(r.amount_paise, r.order_id, c.id, `Payment kept, coupon ${c.code} given instead of the refund`);
+  logEvent(db, r.order_id, 'REFUND_COUPON', { id: admin.id, role: 'admin' }, { coupon: c.code });
+  if (!b.code) tellCustomer(db, r, 'completed', `Instead of a refund for ${o.order_code}, you have coupon ${c.code} worth ₹${(r.amount_paise / 100).toFixed(2).replace(/\.00$/, '')}. Use it on your next order.`);
+  return { ok: true, coupon: c.code };
 }
