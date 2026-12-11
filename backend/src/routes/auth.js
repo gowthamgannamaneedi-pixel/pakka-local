@@ -100,7 +100,7 @@ export function authRoutes(db) {
   const otpSend = (res, out) => (out.error ? res.status(out.status).json({ error: out.error, code: out.code, retryAfterSec: out.retryAfterSec }) : null);
   r.post('/customer/otp/request', limiter(10), async (req, res) => {
     const out = await requestCode(db, req.body?.phone, undefined, { customer: true }); if (otpSend(res, out) !== null) return;
-    res.json({ ok: true, resendAfterSec: out.resendAfterSec, expiresInSec: out.expiresInSec, channel: out.channel });   // never returns the code
+    res.json({ ok: true, resendAfterSec: out.resendAfterSec, expiresInSec: out.expiresInSec, channel: out.channel, sms_from: out.sms_from });   // never returns the code
   });
   // delivery state of the latest code (sent / delivered / read / failed), so the code screen can say if WhatsApp could not deliver it
   r.get('/customer/otp/status', limiter(120), async (req, res) => { try { res.json(await deliveryStatus(db, req.query.phone)); } catch { res.json({ status: 'unknown' }); } });
