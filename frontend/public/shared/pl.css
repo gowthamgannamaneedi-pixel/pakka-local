@@ -1068,3 +1068,7 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 /* coupons: restaurant tick boxes; coupon on order rows */
 .cp-rl{max-height:260px;overflow:auto}.cp-rt{gap:10px;padding:7px 2px;font-weight:600;border-bottom:1px solid var(--line)}.cp-rt:last-child{border-bottom:0}.cp-rt input{width:22px;min-height:22px;flex:none}
 .a-cpn{color:var(--ok);font-weight:700;white-space:nowrap}
+/* Agents → Online now card: name and details get the full width; the buttons sit on their own row on phones */
+.a-live-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between}
+.a-live-who{flex:1 1 220px;min-width:0}.a-live-act{display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:640px){.a-live-act{flex:1 1 100%}.a-live-act>*{flex:1 1 auto;justify-content:center}}
