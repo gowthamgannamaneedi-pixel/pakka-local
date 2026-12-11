@@ -419,12 +419,16 @@ export function createOrder(db, customer, input) {
     const id = db.prepare(`INSERT INTO orders (order_code,customer_id,restaurant_id,status,delivery_location_id,dest_text,dest_lat,dest_lng,dest_maps_link,instructions,
       customer_name,customer_phone,items_base_paise,markup_paise,delivery_paise,surge_paise,tax_paise,total_paise,commission_bps,commission_paise,restaurant_payout_paise,rider_payout_paise,
       dest_address_id,dest_label,dest_place_name,dest_building,dest_block,dest_floor,dest_room,dest_entrance,dest_landmark,dest_accuracy_m,dest_captured_at,dest_confirmed_at,
-      dest_kind,dest_location_name,dest_coord_source,delivery_pricing,delivery_distance_m,delivery_band,delivery_route_source,discount_paise,coupon_code)
-      VALUES (?,?,?,'PAYMENT_PENDING',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(code, customer.id, q.restaurant.id, q.locationId, q.dest.text, q.dest.lat, q.dest.lng, q.dest.link,
+      dest_kind,dest_location_name,dest_coord_source,delivery_pricing,delivery_distance_m,delivery_band,delivery_route_source,discount_paise,coupon_code,coupon_id,coupon_name,coupon_rule,coupon_scope)
+      VALUES (?,?,?,'PAYMENT_PENDING',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(code, customer.id, q.restaurant.id, q.locationId, q.dest.text, q.dest.lat, q.dest.lng, q.dest.link,
       instructions, customer.name, customer.phone, q.base, q.markup, q.delivery, q.surge, q.tax, q.total, q.commissionBps, q.commission, q.restaurantPayout, q.riderPayout,
       a.id, a.label, q.dest.locationName || a.place_name, a.building, a.block, a.floor, a.room, a.entrance, a.landmark,
       q.dest.coordSource === 'customer_gps' ? a.accuracy_m : null, q.dest.coordSource === 'customer_gps' ? a.captured_at : null, iso(),
-      q.dest.kind, q.dest.locationName, q.dest.coordSource, q.pricing, q.distanceM, q.band, q.routeSource, q.discount, q.coupon?.code ?? q.offerCode ?? null).lastInsertRowid;
+      q.dest.kind, q.dest.locationName, q.dest.coordSource, q.pricing, q.distanceM, q.band, q.routeSource, q.discount, q.coupon?.code ?? q.offerCode ?? null,
+      // a copy of the coupon as it was when ordered (kept even if the coupon is later edited or deleted)
+      q.coupon?.id ?? null, q.coupon ? q.coupon.description || null : q.offerCode ? 'Anupama 3rd-order offer' : null,
+      q.coupon ? Coupons.ruleOf(q.coupon) : q.offerCode ? 'Chicken Biryani Single for ₹39 on the 3rd Anupama order' : null,
+      q.coupon ? Coupons.scopeOf(db, q.coupon) : q.offerCode ? q.restaurant.name : null).lastInsertRowid;
     if (q.coupon) Coupons.reserve(db, q.coupon.id, id, customer.id, q.discount);
     for (const l of q.lines) db.prepare('INSERT INTO order_items (order_id,food_item_id,name,qty,base_price_paise,customer_price_paise,prep_time_min) VALUES (?,?,?,?,?,?,?)').run(id, l.food_item_id, l.name, l.qty, l.base, l.price, l.prep);
     db.prepare('INSERT INTO payments (order_id,provider,merchant_order_id,amount_paise) VALUES (?,?,?,?)').run(id, config.paymentProvider, code, q.total);

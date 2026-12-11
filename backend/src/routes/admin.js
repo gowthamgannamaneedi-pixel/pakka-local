@@ -236,7 +236,7 @@ export function adminRoutes(db) {
   // orders
   // q searches every order (code, restaurant, customer name or mobile), not only the latest 100
   r.get('/orders', (req, res) => { const st = req.query.status ? String(req.query.status) : '', q = String(req.query.q || '').trim().slice(0, 60), like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    res.json({ orders: db.prepare(`SELECT o.id,o.order_code,o.status,o.total_paise,o.created_at,r.name AS restaurant,o.customer_name,o.customer_phone,COALESCE(NULLIF((SELECT legal_name FROM riders WHERE user_id=w.id),''), w.name) AS rider_name,w.phone AS rider_phone FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id
+    res.json({ orders: db.prepare(`SELECT o.id,o.order_code,o.status,o.total_paise,o.discount_paise,o.coupon_code,o.coupon_name,o.created_at,r.name AS restaurant,o.customer_name,o.customer_phone,COALESCE(NULLIF((SELECT legal_name FROM riders WHERE user_id=w.id),''), w.name) AS rider_name,w.phone AS rider_phone FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users w ON w.id=o.rider_id
     WHERE ${st ? 'o.status=?' : "o.status NOT IN ('PAYMENT_PENDING')"} ${q ? `AND (${['o.order_code', 'r.name', 'o.customer_name', 'o.customer_phone', 'w.name', '(SELECT legal_name FROM riders WHERE user_id=w.id)', 'w.phone'].map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ')})` : ''} ORDER BY o.id DESC LIMIT 100`)
       .all(...(st ? [st] : []), ...(q ? [like, like, like, like, like, like, like] : [])).map(({ id, ...x }) => ({ ...x, delivery_otp: UNPAID.includes(x.status) ? null : deliveryCodeFor(db, { id, order_code: x.order_code }) })) }); });
   // Read-only customer directory for the admin portal (no actions; order totals count delivered orders only).

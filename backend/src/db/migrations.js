@@ -944,5 +944,23 @@ ALTER TABLE orders ADD COLUMN rider_admin INTEGER NOT NULL DEFAULT 0;`
     // when each device actually received a push (reported by its service worker), to find the phone that holds alerts back
     id: 'p55_001_delivery_seen_at',
     sql: `ALTER TABLE push_deliveries ADD COLUMN seen_at TEXT;`
+  },
+  {
+    // A coupon can be limited to several chosen restaurants (JSON list of restaurant ids; NULL = the older single
+    // restaurant_id, or all restaurants). Each order keeps a copy of the coupon it used (which coupon, its name, its rule,
+    // where it applies, who pays), so the order still shows it after the coupon is edited or deleted.
+    id: 'p56_001_coupon_restaurants_order_snapshot',
+    sql: `ALTER TABLE coupons ADD COLUMN only_restaurants TEXT;
+ALTER TABLE orders ADD COLUMN coupon_id INTEGER;
+ALTER TABLE orders ADD COLUMN coupon_name TEXT;
+ALTER TABLE orders ADD COLUMN coupon_rule TEXT;
+ALTER TABLE orders ADD COLUMN coupon_scope TEXT;
+UPDATE orders SET coupon_id=(SELECT cr.coupon_id FROM coupon_redemptions cr WHERE cr.order_id=orders.id) WHERE coupon_code IS NOT NULL;
+UPDATE orders SET coupon_name=(SELECT c.description FROM coupons c WHERE c.id=orders.coupon_id) WHERE coupon_id IS NOT NULL;
+UPDATE orders SET coupon_scope=COALESCE((SELECT r.name FROM coupons c JOIN restaurants r ON r.id=c.restaurant_id WHERE c.id=orders.coupon_id), 'All restaurants') WHERE coupon_id IS NOT NULL;
+UPDATE orders SET coupon_rule=(SELECT CASE c.discount_type WHEN 'percent' THEN (c.value/100.0) || '% off' ELSE '₹' || (c.value/100) || ' off' END
+  || CASE WHEN c.max_discount_paise IS NOT NULL THEN ' · max ₹' || (c.max_discount_paise/100) ELSE '' END
+  || CASE WHEN c.min_order_paise > 0 THEN ' · min bill ₹' || (c.min_order_paise/100) ELSE '' END FROM coupons c WHERE c.id=orders.coupon_id) WHERE coupon_id IS NOT NULL;
+UPDATE orders SET coupon_name='Anupama 3rd-order offer', coupon_rule='Chicken Biryani Single for ₹39 on the 3rd Anupama order', coupon_scope='Anupama Family Restaurant' WHERE coupon_code='ANUPAMA39';`
   }
 ];

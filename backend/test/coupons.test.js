@@ -98,3 +98,24 @@ test('a hidden coupon is not listed but works when typed; one coupon per order',
   assert.equal(W.db.prepare('SELECT COUNT(*) FROM coupon_redemptions WHERE order_id=?').pluck().get(o.id), 1);
   assert.match((await W.call('POST', '/api/customer/quote', W.cart({ coupon: 'SECRET' }), t)).body.coupon_error, /already used/);
 });
+
+test('a coupon for several ticked restaurants works only there; each order keeps the coupon name, rule and where it applies', async () => {
+  const other = W.db.prepare("INSERT INTO restaurants (name,address) VALUES ('Other Place','x')").run().lastInsertRowid;
+  const third = W.db.prepare("INSERT INTO restaurants (name,address) VALUES ('Third Place','x')").run().lastInsertRowid;
+  assert.equal((await mk({ code: 'TWOPLACES', description: 'Ten percent at two places', restaurant_ids: [W.rest, other] })).status, 201);
+  assert.equal((await mk({ code: 'BADPLACE', restaurant_ids: [999999] })).status, 400);
+  const c = (await W.call('GET', '/api/admin/coupons', null, W.admin)).body.coupons.find((x) => x.code === 'TWOPLACES');
+  assert.deepEqual(c.restaurant_ids.sort(), [W.rest, other].sort()); assert.match(c.restaurant, /Other Place/);
+  const sees = async (rid) => (await W.call('GET', `/api/customer/coupons?restaurant_id=${rid}`, null, W.cust)).body.coupons.some((x) => x.code === 'TWOPLACES');
+  assert.equal(await sees(W.rest), true); assert.equal(await sees(third), false, 'not listed at a restaurant that is not ticked');
+  const t = await W.customer(W.ph(371), 'Coupon Buyer');
+  const o = await W.paidOrder({ coupon: 'TWOPLACES' }, t);
+  const row = W.db.prepare('SELECT coupon_code,coupon_id,coupon_name,coupon_rule,coupon_scope FROM orders WHERE id=?').get(o.id);
+  assert.equal(row.coupon_code, 'TWOPLACES'); assert.equal(row.coupon_id, c.id); assert.equal(row.coupon_name, 'Ten percent at two places');
+  assert.match(row.coupon_rule, /10% off/); assert.match(row.coupon_scope, /Other Place/);
+  await W.call('DELETE', '/api/admin/coupons/' + c.id, null, W.admin);
+  const page = (await W.call('GET', '/api/admin/orders/search/' + o.order_code, null, W.admin)).body.order;
+  assert.equal(page.coupon_name, 'Ten percent at two places', 'the order keeps it after the coupon is deleted');
+  const list = (await W.call('GET', '/api/admin/orders?q=' + o.order_code, null, W.admin)).body.orders[0];
+  assert.equal(list.coupon_code, 'TWOPLACES'); assert.ok(list.discount_paise > 0);
+});
