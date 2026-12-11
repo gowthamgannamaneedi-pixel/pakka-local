@@ -1063,3 +1063,5 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 .a-otp.lg{display:inline-block;font-size:1.5rem;padding:4px 12px;margin:4px 0 2px}
 .a-codes{display:grid;grid-template-columns:1fr 1fr;gap:14px}.a-codes>div{display:grid;justify-items:start;gap:2px}
 @media(max-width:520px){.a-codes{grid-template-columns:1fr}}
+/* amounts never break across lines (11 Dec 2026: "₹20" showed as "₹2" / "0" next to a long delivery note) */
+.kv>:first-child{min-width:0;flex:1 1 auto}.kv>:last-child{flex:none;white-space:nowrap;text-align:right}
