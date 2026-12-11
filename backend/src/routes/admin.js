@@ -259,7 +259,7 @@ export function adminRoutes(db) {
       account: db.prepare('SELECT id,name,phone,email,created_at,(SELECT COUNT(*) FROM orders x WHERE x.customer_id=u.id AND x.status NOT IN (\'PAYMENT_PENDING\',\'PAYMENT_FAILED\',\'EXPIRED\')) AS orders FROM users u WHERE u.id=?').get(o.customer_id) || null,
       rider: o.rider_id ? db.prepare("SELECT COALESCE(NULLIF(r.legal_name,''),u.name) AS name,u.phone,r.vehicle_reg_no FROM users u JOIN riders r ON r.user_id=u.id WHERE u.id=?").get(o.rider_id) : null,
       items: db.prepare('SELECT * FROM order_items WHERE order_id=?').all(o.id), payment: db.prepare('SELECT provider,merchant_order_id,provider_txn_id,status,amount_paise FROM payments WHERE order_id=?').get(o.id),
-      refund: db.prepare('SELECT id,status,amount_paise,reason FROM refunds WHERE order_id=?').get(o.id) || null,
+      refund: db.prepare('SELECT f.id,f.status,f.stage,f.amount_paise,f.reason,(SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code FROM refunds f WHERE f.order_id=?').get(o.id) || null,
       events: db.prepare("SELECT e.event_type,e.actor_role,e.actor_user_id,e.metadata,e.created_at,COALESCE(NULLIF(rd.legal_name,''),u.name) AS actor_name FROM order_events e LEFT JOIN users u ON u.id=e.actor_user_id LEFT JOIN riders rd ON rd.user_id=e.actor_user_id AND e.actor_role='rider' WHERE e.order_id=? ORDER BY e.id").all(o.id),
       // how fast the offer reached each delivery partner after the restaurant accepted
       offer_times: (() => { const acc = db.prepare("SELECT created_at FROM order_events WHERE order_id=? AND event_type='RESTAURANT_ACCEPTED' ORDER BY id LIMIT 1").pluck().get(o.id);

@@ -1079,3 +1079,4 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 .a-fb-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.a-fb-tags span{border:1px solid var(--line-2);border-radius:99px;padding:2px 9px;font-size:.78rem;font-weight:600;color:var(--sub)}
 .a-fb-q{margin:8px 0 4px;color:var(--sub)}.a-fb-act{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:none}
 @media (max-width:640px){.a-fb{flex-direction:column}.a-fb-act{flex-direction:row;flex-wrap:wrap;width:100%}}
+.a-rfc{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--warn-l)}
