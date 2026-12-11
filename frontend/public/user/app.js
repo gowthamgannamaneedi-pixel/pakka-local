@@ -127,7 +127,7 @@
   const lerr = (msg) => { const el = PL.$('#lg-err'); if (el) { el.textContent = msg || ''; el.classList.toggle('on', !!msg); } else if (msg) PL.toast(msg, true); };
   PL.forms['otp-request'] = async (f) => { const phone = normPhone(PL.form(f).phone); lerr('');
     if (!phone) return lerr('Enter your 10-digit mobile number.');
-    try { const r = await PL.post('/api/auth/customer/otp/request', { phone }); S.lastPhone = phone; if (r.channel) S.loginChannel = r.channel; S.smsFrom = r.sms_from || null; otpView(phone, r.resendAfterSec, r.channel, r.sms_from); }
+    try { const r = await PL.post('/api/auth/customer/otp/request', { phone }); S.lastPhone = phone; if (r.channel) S.loginChannel = r.channel; otpView(phone, r.resendAfterSec, r.channel); }
     catch (x) { if (x.code === 'WAIT' && S.lastPhone === phone && PL.$('#lg-err')) { otpView(phone, x.retryAfterSec || 30); return; } lerr(x.message); } };
   const DELIVERY = { whatsapp: { sent: ['', 'Sent on WhatsApp. It usually arrives within a few seconds.'], delivered: ['ok', 'Delivered to your WhatsApp.'], read: ['ok', 'Delivered to your WhatsApp.'],
       failed: ['bad', 'WhatsApp could not deliver the code to this number. Check the number, or resend.'] },
@@ -138,11 +138,10 @@
   const watchDelivery = (phone) => { clearInterval(delivT); let n = 0;
     delivT = setInterval(async () => { const el = PL.$('#lg-deliv'); if (!el || ++n > 40) return clearInterval(delivT);
       try { const { status } = await PL.api('/api/auth/customer/otp/status?phone=' + encodeURIComponent(phone)); const d = DELIV[status]; if (d) { el.className = 'u-deliv ' + d[0]; el.textContent = d[1]; if (status === 'failed') clearInterval(delivT); } } catch {} }, 3000); };
-  function otpView(phone, wait, channel, from = S.smsFrom) {
+  function otpView(phone, wait, channel) {
     const pretty = phone.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
     sheet(`<h2>Enter the 6-digit code</h2><p class="s">${channel === 'test' ? 'Staging test login: enter your tester code for' : `We sent a code ${via()} to`} <b>${e(pretty)}</b> <button class="u-lnkbtn" data-act="to-login">Edit</button></p>
       ${channel === 'test' ? '' : `<div class="u-deliv" id="lg-deliv">${DELIV.sent[1]}</div>`}
-      ${from && channel !== 'test' && isSms() ? `<p class="fine u-from">The SMS comes from <b>${e(from)}</b>, our SMS partner, so it won’t say Pakka Local.</p>` : ''}
       <form data-form="otp-verify" data-phone="${e(phone)}">${otpBoxes()}
       <div class="u-lerr" id="lg-err" role="alert"></div><button class="btn block lg mt" type="submit">Verify and continue</button></form>
       <button class="btn ghost block mt2" id="resend" data-act="resend" data-phone="${e(phone)}" disabled>Resend code in ${wait}s</button><button class="btn ghost block mt2" data-act="to-login">Change number</button>`);
@@ -150,7 +149,7 @@
   }
   document.addEventListener('input', (ev) => { const t = ev.target; if (t.dataset?.autosubmit && t.value.replace(/\D/g, '').length === Number(t.dataset.autosubmit)) { t.value = t.value.replace(/\D/g, ''); t.form?.requestSubmit(); } });
   PL.actions.resend = async (el) => { if (el.disabled) return; el.disabled = true; lerr('');
-    try { const r = await PL.post('/api/auth/customer/otp/request', { phone: el.dataset.phone }); PL.toast(`New code sent ${via()}`, 'ok'); otpView(el.dataset.phone, r.resendAfterSec, r.channel, r.sms_from); }
+    try { const r = await PL.post('/api/auth/customer/otp/request', { phone: el.dataset.phone }); PL.toast(`New code sent ${via()}`, 'ok'); otpView(el.dataset.phone, r.resendAfterSec, r.channel); }
     catch (x) { lerr(x.message); if (x.retryAfterSec) countdown(x.retryAfterSec); else el.disabled = false; } };
   PL.forms['otp-verify'] = async (f) => { const v = PL.form(f); lerr('');
     if (!/^\d{6}$/.test(v.otp)) return lerr(`Enter the 6-digit code ${isSms() ? 'from the SMS' : 'from WhatsApp'}.`);

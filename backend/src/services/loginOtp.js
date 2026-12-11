@@ -5,7 +5,7 @@
 // - Expiry, attempts per code, resend wait, codes per hour and a temporary block after repeated wrong codes are configurable.
 import crypto from 'node:crypto';
 import { config } from '../config.js';
-import { getOtpProvider, OtpSendError, loginChannel, smsSender } from '../otpProviders.js';
+import { getOtpProvider, OtpSendError, loginChannel } from '../otpProviders.js';
 
 const iso = (t = Date.now()) => new Date(t).toISOString();
 export const hashOtp = (phone, otp) => crypto.createHmac('sha256', config.jwtSecret).update(`${phone}:${otp}`).digest('hex');
@@ -71,7 +71,7 @@ export async function requestCode(db, rawPhone, now = Date.now(), { customer = f
       .run(phone, hashOtp(phone, otp), iso(now + config.otp.ttlMs), review ? 'play_review' : config.otpProvider, iso(now)).lastInsertRowid };
   })();
   if (made.error) return made;
-  if (review) { db.prepare("UPDATE otp_challenges SET delivery='sent', delivery_at=? WHERE id=?").run(iso(), made.id); return { ok: true, phone, resendAfterSec: config.otp.resendCooldownMs / 1000, expiresInSec: config.otp.ttlMs / 1000, channel: loginChannel(), sms_from: smsSender() }; }
+  if (review) { db.prepare("UPDATE otp_challenges SET delivery='sent', delivery_at=? WHERE id=?").run(iso(), made.id); return { ok: true, phone, resendAfterSec: config.otp.resendCooldownMs / 1000, expiresInSec: config.otp.ttlMs / 1000, channel: loginChannel() }; }
   try {
     const r = await prov.send(phone, otp);
     db.prepare("UPDATE otp_challenges SET wa_message_id=?, delivery='sent', delivery_at=? WHERE id=?").run(r?.messageId ?? null, iso(), made.id);
@@ -81,7 +81,7 @@ export async function requestCode(db, rawPhone, now = Date.now(), { customer = f
     const [status, msg, code] = (loginChannel() === 'sms' ? SMS_MSG : SEND_MSG)[e instanceof OtpSendError ? e.kind : 'unavailable'];
     return err(status, msg, code);
   }
-  return { ok: true, phone, resendAfterSec: config.otp.resendCooldownMs / 1000, expiresInSec: config.otp.ttlMs / 1000, channel: loginChannel(), sms_from: smsSender() };
+  return { ok: true, phone, resendAfterSec: config.otp.resendCooldownMs / 1000, expiresInSec: config.otp.ttlMs / 1000, channel: loginChannel() };
 }
 
 // Returns { phone } when the code is right (the code is used up), or an error.

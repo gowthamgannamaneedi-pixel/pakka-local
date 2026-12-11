@@ -107,7 +107,7 @@ test('StartMessaging SMS: documented call with our own code; status lookup; SMS 
   globalThis.fetch = fake(201, { success: true, statusCode: 201, data: { otpRequestId: 'r1', messageId: 'msg-1', status: 'queued' } });
   try {
     assert.equal((await W.raw('GET', '/api/public/config')).body.loginChannel, 'sms', 'app is told to show SMS wording');
-    const phone = W.ph(580), r = await req(phone.slice(3)); assert.equal(r.status, 200); assert.equal(r.body.channel, 'sms'); assert.equal(r.body.sms_from, 'Start Messaging', 'login screen is told who sends the SMS');
+    const phone = W.ph(580), r = await req(phone.slice(3)); assert.equal(r.status, 200); assert.equal(r.body.channel, 'sms');
     assert.ok(!JSON.stringify(r.body).includes('sm_live_testkey') && !/\b\d{6}\b/.test(JSON.stringify(r.body)), 'no key or code in the reply');
     assert.equal(sent.url, 'https://api.startmessaging.com/otp/send'); assert.equal(sent.headers['X-API-Key'], 'sm_live_testkey');
     assert.equal(sent.body.phoneNumber, phone); assert.equal(sent.body.templateId, '6990f1b1-6a28-4cb4-a8ed-35a450a6b59d');

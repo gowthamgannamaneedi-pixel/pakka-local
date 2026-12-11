@@ -97,7 +97,7 @@ const providers = {
   // Local needs no DLT registration. Documented in its dashboard (API Docs): POST /otp/send with X-API-Key; we pass our own
   // code in variables.otp. Message: "Your {appName} OTP is {otp}, valid for {expiry} minutes. ... Powered by Start Messaging."
   startmessaging: {
-    channel: 'sms', smsFrom: 'Start Messaging',      // its one fixed SMS does not carry our app name, so the login screen says who sends it
+    channel: 'sms',
     async send(phone, otp) {
       const s = config.startMessaging;
       if (!s.apiKey || !s.templateId) throw new OtpSendError('unavailable', 'StartMessaging SMS OTP is not configured', { config: true });
@@ -131,8 +131,6 @@ const providers = {
     }
   }
 };
-// who the login SMS visibly comes from, when the provider's text does not name Pakka Local (null otherwise)
-export const smsSender = () => (override || providers[config.otpProvider])?.smsFrom || null;
 export const loginChannel = () => { const p = override || providers[config.otpProvider]; return p?.fixedFor ? 'test' : p?.channel || (config.otpProvider === 'test' ? 'test' : 'whatsapp'); };
 let override = null;
 export const setOtpProvider = (p) => { override = p; };          // tests only
