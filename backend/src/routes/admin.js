@@ -8,13 +8,7 @@ import * as Locs from '../services/locations.js';
 import * as Pricing from '../services/distancePricing.js';
 import * as Routing from '../services/routing.js';
 import { fcmEnabled } from '../services/fcm.js';
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
-// our own dish photos (frontend/public/assets/food/dish/<dish-name>.jpg), matched by name exactly as the apps do (foodpics.js)
-const DISH_DIR = fileURLToPath(new URL('../../../frontend/public/assets/food/dish/', import.meta.url));
-let dishSet = null;
-const dishPhotos = () => (dishSet ??= new Set((() => { try { return fs.readdirSync(DISH_DIR); } catch { return []; } })().filter((f) => f.endsWith('.jpg')).map((f) => f.slice(0, -4))));
-const slugOf = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+import { dishPhotos, slugOf } from '../services/dishPhotos.js';
 import { autoStatus } from '../services/daily.js';
 import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';

@@ -34,6 +34,13 @@ test('a dish cannot be shown to customers without a photo; it can be saved as so
   assert.equal((await call('PUT', `/api/restaurant/menu/${legacy}`, { name: 'Old Dish', base_price_paise: 9500 }, S.rt)).status, 200);
 });
 
+test('a dish that already shows our own photo for its name can be switched back on without uploading one', async () => {
+  const it = (await call('POST', '/api/restaurant/menu', { name: 'Chicken Biryani Single', base_price_paise: 14000, prep_time_min: 25, available: false }, S.rt)).body.id;
+  assert.equal((await call('PUT', `/api/restaurant/menu/${it}`, { name: 'Chicken Biryani Single', available: true }, S.rt)).status, 200);
+  assert.equal((await call('POST', '/api/restaurant/menu', { name: 'Chicken Biryani Family', base_price_paise: 45000, prep_time_min: 30 }, S.rt)).status, 201);
+  assert.equal((await call('POST', '/api/restaurant/menu', { name: 'Zzq Unknown Dish', base_price_paise: 100, prep_time_min: 5 }, S.rt)).body.code, 'PHOTO_REQUIRED');
+});
+
 test('image uploads are checked by content and size, not by name', async () => {
   const fake = Buffer.from('<?php echo 1; ?>').toString('base64');
   assert.equal((await call('POST', '/api/restaurant/menu', { name: 'X', base_price_paise: 100, prep_time_min: 5, image: fake }, S.rt)).status, 400);
