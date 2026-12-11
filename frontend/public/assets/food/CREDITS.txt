@@ -137,3 +137,30 @@ prince/chicken-65.jpg: "Chicken 65 (Dish).jpg" by Amiyashrivastava, CC BY-SA 3.0
 prince/chicken-manchuria.jpg: "Manchurain.jpg" by Wind Hashira, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Manchurain.jpg
 prince/chilly-chicken.jpg: "Chicken Chilli.JPG" by Vikramdewangan22889, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chicken_Chilli.JPG
 prince/veg-manchuria.jpg: "Manchurian.jpg" by Mahato Rohit, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Manchurian.jpg
+
+Pakka Tiffins dish pictures; each cropped to 4:3, resized and lightly sharpened.
+dish/butter-cheese-dosa.jpg: "Special Cheese Dosa.jpg" by Adi2812, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Special_Cheese_Dosa.jpg
+dish/butter-cheese-paneer-dosa.jpg: "Cheese paneer spring dosa.jpg" by Kaushik AP, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cheese_paneer_spring_dosa.jpg
+dish/butter-dosa.jpg: "Butter Dosa.JPG" by Srutiagarwal123, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Butter_Dosa.JPG
+dish/butter-paneer-dosa.jpg: "Paneer dosa at Marksmen, Hazratganj, Lucknow (2025-08-02).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Paneer_dosa_at_Marksmen,_Hazratganj,_Lucknow_(2025-08-02).jpg
+dish/ghee-karam-dosa.jpg: "Podi Dosa From Coimbatore,TamilNadu.jpg" by Nikhita Prabakaran, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Dosa_From_Coimbatore,TamilNadu.jpg
+dish/ghee-masala-dosa.jpg: "Ghee Masala Dosa.jpg" by Vis M, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Masala_Dosa.jpg
+dish/idly-4-pcs.jpg: "Idli with chatni.jpg" by Udaykumar236, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_with_chatni.jpg
+dish/karam-dosa.jpg: "Podi Dosa.jpg" by Manukrishnan80, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Podi_Dosa.jpg
+dish/karam-onion-dosa.jpg: "Spicy onion dosa.jpg" by Dharani 31, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Spicy_onion_dosa.jpg
+dish/masala-dosa.jpg: "Masala Dosa (21872).jpg" by စာကလေး SarKaLay, CC0, https://commons.wikimedia.org/wiki/File:Masala_Dosa_(21872).jpg
+dish/mysore-bonda-4-pcs.jpg: "Mysore Bonda and Dosa served with two Chutneys in Banana leaves.jpg" by Kavaljeet Singh, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mysore_Bonda_and_Dosa_served_with_two_Chutneys_in_Banana_leaves.jpg
+dish/onion-dosa.jpg: "Onion Dosey.jpg" by NinadMysuru, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Onion_Dosey.jpg
+dish/paneer-masala-dosa.jpg: "PANEER MASALA DOSA - Mini MADRAS 2026-05-03.jpg" by Andy Li, CC0, https://commons.wikimedia.org/wiki/File:PANEER_MASALA_DOSA_-_Mini_MADRAS_2026-05-03.jpg
+dish/pizza-dosa.jpg: "Pizza Dosa India.jpg" by Kasyap, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Pizza_Dosa_India.jpg
+dish/plain-butter-dosa.jpg: "Butter plain dose at Mavalli Tiffin Room, Saint Mark's Road, Bangalore (2025-09-22).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Butter_plain_dose_at_Mavalli_Tiffin_Room,_Saint_Mark%27s_Road,_Bangalore_(2025-09-22).jpg
+dish/plain-dosa.jpg: "Plain dosa.jpg" by Misaochan2, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Plain_dosa.jpg
+dish/puri-4-pcs.jpg: "Puri.jpg" by Daiju Azuma, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Puri.jpg
+dish/sambar-idly.jpg: "Sambar-idli.jpg" by Mowglee, CC0, https://commons.wikimedia.org/wiki/File:Sambar-idli.jpg
+dish/sambar-wada.jpg: "Sambar Vada.JPG" by TriptaG, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sambar_Vada.JPG
+dish/schezwan-butter-dosa.jpg: "Schezwan masala dosa.jpg" by Kaushik AP, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Schezwan_masala_dosa.jpg
+dish/schezwan-butter-paneer-cheese-dosa.jpg: "Chessy schezwana masala dosa shimoga district karnataka state.jpg" by Zara hussain khan, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chessy_schezwana_masala_dosa_shimoga_district_karnataka_state.jpg
+dish/schezwan-butter-paneer-dosa.jpg: "Hyderabadi Spring Dosa - Bajrang Dosa - Jamnagar, Gujarat.jpg" by Mon!l1991, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Hyderabadi_Spring_Dosa_-_Bajrang_Dosa_-_Jamnagar,_Gujarat.jpg
+dish/set-dosa.jpg: "Set Dosa with Chutney.jpg" by Amol Sinha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Set_Dosa_with_Chutney.jpg
+dish/uttapam.jpg: "Uttapam with Coconut Chutney.jpg" by Nsaumya, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Uttapam_with_Coconut_Chutney.jpg
+dish/wada-4-pcs.jpg: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
