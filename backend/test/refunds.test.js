@@ -85,3 +85,22 @@ test('coupon instead of a refund: one-time coupon for that customer only, paymen
   const ov = (await W.call('GET', '/api/admin/overview', null, W.admin)).body.money;
   assert.ok(ov.kept_payment_paise >= o3.total_paise + o4.total_paise);
 });
+
+test('coupon only for restaurant-rejected orders; code is filled in (or chosen); coupons are not counted as refunded money', async () => {
+  const before = (await W.call('GET', '/api/admin/overview', null, W.admin)).body.money.refunds_paise || 0;
+  const o5 = await W.paidOrder();
+  await W.call('POST', `/api/restaurant/orders/${o5.id}/reject`, { reason: 'Technical issue' }, W.owner);
+  const id5 = W.db.prepare('SELECT id FROM refunds WHERE order_id=?').pluck().get(o5.id);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id5}/coupon`, { new_code: 'no!' }, W.admin)).status, 400);
+  const r = await W.call('POST', `/api/admin/refunds/${id5}/coupon`, { new_code: 'sorry55' }, W.admin);
+  assert.equal(r.status, 200); assert.equal(r.body.coupon, 'SORRY55');
+  const mine = (await W.call('GET', `/api/admin/refunds/${id5}/coupons`, null, W.admin)).body.coupons;
+  assert.ok(mine.some((c) => c.code === 'SORRY55'));
+  assert.equal((await W.call('GET', '/api/admin/overview', null, W.admin)).body.money.refunds_paise || 0, before, 'a coupon is not refunded money');
+  // cancelled by admin (not rejected by the restaurant): refund only
+  const o6 = await W.paidOrder();
+  W.db.prepare("UPDATE orders SET status='CANCELLED' WHERE id=?").run(o6.id);
+  const pid = W.db.prepare('SELECT id FROM payments WHERE order_id=?').pluck().get(o6.id);
+  const id6 = W.db.prepare("INSERT INTO refunds (order_id,payment_id,merchant_refund_id,amount_paise,reason) VALUES (?,?,?,?,'Cancelled by admin')").run(o6.id, pid, 'MR-T6', o6.total_paise).lastInsertRowid;
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id6}/coupon`, {}, W.admin)).status, 409);
+});

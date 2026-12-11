@@ -149,7 +149,7 @@ export function adminRoutes(db) {
     const acc = Object.fromEntries(all("SELECT rider_id, COUNT(*) AS n FROM rider_assignments WHERE status='ACCEPTED' AND responded_at>=? AND responded_at<? GROUP BY rider_id", from, to).map((x) => [x.rider_id, x.n]));
     const byRider = Object.values(td.reduce((m, x) => { (m[x.rider_id] ||= { id: x.rider_id, name: x.name, turned_down: 0, accepted: acc[x.rider_id] || 0 }).turned_down++; return m; }, {})).sort((a, b) => b.turned_down - a.turned_down);
     const rf = all(`SELECT f.amount_paise, f.status, f.reason, f.created_at, o.order_code, r.name AS restaurant FROM refunds f JOIN orders o ON o.id=f.order_id JOIN restaurants r ON r.id=o.restaurant_id
-      WHERE f.created_at>=? AND f.created_at<? ORDER BY f.id DESC`, from, to);
+      WHERE f.created_at>=? AND f.created_at<? AND f.coupon_id IS NULL ORDER BY f.id DESC`, from, to);          // coupons given instead are not money refunded
     const paid = (t) => one(`SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type=? AND status='PAID' AND decided_at>=? AND decided_at<?`, t, from, to);
     const open = (t) => one(`SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type=? AND status IN ('PENDING','APPROVED')`, t);
     const hours = all(`SELECT CAST(strftime('%H', datetime(o.created_at, '+330 minutes')) AS INTEGER) AS h, COUNT(*) AS n FROM orders o WHERE ${REAL} AND o.created_at>=? AND o.created_at<? GROUP BY h`, from, to);
@@ -174,7 +174,7 @@ export function adminRoutes(db) {
     const collected = one("SELECT SUM(total_paise) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to);
     const revenue = plat(['markup', 'commission', 'delivery_margin', 'surge', 'coupon', 'kept_payment']);
     const gateway = Math.round(collected * Number(getSetting(db, 'gateway_fee_bps')) / 10000);
-    const refunds = one("SELECT SUM(amount_paise) FROM refunds WHERE created_at>=? AND created_at<?", from, to);
+    const refunds = one("SELECT SUM(amount_paise) FROM refunds WHERE coupon_id IS NULL AND created_at>=? AND created_at<?", from, to);
     const liab = (t) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type=?", t);
     const dayRev = (a, b) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon','kept_payment') AND created_at>=? AND created_at<?", a, b);
     const expenses = one('SELECT SUM(amount_paise) FROM operating_expenses WHERE spent_on>=? AND spent_on<=?', new Date(Date.parse(from) + IST).toISOString().slice(0, 10), new Date(Date.parse(to) + IST - 1).toISOString().slice(0, 10));
@@ -315,6 +315,7 @@ export function adminRoutes(db) {
   r.post('/feedback/:id(\\d+)/handled', wrap((req, res) => { const out = Feedback.markHandled(db, req.user, Number(req.params.id), req.body?.note);
     if (out.ok) audit(db, req, 'feedback.handled', 'order', req.params.id, { note: req.body?.note || null }); send(res, out); }));
   r.get('/refunds', (req, res) => res.json({ refunds: Refunds.adminList(db, ['awaiting_details', 'requested', 'approved', 'completed', 'rejected', 'failed'].includes(req.query.stage) ? req.query.stage : null) }));
+  r.get('/refunds/:id(\\d+)/coupons', (req, res) => { const l = Refunds.customerCoupons(db, Number(req.params.id)); return l ? res.json({ coupons: l }) : res.status(404).json({ error: 'Refund not found.' }); });
   r.post('/refunds/:id(\\d+)/paid', requireFreshAuth(db), wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), 'paid', req.body || {});
     if (out.ok) audit(db, req, 'refund.paid', 'refund', req.params.id, { utr: req.body?.utr }); send(res, out); }));
   r.post('/refunds/:id(\\d+)/:action(approve|reject|failed|coupon)', wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), req.params.action, req.body || {});

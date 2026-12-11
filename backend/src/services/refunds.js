@@ -80,19 +80,30 @@ export function adminAct(db, admin, id, action, b = {}) {
   })();
 }
 
+export const suggestedCode = (orderCode) => 'BACK' + String(orderCode).slice(-6).toUpperCase();
+// The customer's own coupons (made only for their number), newest first: to link one already given by hand.
+export function customerCoupons(db, refundId) {
+  const ph = db.prepare('SELECT u.phone FROM refunds f JOIN orders o ON o.id=f.order_id JOIN users u ON u.id=o.customer_id WHERE f.id=?').pluck().get(refundId);
+  if (!ph) return null;
+  return db.prepare("SELECT id, code, discount_type, value, ends_at FROM coupons WHERE deleted_at IS NULL AND only_phones LIKE ? ORDER BY id DESC LIMIT 20").all(`%${JSON.stringify(ph).slice(1, -1)}%`)
+    .map((c) => ({ code: c.code, text: c.discount_type === 'flat' ? `₹${(c.value / 100).toFixed(2).replace(/\.00$/, '')} off` : `${c.value / 100}% off` }));
+}
+
 // Settle a refund with a coupon instead of money: a new one-time coupon for the same amount for this customer only,
 // or a coupon the admin already gave them (code). The payment we kept is booked once as platform revenue ('kept_payment');
 // the coupon's discount is booked as a cost when it is used, as for every coupon. Runs inside adminAct's transaction.
 function toCoupon(db, admin, r, b, note, now) {
   if (r.coupon_id) return { error: 'This refund is already settled with a coupon.', status: 409 };
   if (r.stage === 'completed' || r.stage === 'approved') return { error: r.stage === 'completed' ? 'This refund is already paid.' : 'This refund is approved for payment. Mark it failed first if you want to give a coupon instead.', status: 409 };
-  const o = db.prepare('SELECT o.id, o.order_code, o.customer_id, u.phone FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(r.order_id);
+  const o = db.prepare('SELECT o.id, o.order_code, o.status, o.customer_id, u.phone FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(r.order_id);
+  if (o.status !== 'REJECTED') return { error: 'A coupon can be given only when the restaurant rejected the order. Refund this one.', status: 409 };
   let c;
   if (b.code) {
     c = db.prepare('SELECT id, code FROM coupons WHERE code=? AND deleted_at IS NULL').get(String(b.code).trim());
     if (!c) return { error: 'No coupon with that code.', status: 404 };
   } else {
-    const days = Math.min(365, Math.max(1, Number(b.days) || 90)), code = 'BACK' + o.order_code.slice(-6).toUpperCase();
+    const days = Math.min(365, Math.max(1, Number(b.days) || 90)), code = b.new_code ? String(b.new_code).trim().toUpperCase() : suggestedCode(o.order_code);
+    if (!/^[A-Z0-9]{4,20}$/.test(code)) return { error: 'Coupon code: 4 to 20 letters or numbers.', status: 400 };
     if (db.prepare('SELECT 1 FROM coupons WHERE code=? AND deleted_at IS NULL').get(code)) return { error: `A coupon called ${code} already exists.`, status: 409 };
     const id = db.prepare(`INSERT INTO coupons (code,description,discount_type,value,min_order_paise,max_uses,per_customer_limit,ends_at,active,only_phones,hidden,created_by)
       VALUES (?,?,'flat',?,0,1,1,?,1,?,0,?)`).run(code, `Instead of the refund for ${o.order_code}`, r.amount_paise, new Date(Date.parse(now) + days * 864e5).toISOString(), JSON.stringify([o.phone]), admin.id).lastInsertRowid;
