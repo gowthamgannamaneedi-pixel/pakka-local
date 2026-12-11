@@ -90,12 +90,22 @@ export const notifyAdmins = (db, title, body, orderId, key, kind = 'order_status
 };
 // Paid orders that no delivery partner can take because nobody is online: alert the admins at once (at payment) and again
 // every 10 minutes while it stays that way, so someone can call a partner.
+// Partners switched "Online" whose phone has not checked in within rider_online_ttl_sec (app closed or stopped by battery
+// saver, no internet): they cannot get orders, so they do not count, but the alert names them so the admin knows whom to call.
+const unreachable = (db, now = Date.now()) => db.prepare(`SELECT COALESCE(NULLIF(r.legal_name,''),u.name) AS name, r.last_seen_at FROM riders r JOIN users u ON u.id=r.user_id
+  WHERE u.active=1 AND r.verification_status='approved' AND r.is_online=1 AND (r.last_seen_at IS NULL OR r.last_seen_at <= ?) ORDER BY r.last_seen_at DESC`)
+  .all(new Date(now - Number(getSetting(db, 'rider_online_ttl_sec')) * 1000).toISOString());
+const mins = (t, now) => { const m = Math.max(1, Math.round((now - Date.parse(t || 0)) / 60000)); return m >= 120 ? `${Math.round(m / 60)} h` : `${m} min`; };
+const whyNone = (db, now = Date.now()) => { const u = unreachable(db, now); if (!u.length) return { title: 'No delivery partner online', text: 'no delivery partner is online', call: 'Call a partner to go online.' };
+  const list = u.slice(0, 3).map((x) => `${String(x.name).trim().split(/\s+/)[0]} (${x.last_seen_at ? `${mins(x.last_seen_at, now)} ago` : 'never'})`).join(', ') + (u.length > 3 ? ` and ${u.length - 3} more` : '');
+  return { title: 'No delivery partner reachable', text: `no delivery partner can get orders: ${list} ${u.length > 1 ? 'are' : 'is'} switched online but the phone stopped checking in (app closed, battery saver or no internet)`, call: `Call ${u.length > 1 ? 'them' : String(u[0].name).trim().split(/\s+/)[0]} to open the Pakka Rider app.` }; };
 export function noRiderAlert(db, o, now = Date.now()) {
   if (eligibleRiderCount(db) > 0) return false;
   const recent = db.prepare("SELECT 1 FROM notifications WHERE order_id=? AND kind='admin_alert' AND event_id LIKE 'noriders:%' AND created_at > ?").get(o.id, new Date(now - 10 * 60_000).toISOString());
   if (recent) return false;
   const rest = db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(o.restaurant_id) || 'the restaurant';
-  notifyAdmins(db, 'No delivery partner online', `${o.order_code} from ${rest} is paid and waiting, but no delivery partner is online. Call a partner to go online.`, o.id, `noriders:${o.id}:${now}`, 'admin_alert', '/admin/#/live');
+  const w = whyNone(db, now);
+  notifyAdmins(db, w.title, `${o.order_code} from ${rest} is paid and waiting, but ${w.text}. ${w.call}`, o.id, `noriders:${o.id}:${now}`, 'admin_alert', '/admin/#/live');
   return true;
 }
 // Restaurants open but no delivery partner online (owner, 9 Dec 2026): alert the admins even before any order comes in.
@@ -111,7 +121,8 @@ export function noCoverageWatch(db, now = Date.now()) {
   const last = Date.parse(db.prepare("SELECT MAX(created_at) FROM notifications WHERE kind='admin_alert' AND event_id LIKE 'nocover:%'").pluck().get() || '') || 0;
   if (now - last < (last >= gapSince ? 30 : 5) * 60_000) return false;
   const names = open.length > 3 ? `${open.slice(0, 3).join(', ')} and ${open.length - 3} more` : open.join(', ');
-  notifyAdmins(db, 'No delivery partner online', `${open.length} restaurant${open.length > 1 ? 's are' : ' is'} open (${names}) but no delivery partner is online, so new orders can’t be delivered. Call a partner to go online.`,
+  const w = whyNone(db, now);
+  notifyAdmins(db, w.title, `${open.length} restaurant${open.length > 1 ? 's are' : ' is'} open (${names}) but ${w.text}, so new orders can’t be delivered. ${w.call}`,
     null, `nocover:${now}`, 'admin_alert', '/admin/#/riders');
   return true;
 }
