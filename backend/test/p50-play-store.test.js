@@ -15,7 +15,7 @@ test('customer deletes their account: blocked while an order is on its way; then
   const phone = W.ph(470), tok = await W.customer(phone, 'Meera Rao'); const uid = W.db.prepare('SELECT id FROM users WHERE phone=?').pluck().get(phone);
   const o = await W.call('POST', '/api/customer/orders', W.cart({ instructions: 'Room 214, ring twice' }), tok); assert.equal(o.status, 201);
   W.db.prepare("UPDATE orders SET status='ACCEPTED' WHERE order_code=?").run(o.body.order_code);
-  let c = (await W.call('GET', '/api/customer/account/delete', null, tok)).body; assert.equal(c.blockers[0].key, 'active_order');
+  const c = (await W.call('GET', '/api/customer/account/delete', null, tok)).body; assert.equal(c.blockers[0].key, 'active_order');
   let d = await W.call('POST', '/api/customer/account/delete', { confirm: 'DELETE' }, tok); assert.equal(d.status, 409); assert.match(d.body.error, /still in progress/);
   W.db.prepare("UPDATE orders SET status='DELIVERED' WHERE order_code=?").run(o.body.order_code);
   d = await W.call('POST', '/api/customer/account/delete', { confirm: 'no' }, tok); assert.equal(d.status, 400);

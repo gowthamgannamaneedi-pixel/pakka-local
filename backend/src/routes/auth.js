@@ -65,7 +65,7 @@ export function authRoutes(db) {
     const p = z.object({ portal: z.enum(['restaurant', 'rider', 'admin']), phone: z.string().trim().max(40).optional(), username: z.string().trim().toLowerCase().max(40).optional(),
       password: z.string().min(1).max(200), totp: z.string().max(10).optional() }).safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: p.error.issues[0].message });
-    let id = p.data.username || p.data.phone || '';
+    const id = p.data.username || p.data.phone || '';
     const asPhone = phoneSchema.safeParse(id.replace(/[\s-]/g, ''));
     let u;
     if (asPhone.success) u = db.prepare('SELECT * FROM users WHERE phone = ? AND role = ?').get(normPhone(asPhone.data), p.data.portal);      // the account of this portal's kind

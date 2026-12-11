@@ -6,7 +6,7 @@ import { openDb } from '../src/db/index.js';
 import { createApp } from '../src/app.js';
 import { testOutbox } from '../src/otpProviders.js';
 import { purgeLocations } from '../src/services/tracking.js';
-import { PNG, PDF, fullApplication, completeApplication } from './helpers/rider-application.js';
+import { PNG, PDF, completeApplication } from './helpers/rider-application.js';
 
 const db = openDb(':memory:'); const server = createApp(db).listen(0); const base = `http://127.0.0.1:${server.address().port}`;
 test.after(() => server.close());
@@ -31,7 +31,7 @@ test('setup: admin creates two delivery agents; both start as draft and cannot w
 });
 
 test('save as you go: partial saves persist across sign-out, missing items are listed, incomplete cannot be submitted', async () => {
-  let r = await call('PUT', '/api/rider/application', { legal_name: 'Ravi Kumar', date_of_birth: '1998-02-03' }, S.a); assert.equal(r.status, 200);
+  const r = await call('PUT', '/api/rider/application', { legal_name: 'Ravi Kumar', date_of_birth: '1998-02-03' }, S.a); assert.equal(r.status, 200);
   assert.ok(!r.body.application.missing.some((m) => m.key === 'legal_name'));
   // sign out everywhere and back in: nothing is lost
   await call('POST', '/api/auth/logout-all', {}, S.a); S.a = await staff('rider', '+919500000101');

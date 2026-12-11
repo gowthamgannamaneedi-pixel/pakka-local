@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole, requireFreshAuth, audit } from '../auth.js';
 import { noCoverageWatch, noRiderWatch } from '../services/core.js';
-import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, saveUpload, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts } from '../services/core.js';
+import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts } from '../services/core.js';
 import { send, parse, wrap } from './util.js';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';

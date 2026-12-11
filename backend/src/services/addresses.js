@@ -5,6 +5,7 @@ import { getSetting, iso } from './core.js';
 
 export const LABELS = ['home', 'hostel', 'pg', 'college', 'other'];
 export const MAX_ADDRESSES = 10;
+// eslint-disable-next-line no-control-regex -- strips control characters on purpose
 const clean = (s) => s.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();       // no control characters or angle brackets
 const text = (max) => z.string().max(max * 2).transform(clean).pipe(z.string().max(max)).optional().or(z.literal('').transform(() => undefined)).nullable();
 const finite = (min, max, msg) => z.number({ invalid_type_error: msg, required_error: msg }).refine(Number.isFinite, msg).refine((v) => v >= min && v <= max, msg);

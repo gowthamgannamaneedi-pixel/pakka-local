@@ -104,7 +104,7 @@ export function createApp(db) {
     const userPage = () => { if (Date.now() - seoCache.at > 300_000) { let block = ''; try { block = userHomeSeo(db); } catch { block = ''; } seoCache = { at: Date.now(), html: userHtml.replace('<div id="root"></div>', '<div id="root"><div class="pl-splash" aria-label="Pakka Local is loading"><img src="/assets/logo.png" alt="" width="84" height="84"></div></div>').replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript>${block}</noscript>`).replace('</title>', `</title>${gMeta}`) }; } return seoCache.html; };
     for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : p === 'user' ? res.type('html').send(userPage()) : res.sendFile(path.join(root, p, 'index.html')));
   }
-  // eslint-disable-next-line no-unused-vars
+   
   app.use((err, req, res, next) => {
     const tooBig = err.type === 'entity.too.large', bad = err.type === 'entity.parse.failed' || err instanceof URIError || err.status === 400 || err.statusCode === 400;
     if (!tooBig && !bad) console.error('Unhandled error:', err.message);

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { iso } from './core.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();       // for duplicate detection
+// eslint-disable-next-line no-control-regex -- strips control characters on purpose
 const clean = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();
 const txt = (min, max) => z.string().transform(clean).pipe(z.string().min(min).max(max));
 const optTxt = (max) => z.string().transform(clean).pipe(z.string().max(max)).optional().nullable();
@@ -63,7 +64,7 @@ export function parseCsv(text) {
     if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
     else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; }
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  const head = (rows.shift() || []).map((h) => h.replace(/^﻿/, '').trim());
+  const head = (rows.shift() || []).map((h) => h.replace(/^\uFEFF/, '').trim());
   return { head, rows: rows.filter((r) => r.some((c) => c.trim())).map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? '').trim()]))) };
 }
 const money = (s) => { const m = String(s || '').replace(/[₹,\s]|INR|Rs\.?/gi, ''); if (!/^\d+(\.\d{1,2})?$/.test(m)) return null; return Math.round(Number(m) * 100); };

@@ -78,7 +78,7 @@ test('payloads never carry phone numbers, addresses, OTPs or rider identity', as
 
 test('expired subscription (410) is removed; temporary failure retries with backoff then gives up', async () => {
   fail['https://push.example/c2'] = 410; fail['https://push.example/rest1'] = 503;
-  const o = await place(); await dispatchPush(db);
+  await place(); await dispatchPush(db);
   assert.equal(db.prepare("SELECT COUNT(*) FROM push_subscriptions WHERE endpoint='https://push.example/c2'").pluck().get(), 0);
   const d = db.prepare("SELECT d.* FROM push_deliveries d JOIN push_subscriptions s ON s.id=d.subscription_id WHERE s.endpoint='https://push.example/rest1' ORDER BY d.id DESC").get();
   assert.equal(d.status, 'pending'); assert.equal(d.attempts, 1); assert.ok(d.next_attempt_at > new Date().toISOString());
@@ -90,7 +90,7 @@ test('expired subscription (410) is removed; temporary failure retries with back
 test('promo opt-out blocks promotions but never order updates', async () => {
   assert.equal((await call('PUT', '/api/customer/preferences', { promo_opt_in: false }, S.cust)).status, 200);
   const c = await call('POST', '/api/admin/campaigns', { title: 'Offer', body: 'x', audience_type: 'all_customers' }, S.admin); assert.equal(c.status, 400);   // opted-out customers are not in the audience
-  const o = await place(); const b = sent.length; await dispatchPush(db);
+  await place(); const b = sent.length; await dispatchPush(db);
   assert.ok(sent.slice(b).some((p) => p.kind === 'order_status'));
   await call('PUT', '/api/customer/preferences', { promo_opt_in: true }, S.cust);
 });
@@ -105,9 +105,9 @@ test('broadcast: admin only, preview, send, cap, schedule, cancel, stats, click 
   const promo = sent.slice(b).filter((p) => p.kind === 'promo'); assert.equal(promo.length, 1);                      // customer has 1 live device left (c1)
   const click = await call('POST', '/api/push/click', { nid: promo[0].nid, t: promo[0].t }); assert.equal(click.status, 200);
   assert.equal((await call('POST', '/api/push/click', { nid: promo[0].nid, t: 'f'.repeat(24) })).status, 400);        // forged
-  let list = (await call('GET', '/api/admin/campaigns', null, S.admin)).body.campaigns; assert.deepEqual([list[0].status, list[0].targeted, list[0].stats.sent, list[0].stats.clicked], ['completed', 1, 1, 1]);
+  const list = (await call('GET', '/api/admin/campaigns', null, S.admin)).body.campaigns; assert.deepEqual([list[0].status, list[0].targeted, list[0].stats.sent, list[0].stats.clicked], ['completed', 1, 1, 1]);
   await call('PUT', '/api/admin/settings', { settings: { promo_daily_cap: '1' } }, S.admin);                          // daily cap
-  await call('POST', '/api/admin/campaigns', { ...body, title: 'Second' }, S.admin); let l2 = (await call('GET', '/api/admin/campaigns', null, S.admin)).body.campaigns[0]; assert.equal(l2.targeted, 0); assert.equal(l2.capped, 1);
+  await call('POST', '/api/admin/campaigns', { ...body, title: 'Second' }, S.admin); const l2 = (await call('GET', '/api/admin/campaigns', null, S.admin)).body.campaigns[0]; assert.equal(l2.targeted, 0); assert.equal(l2.capped, 1);
   const later = new Date(Date.now() + 3600e3).toISOString();                                                          // scheduled + cancel
   const sc = await call('POST', '/api/admin/campaigns', { ...body, title: 'Later', scheduled_at: later }, S.admin); processCampaigns(db);
   assert.equal(db.prepare('SELECT status FROM campaigns WHERE id=?').pluck().get(sc.body.id), 'scheduled');

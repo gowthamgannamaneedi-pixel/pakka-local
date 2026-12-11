@@ -1,6 +1,6 @@
 /* Web Push client. Permission is only ever requested from a user tap. Subscriptions are per device and tied to the signed-in account. */
 (function () {
-  const e = PL.esc, S = PL.state; S.push = 'unknown';
+  const S = PL.state; S.push = 'unknown';
   const tr = (s) => (PL.tr ? PL.tr(s) : s);      // the rider app translates (rider/i18n.js); other portals stay in English
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;

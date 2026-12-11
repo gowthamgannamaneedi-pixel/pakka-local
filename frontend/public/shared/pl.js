@@ -12,7 +12,7 @@
 
   const ICONS = { chat: 'M4 5h16v11H9l-5 4z M8 10h8 M8 13h5',
     card: 'M3 6h18v12H3zM3 10h18M7 15h4', bank: 'M3 9l9-5 9 5M5 10v7M9.7 10v7M14.3 10v7M19 10v7M3 20h18',
-    home: 'M3 11l9-8 9 8M5 10v10h14V10', orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6', bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z', check: 'M5 12l5 5L20 7', alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
+    home: 'M3 11l9-8 9 8M5 10v10h14V10', orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6', bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z', alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
     cart: 'M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01', menu: 'M4 6h16M4 12h16M4 18h10', wallet: 'M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 7l12-3v3M16 14h2', bike: 'M5 18a3 3 0 100-6 3 3 0 000 6zM19 18a3 3 0 100-6 3 3 0 000 6zM12 18l-2-6h6l3 6M8 8h3',
     search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5', globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', shop: 'M4 9l1-5h14l1 5M4 9v11h16V9M4 9a3 3 0 006 0 3 3 0 006 0 3 3 0 004 0', pin: 'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4z',
     chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', check: 'M5 12l5 5 9-10', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-4l-.4 3a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.4 3h4l.4-3a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
@@ -144,7 +144,7 @@
   PL.form = (f) => { const o = {}; new FormData(f).forEach((v, k) => { if (!(v instanceof File)) o[k] = v; }); return o; };
 
   // ---------- history-aware navigation + modals ----------
-  let routes = [], cfg, view, idx = 0, modals = [], pollT = null, lastHtml = '', cur = null;
+  let routes = [], cfg, view, idx = 0, pollT = null, lastHtml = ''; const modals = [];
   const compile = (p) => { const names = []; const re = new RegExp('^' + p.replace(/:([a-z]+)/g, (_, n) => (names.push(n), '([^/]+)')) + '$'); return { re, names }; };
   const here = () => (location.hash.slice(1) || cfg.home).split('?')[0];
   PL.go = (path, replace) => { const st = { idx: replace ? idx : idx + 1 }; if (replace) history.replaceState(st, '', '#' + path); else history.pushState(st, '', '#' + path); idx = st.idx; render(); };
@@ -211,7 +211,7 @@
     };
     document.body.dataset.route = r.p;
     if (!soft) { lastHtml = ''; view.innerHTML = `<div class="loading" aria-busy="true" aria-label="Loading">${PL.skel(r.def.skel)}</div>`; window.scrollTo(0, 0); }
-    cur = r; await paint(true);
+    await paint(true);
     if (token !== PL.state.rtoken) return;          // superseded while loading: never start a poll for a stale route
     // timed refresh; skipped while hidden, while a dialog is open, or while the user is typing / has typed into a form
     const tick = () => { const a = document.activeElement; if (document.hidden || modals.length || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && view.contains(a)) || [...view.querySelectorAll('form[data-form] input[type=text],form[data-form] input:not([type])')].some((i) => i.value)) return; paint(false); };

@@ -32,7 +32,7 @@ export function recordLocation(db, riderId, b = {}, now = Date.now()) {
   if (lat === null || lng === null || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return fail('Invalid coordinates.', 400, 'BAD_COORDS');
   const acc = num(b.accuracy), heading = num(b.heading), speed = num(b.speed);
   if ((acc !== null && (acc < 0 || acc > 100000)) || (heading !== null && (heading < 0 || heading > 360)) || (speed !== null && (speed < 0 || speed > 100))) return fail('Invalid location details.', 400, 'BAD_FIX');
-  let t = b.recorded_at == null ? now : typeof b.recorded_at === 'number' ? b.recorded_at : Date.parse(String(b.recorded_at));
+  const t = b.recorded_at == null ? now : typeof b.recorded_at === 'number' ? b.recorded_at : Date.parse(String(b.recorded_at));
   if (!Number.isFinite(t)) return fail('Invalid timestamp.', 400, 'BAD_TIME');
   if (t > now + 30_000) return fail('Location time is in the future. Check the date and time on your phone.', 400, 'BAD_TIME');
   if (t < now - 120_000) return fail('That location is too old to use.', 422, 'OLD_FIX');

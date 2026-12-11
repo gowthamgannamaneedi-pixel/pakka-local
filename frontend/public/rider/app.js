@@ -111,7 +111,6 @@
   const soleNote = () => (S.last?.sole ? `<div class="r-sole">${PL.icon('info', 'width="18" height="18"')}<span><b>${t('You’re the only delivery partner online.')}</b> ${t('Please accept every order. You can take as many as you want at once.')}</span></div>` : '');
   const notNow = (o, cls = 'btn ghost grow') => (S.last?.sole ? '' : `<button class="${cls}" data-act="dismiss" data-id="${o.id}">${t('Not now')}</button>`);
   const onWay = (o) => (o.on_the_way ? `<div class="d-onway">${PL.icon('nav')}<span><b>${t('On your way')}</b> · ${t('restaurant {a} km and drop-off {b} km from your current delivery', { a: o.on_the_way.pickup_km, b: o.on_the_way.drop_km })}</span></div>` : '');
-  const brief = (o) => `${offerCard(o)}<div class="small mute mt2">${t('Address, phone and map open after you accept.')}</div>`;
   // swipe to accept: drag the knob to the end (or tap / press Enter on it). Stops accidental taps from a pocket or while riding.
   const swipe = (o) => `<div class="r-swipe" data-id="${o.id}"><span class="r-swipe-t">${t('Swipe to accept')} · ${rs(o.fee_paise)}</span><button class="r-knob" data-act="claim" data-id="${o.id}" aria-label="${t('Accept')} ${rs(o.fee_paise)}">${PL.icon('chev')}</button></div>`;
   const itemsN = (o) => { const n = o.items.reduce((k, i) => k + i.qty, 0); return n === 1 ? t('1 item') : t('{n} items', { n }); };
@@ -229,7 +228,6 @@
   // ---------- simple screens: payout up front, one step at a time ----------
   let codeForm = () => '';
   const kmOf = (o) => o.pay_parts?.km ?? o.trip?.km ?? o.distance_km ?? null;
-  const r2 = (v) => (v % 100 ? (v / 100).toFixed(2) : String(v / 100));      // ₹7, ₹2.50
   const payNote = (o) => { const p = o.pay_parts; if (!p) return ''; return p.minimum_applied ? t('Includes short-trip guarantee') : t('Includes {x}', { x: e(p.route_name) }); };
   // How the payout is made up (partner payout plan, Model A), in whole rupees with no rates or sums shown: Base Delivery
   // Payout, route support (SRSA up to 5 km, ERA above) and, on short trips, the minimum-guarantee top-up. The lines always

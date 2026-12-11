@@ -47,7 +47,7 @@ test('a complaint about a delivered order points to "Get help" on that order', a
 });
 
 test('admin "AI help" card: off without a key, working, and the reason when it fails (never the key)', async () => {
-  let s = (await W.call('GET', '/api/admin/ai/status', null, W.admin)).body; assert.equal(s.enabled, false);
+  const s = (await W.call('GET', '/api/admin/ai/status', null, W.admin)).body; assert.equal(s.enabled, false);
   assert.equal((await W.call('GET', '/api/admin/ai/status', null, W.cust)).status, 403);
   let t = (await W.call('POST', '/api/admin/ai/test', {}, W.admin)).body; assert.equal(t.ok, false); assert.match(t.why, /AI_API_KEY is not set/);
   setAiSender(async () => 'OK'); t = (await W.call('POST', '/api/admin/ai/test', {}, W.admin)).body; assert.equal(t.ok, true); assert.ok(t.status.last_ok_at);

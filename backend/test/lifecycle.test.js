@@ -5,7 +5,7 @@ import { openDb } from '../src/db/index.js';
 import { createApp } from '../src/app.js';
 import { completeApplication } from './helpers/rider-application.js';
 import { testOutbox } from '../src/otpProviders.js';
-import { NO_RIDER_MSG, balances, expireStalePayments } from '../src/services/core.js';
+import { NO_RIDER_MSG, expireStalePayments } from '../src/services/core.js';
 import { withAddresses } from './helpers/address.js';
 const call = withAddresses((...a) => call0(...a));   // old cart shape -> saved GPS address (see helper)
 

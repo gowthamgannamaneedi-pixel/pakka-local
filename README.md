@@ -23,7 +23,9 @@ Everything in the order loop runs against the real backend and database: OTP log
 **Customer login before WhatsApp is connected (pilot testing only):** set `OTP_PROVIDER=testcode`, `TEST_OTP_CODE=<6 digits>`, `TEST_OTP_PHONES=<your testers' numbers, comma separated>` (and `ALLOW_TEST_OTP=1` on Render). Only those numbers can sign in, with that code; nothing is sent and the code is never returned by any API. Remove these variables and switch to `OTP_PROVIDER=whatsapp` before real customers use it.
 
 ## Tests
-    cd backend && npm test             # 52 API tests: roles, IDOR, lockout, OTP, race condition, money split, refunds, cashouts, proofs, push, broadcasts, security (forged tokens, SQL injection, uploads, rate limits, CORS, MFA)
+    npm run lint                       # ESLint over the backend and all four portals (eslint.config.js); CI runs it too
+    npm run check                      # lint + the whole backend suite
+    cd backend && npm test             # 373 API tests: roles, IDOR, lockout, OTP, race condition, money split, refunds, cashouts, proofs, push, broadcasts, security (forged tokens, SQL injection, uploads, rate limits, CORS, MFA)
     npm run test:browser               # real Chromium run of all four portals (needs: pip install playwright && playwright install chromium)
     bash test/run-browser-push.sh      # service-worker push behaviour (foreground vs closed app) in real Chromium
 

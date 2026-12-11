@@ -70,7 +70,6 @@
   }
   // Map markers: delivery partner = scooter badge whose ring colour shows live / last seen / offline; drop-off = home pin.
   // Inline SVG (no image download); class names let tests and screen readers tell them apart.
-  const SCOOTER = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M8.6 17h6.8M15 17l-2-7h-3M13 10h3l2.2 4.6M6 14.4l2-4.4"/><path d="M15.5 6.5h2.5"/></svg>';
   const HOME = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/></svg>';
   // Delivery partner: a shaded 3D rider on a scooter (side view) with the Pakka box, a soft shadow, and a glow on the ground
   // in the live / last-seen / offline colour. Faces right when heading east, left when heading west. Our own drawing.

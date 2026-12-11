@@ -31,7 +31,7 @@ test('no delivery partner online: urgent alert at payment, again only after 10 m
   try {
   assert.equal(adminAlerts(`noriders:${o.id}:%`).length, 0);
   noRiderWatch(W.db);
-  let a = adminAlerts(`noriders:${o.id}:%`); assert.ok(a.length >= 1); assert.match(a[0].body, new RegExp(o.order_code)); assert.equal(a[0].deep_link, '/admin/#/live');
+  const a = adminAlerts(`noriders:${o.id}:%`); assert.ok(a.length >= 1); assert.match(a[0].body, new RegExp(o.order_code)); assert.equal(a[0].deep_link, '/admin/#/live');
   const n = a.length; noRiderWatch(W.db); assert.equal(adminAlerts(`noriders:${o.id}:%`).length, n, 'not again within 10 minutes');
   noRiderWatch(W.db, Date.now() + 11 * 60_000); assert.ok(adminAlerts(`noriders:${o.id}:%`).length > n, 'again after 10 minutes');
   assert.equal((await W.call('POST', '/api/push/subscribe', { endpoint: 'https://push.example/a1', keys: { p256dh: 'x'.repeat(20), auth: 'y'.repeat(10) } }, W.admin)).status, 201);

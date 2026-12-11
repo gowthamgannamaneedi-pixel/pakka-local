@@ -48,7 +48,7 @@ test('MSG91: sends the WhatsApp authentication template through MSG91; failures 
   globalThis.fetch = async (url, o) => { if (!String(url).startsWith('https://api.msg91.com/')) return real(url, o); sent = { url: String(url), headers: o.headers, body: JSON.parse(o.body) };
     return new Response(JSON.stringify({ status: 'success', hasError: false, request_id: 'req-1' }), { status: 200, headers: { 'Content-Type': 'application/json' } }); };
   try {
-    const phone = W.ph(560), r = await req(phone); assert.equal(r.status, 200); assert.equal(r.body.channel, 'whatsapp'); assert.ok(!/\d{6}/.test(JSON.stringify(r.body)));
+    const phone = W.ph(560), r = await req(phone); assert.equal(r.status, 200); assert.equal(r.body.channel, 'whatsapp'); assert.ok(!/\b\d{6}\b/.test(JSON.stringify(r.body)));
     assert.equal(sent.url, 'https://api.msg91.com/api/v5/whatsapp/whatsapp-outbound-message/bulk/'); assert.equal(sent.headers.authkey, 'msg91-test-key');
     assert.equal(sent.body.integrated_number, '919876500000'); assert.equal(sent.body.content_type, 'template');
     const t = sent.body.payload.template; assert.equal(t.name, 'pakka_login'); assert.deepEqual(t.language, { code: 'en', policy: 'deterministic' });

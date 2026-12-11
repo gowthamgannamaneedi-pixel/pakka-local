@@ -13,7 +13,7 @@ export function pushRoutes(db) {
   r.get('/key', (req, res) => res.json({ enabled: webPushEnabled(), publicKey: webPushEnabled() ? config.vapid.publicKey || null : null, fcm: fcmEnabled() }));
   // Pakka Rider Android app: register / remove this phone's Firebase token for the signed-in account (max 8 devices per account).
   r.post('/fcm', lim, auth, (req, res) => {
-    const d = parse(z.object({ token: z.string().min(20).max(4096).regex(/^[\w:.\-]+$/), label: z.string().max(60).optional() }), req, res); if (!d) return;
+    const d = parse(z.object({ token: z.string().min(20).max(4096).regex(/^[\w:.-]+$/), label: z.string().max(60).optional() }), req, res); if (!d) return;
     db.transaction(() => {
       db.prepare(`INSERT INTO push_subscriptions (user_id,channel,endpoint,keys_json,device_label) VALUES (?,'fcm',?,'{}',?)
         ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, channel='fcm', device_label=excluded.device_label, failures=0`).run(req.user.id, d.token, d.label ?? 'Android app');

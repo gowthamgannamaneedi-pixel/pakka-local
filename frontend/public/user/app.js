@@ -17,7 +17,7 @@
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // dish / cuisine photos: shared with the restaurant portal and admin (shared/foodpics.js), so every portal shows the same picture
-  const { CATS, catPic, DISH, dishKey, DPIC, slugOf, dishPic, catsOf } = window.PLFood;
+  const { CATS, catPic, DISH, dishPic, catsOf } = window.PLFood;
   const textOf = (x) => [x.name, x.cuisine, x.description, x.dish_names].filter(Boolean).join(' | ');
   // a restaurant without its own photo shows a photo of its cuisine (labelled by the cuisine, never as their dish)
   // photo for a restaurant shown from an order: its own photo, else a photo of what was ordered (cuisine), never blank
@@ -176,7 +176,6 @@
   const SAY = { PAYMENT_PENDING: ['Waiting for payment', 'Complete the payment to place this order.'], PLACED: ['Order placed', 'Waiting for the restaurant to accept.'], ACCEPTED: ['Order accepted', 'The restaurant has your order.'],
     PREPARING: ['Being prepared', 'The kitchen is cooking your food.'], READY: ['Ready for pickup', 'Packed and waiting for your delivery partner.'], PICKED_UP: ['On the way', 'Your delivery partner is heading to you.'],
     DELIVERED: ['Delivered', 'Enjoy your meal!'], REJECTED: ['Not accepted', 'The restaurant could not take this order.'], CANCELLED: ['Cancelled', 'This order was cancelled.'], PAYMENT_FAILED: ['Payment failed', 'No order was placed.'], EXPIRED: ['Payment expired', 'No order was placed.'] };
-  const PROG = { PLACED: 12, ACCEPTED: 30, PREPARING: 50, READY: 68, PICKED_UP: 86, DELIVERED: 100 };
   // live order progress in 4 steps (placed, cooking, packed, on the way): finished ones green, the current one pulses
   const STEP4 = { PLACED: 0, ACCEPTED: 1, PREPARING: 1, READY: 2, PICKED_UP: 3 }, STEP4L = ['Placed', 'Cooking', 'Packed', 'On the way'];
   const steps4 = (st, labels) => { const k = STEP4[st] ?? 0; return `<span class="u-st4" aria-label="Step ${k + 1} of 4: ${STEP4L[k]}">${STEP4L.map((_, i) => `<i class="${i < k ? 'd' : i === k ? 'c' : ''}"></i>`).join('')}</span>${labels ? `<span class="u-st4l" aria-hidden="true">${STEP4L.map((l, i) => `<span class="${i === k ? 'on' : ''}">${l}</span>`).join('')}</span>` : ''}`; };
@@ -204,8 +203,6 @@
     return Object.fromEntries(ids.map((id) => [id, c[id]?.items || []])); };
   const arrows = (id) => `<span class="u-arr"><button data-act="hs" data-t="${id}" data-d="-1" aria-label="Scroll left">${I('chev', 'class="flip"')}</button><button data-act="hs" data-t="${id}" data-d="1" aria-label="Scroll right">${I('chev')}</button></span>`;
   PL.actions.hs = (el) => { const t = PL.$('#' + el.dataset.t); if (t) t.scrollBy({ left: Number(el.dataset.d) * t.clientWidth * 0.8, behavior: reduce() ? 'auto' : 'smooth' }); };
-  const oaCard = (o) => `<div class="u-oacard"><button class="im" data-act="go" data-path="/orders/${e(o.order_code)}" aria-label="Order from ${e(o.restaurant)}">${img(restPic(o.restaurant, o.restaurant_image, o.summary), '', o.restaurant)}<span class="rn">${e(o.restaurant)}</span></button>
-      <div class="bd"><div class="it">${e(o.summary || '')}</div><div class="ft"><span><b>${rs(o.total_paise)}</b><small>${PL.dt(o.created_at)}</small></span><button class="u-reo" data-act="reorder" data-code="${e(o.order_code)}" data-rid="${o.restaurant_id}">${I('refresh')} Reorder</button></div></div></div>`;
   // Reorder: the same dishes at today's prices (only those still on the menu and available); the bill is calculated again in the cart
   PL.actions.reorder = async (el) => { if (el.disabled) return; el.disabled = true; el.classList.add('busy');
     try { const [o, m] = await Promise.all([PL.api('/api/customer/orders/' + el.dataset.code), PL.api(`/api/public/restaurants/${el.dataset.rid}/menu`)]); const r = m.restaurant;
@@ -247,14 +244,6 @@
   // the "zero extra fees" promise at the top of Home (everyone sees it, logged in or not). Honest: the bill is the menu price
   // + a delivery charge by distance; anything else (e.g. a bad-weather surge, if admin turns one on) is shown in the bill before paying.
   const ZERO = [['Platform fee', 'platform'], ['Packaging charge', 'packing'], ['Convenience fee', 'convenience']];
-  const zeroCard = () => `<section class="u-zero" aria-label="No extra fees">
-      <div class="zt"><span class="ztag">Transparent pricing</span><h2>Zero extra fees.<br><em>Always.</em></h2><p>Menu price + delivery by distance. That is the whole bill, with no surprises at checkout.</p></div>
-      <div class="zrec" aria-hidden="true"><b class="zh">Your bill, decoded</b>
-        <span class="zl ok"><i>${I('check')}</i>Food at menu price</span><span class="zl ok"><i>${I('check')}</i>Delivery by distance</span>
-        ${ZERO.map(([t], k) => `<span class="zl no" style="--d:${k * 120 + 200}ms"><i>₹0</i><s>${t}</s></span>`).join('')}
-        <span class="zf">${I('info')} Every rupee shows before you pay</span></div>
-      <div class="zchips">${['No platform fee', 'No packaging charge', 'No convenience fee', 'No hidden charges'].map((t, k) => `<span style="--d:${k * 90}ms">${t}</span>`).join('')}</div>
-    </section>`;
   // ---------- moods: the Home look follows the time of day and the live weather at the service area ----------
   // Weather comes from our own server (/api/public/weather, cached 15 min). Preview any look with ?mood=night&wx=rain&temp=36
   const PV = new URLSearchParams(location.search);
@@ -453,14 +442,6 @@
     const items = [['💸', '₹0 platform fee'], ['📦', '₹0 packaging'], ['🛵', 'Live rider tracking'], n ? ['🍳', `${n} kitchen${n > 1 ? 's' : ''} cooking now`] : null, ['🔒', 'Secure online payment'], ['🧾', 'Every rupee shown before you pay']].filter(Boolean);
     const row = items.map(([i, t]) => `<span class="it"><b>${i}</b>${e(t)}</span>`).join('<span class="sep"></span>');
     return `<div class="u-prom" aria-label="${e(items.map(([, t]) => t).join(', '))}"><div class="tr" aria-hidden="true">${row}<span class="sep"></span>${row}<span class="sep"></span></div></div>`; };
-  // 3D depth: cards and banners tilt slightly toward the pointer (mouse / trackpad only; phones get a soft press instead)
-  if (false) {      // 3D tilt switched off: cards and the weather card stay still
-    let tEl = null;
-    document.addEventListener('pointermove', (ev) => { const el = ev.target.closest?.('.u-rrow .im, .u-ban, .u-pick, .u-dcard, .u-mood'); if (tEl && tEl !== el) { tEl.style.transform = ''; tEl = null; } if (!el) return; tEl = el;
-      const r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5;
-      el.style.transform = `perspective(900px) rotateX(${(-y * 6).toFixed(2)}deg) rotateY(${(x * 8).toFixed(2)}deg) translateZ(0)`; }, { passive: true });
-    document.addEventListener('pointerleave', () => { if (tEl) tEl.style.transform = ''; tEl = null; }, true);
-  }
   // opening screen: the first thing people see when they open Pakka Local (first visit, then again after a week)
   const INTRO_KEY = 'pl.intro.seen', WEEK = 7 * 864e5;
   const introDue = () => { try { return Date.now() - Number(localStorage.getItem(INTRO_KEY) || 0) > WEEK; } catch { return true; } };
@@ -547,7 +528,7 @@
         ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
       ${liveStrip(all)}
-      ${notes}${(S.o3 = await o3p) ? o3Card(S.o3) : ''}
+      ${notes}${((S.o3 = await o3p)) ? o3Card(S.o3) : ''}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       ${cats.length ? `<div class="u-sec"><h2>${name ? `${e(name)}, what’s on your mind?` : 'What’s on your mind?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${catPic(k)}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
@@ -672,7 +653,7 @@
     const [c, m, o3] = await Promise.all([PL.api('/api/public/config'), PL.api(`/api/public/restaurants/${id}/menu`), offer3()]); const r = m.restaurant, inCart = (i) => (S.cart.rid === r.id && S.cart.items[i]?.qty) || 0;
     S.dOff = c.deliveryOffers || S.dOff || null; S.menuR = r; S.menuItems = Object.fromEntries(m.items.map((i) => [i.id, i]));
     const addAttrs = (i) => `data-id="${i.id}" data-rid="${r.id}" data-rn="${e(r.name)}" data-n="${e(i.name)}" data-p="${i.price_paise}" data-dt="${e(i.diet || '')}" data-im="${e(i.image_path || '')}"`;
-    const ctl = (i) => (!i.available ? '<span class="u-so">Sold out</span>' : !r.is_open ? '' : inCart(i.id) ? `<div class="u-step ${S.popId == i.id ? 'pop' : ''}"><button data-act="dec" data-id="${i.id}" aria-label="Remove one ${e(i.name)}">−</button><span>${inCart(i.id)}</span><button data-act="inc" ${addAttrs(i)} aria-label="Add one ${e(i.name)}">+</button></div>` : `<button class="u-add" data-act="inc" ${addAttrs(i)} aria-label="Add ${e(i.name)}">ADD</button>`);
+    const ctl = (i) => (!i.available ? '<span class="u-so">Sold out</span>' : !r.is_open ? '' : inCart(i.id) ? `<div class="u-step ${String(S.popId) === String(i.id) ? 'pop' : ''}"><button data-act="dec" data-id="${i.id}" aria-label="Remove one ${e(i.name)}">−</button><span>${inCart(i.id)}</span><button data-act="inc" ${addAttrs(i)} aria-label="Add one ${e(i.name)}">+</button></div>` : `<button class="u-add" data-act="inc" ${addAttrs(i)} aria-label="Add ${e(i.name)}">ADD</button>`);
     const dish = (i) => `<div class="u-dish ${i.available ? '' : 'na'}" data-act="dish" data-id="${i.id}" data-s="${e([i.name, i.description].join(' ').toLowerCase())}" data-dt="${e(i.diet || '')}"><div class="tx">${dietMark(i.diet)}<h3>${e(i.name)}</h3><div class="pr">${rs(i.price_paise)}</div>
         ${i.description ? `<div class="ds">${e(i.description)}</div>` : ''}<div class="fine">~${i.prep_time_min} min to prepare</div></div>
       <div class="side ${i.image_path || repPic(i) ? '' : 'noimg'}">${i.image_path ? img(pubImg(i.image_path), '', i.name) : repPic(i) ? `<span class="rep">${img(repPic(i), '', '')}<i>Representative image</i></span>` : ''}<div class="ctl">${ctl(i)}</div></div></div>`;
@@ -762,7 +743,7 @@
       S.dOff ? null : PL.api('/api/public/config').then((c) => { S.dOff = c.deliveryOffers || {}; }).catch(() => {})]);
     const placeOf = (x) => places.find((l) => l.id === x.delivery_location_id);
     if (!ad.some((x) => x.id === S.addrId)) { S.addrId = (ad.find((x) => x.is_default) || ad[0])?.id || null; save('pl.addr', S.addrId); S.confirmed = false; }
-    let sel = ad.find((x) => x.id === S.addrId);
+    const sel = ad.find((x) => x.id === S.addrId);
     if (!S.method) S.method = sel ? (sel.kind === 'listed' ? 'list' : 'gps') : places.length ? 'list' : 'gps';
     const mine = [...ad].sort((p, q) => q.is_default - p.is_default);
     let q = null, err = null;
@@ -771,7 +752,7 @@
     } catch (x) { err = x; } }
     if (!S.offers || S.offers.rid !== S.cart.rid || Date.now() - S.offers.t > 60000) S.offers = { rid: S.cart.rid, t: Date.now(), list: (await PL.api('/api/customer/coupons?restaurant_id=' + S.cart.rid).catch(() => ({ coupons: [] }))).coupons };
     const items = `<div class="u-box"><div class="u-crest">${img(restPic(S.cart.rname, S.cart.rimg, Object.values(S.cart.items).map((i) => i.name).join(' ')))}<span class="txt"><b>${e(S.cart.rname)}</b><small>${cartCount()} item${cartCount() > 1 ? 's' : ''} · ${rs(cartTotal())}</small></span></div>
-      <div class="mt2">${Object.entries(S.cart.items).map(([id, i]) => `<div class="u-cline"><div class="nm"><b>${i.diet ? dietMark(i.diet) : ''}<span>${e(i.name)}</span></b><small>${rs(i.price)} each</small></div><div class="rt"><div class="u-step sm ${S.popId == id ? 'pop' : ''}"><button data-act="dec" data-id="${id}" aria-label="Remove one ${e(i.name)}">−</button><span>${i.qty}</span><button data-act="inc" data-id="${id}" aria-label="Add one ${e(i.name)}">+</button></div><span class="amt">${rs(i.price * i.qty)}</span></div></div>`).join('')}</div>
+      <div class="mt2">${Object.entries(S.cart.items).map(([id, i]) => `<div class="u-cline"><div class="nm"><b>${i.diet ? dietMark(i.diet) : ''}<span>${e(i.name)}</span></b><small>${rs(i.price)} each</small></div><div class="rt"><div class="u-step sm ${String(S.popId) === String(id) ? 'pop' : ''}"><button data-act="dec" data-id="${id}" aria-label="Remove one ${e(i.name)}">−</button><span>${i.qty}</span><button data-act="inc" data-id="${id}" aria-label="Add one ${e(i.name)}">+</button></div><span class="amt">${rs(i.price * i.qty)}</span></div></div>`).join('')}</div>
       <button class="u-addmore" data-act="go" data-path="/r/${S.cart.rid}">${I('plus')} Add more items</button>
       <textarea class="u-ta" data-bind="instr" maxlength="300" placeholder="Note for the restaurant (optional), e.g. ${e((S.notePh ||= pickHints().note))}" aria-label="Note for this order">${e(S.instr)}</textarea></div>`;
     const acard = (x) => { const pl = placeOf(x), on = sel && x.id === sel.id; return `<label class="u-addr addr-pick ${on ? 'on' : ''}"><input type="radio" name="addr" value="${x.id}" ${on ? 'checked' : ''}><span class="t"><b>${e(x.kind === 'listed' ? (pl?.name || x.place_name) : LBL[x.label])}</b>${x.is_default ? ' <span class="u-pill" style="height:20px;font-size:.66rem">Default</span>' : ''}
@@ -829,7 +810,7 @@
   const placeEst = (l) => (l?.est_fee_paise ? `~${rs(l.est_fee_paise)} · ${l.est_km < 1 ? Math.round(l.est_km * 1000) + ' m' : l.est_km.toFixed(1) + ' km'}` : 'By distance');
   const placesUrl = () => '/api/public/locations' + (S.cart?.rid ? `?restaurant_id=${S.cart.rid}` : '');
   // searchable list of Pakka Local's places (active only, as returned by the server)
-  async function placesView() { const qs = new URLSearchParams(location.hash.split('?')[1] || ''); const [{ locations: places, per_km_paise: rate }, rest] = await Promise.all([PL.api(placesUrl()), cartRest()]);
+  async function placesView() { const qs = new URLSearchParams(location.hash.split('?')[1] || ''); const [{ locations: places }, rest] = await Promise.all([PL.api(placesUrl()), cartRest()]);
     return `<div class="u-pg"><h2>Find your place</h2><p class="small mute mt2">PGs, hostels and colleges Pakka Local delivers to. Delivery is charged by distance${rest ? ` from <b>${e(rest.name)}</b>` : ' from the restaurant'}; the bill shows the exact amount.</p>
       <label class="u-search">${I('search')}<input id="place-q" type="search" placeholder="Search by name or area" autocomplete="off" aria-label="Search places"></label>
       <div id="place-list" class="mt">${places.map((l) => `<button class="u-addr place-card" style="width:100%;background:#fff;text-align:left" data-act="place-pick" data-id="${l.id}" data-s="${e([l.name, l.area, l.address, l.kind].join(' ').toLowerCase())}"><span class="u-loc" style="padding:0;flex:none"><span class="pin">${I('pin')}</span></span><span class="t"><b>${e(l.name)}</b><div class="l1">${l.kind ? `${e(l.kind)} · ` : ''}${e([l.area, l.address].filter(Boolean).join(' · '))}</div></span><span class="fee">${placeEst(l)}</span></button>`).join('') || empty('search', 'No places yet', 'No places are on the list yet.')}</div>
@@ -1117,11 +1098,8 @@
   // ---------- Install Pakka Local (home-screen app) ----------
   // Chrome/Edge on Android and desktop: the browser's real install prompt (beforeinstallprompt). iPhone Safari and other
   // browsers have no prompt, so we show the exact manual steps instead of a button that does nothing.
-  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  const isInstalled = () => PL.isInstalled(), isIOS = () => PL.isIOS();
   document.addEventListener('pl-installable', () => document.querySelectorAll('.u-install').forEach((c) => { c.outerHTML = installCard(c.dataset.where); }));
   window.addEventListener('appinstalled', () => { document.querySelectorAll('.u-install').forEach((c) => c.remove()); });
-  const homeInstallHidden = () => { try { return isInstalled() || sessionStorage.getItem('pl.install.later') === '1'; } catch { return isInstalled(); } };      // "Not now" hides it until the next visit
   // Customers order only from the installed Pakka Local app. In a browser tab they can browse and fill the cart; the bar below
   // stays on every page (no close button) and the order button opens the install steps instead of payment.
   const inApp = () => PL.isStandalone();

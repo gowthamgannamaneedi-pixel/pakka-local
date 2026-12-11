@@ -598,8 +598,8 @@ export function adminRoutes(db) {
     if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
     let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
     const out = purgeTestData(db, { keepIds: keepSelf(req) });
-    audit(db, req, 'cleanup.test_data_full', 'system', null, { orders: out.orders, accounts: out.deleted_accounts.length, emptied: out.emptied_accounts.length, restaurants: out.restaurants.length, places: out.places.length, backup: backup.split(/[\/]/).pop() });
-    res.json({ ok: true, backup: backup.split(/[\/]/).pop(), ...out });
+    audit(db, req, 'cleanup.test_data_full', 'system', null, { orders: out.orders, accounts: out.deleted_accounts.length, emptied: out.emptied_accounts.length, restaurants: out.restaurants.length, places: out.places.length, backup: backup.split(/[/]/).pop() });
+    res.json({ ok: true, backup: backup.split(/[/]/).pop(), ...out });
   }));
   // fresh start before launch: all orders and money records go, every account and restaurant stays (main admin, password, backup first)
   r.get('/fresh-start', wrap((req, res) => { if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY }); res.json(freshStart(db, { dryRun: true })); }));
@@ -619,7 +619,7 @@ export function adminRoutes(db) {
       const c = {}; for (const t of ['restaurant_users', 'food_items', 'food_categories', 'restaurant_hours', 'restaurant_operating_status', 'surge_charge_requests']) c[t] = db.prepare(`DELETE FROM ${t} WHERE restaurant_id=?`).run(rest.id).changes;
       db.prepare('DELETE FROM restaurants WHERE id=?').run(rest.id); return c;
     })();
-    audit(db, req, 'restaurant.delete', 'restaurant', rest.id, { name: rest.name, removed: out, owner_logins_switched_off: owners.length, backup: backup.split(/[\/]/).pop() });
+    audit(db, req, 'restaurant.delete', 'restaurant', rest.id, { name: rest.name, removed: out, owner_logins_switched_off: owners.length, backup: backup.split(/[/]/).pop() });
     res.json({ ok: true, name: rest.name, removed: out, owner_logins_switched_off: owners.length });
   }));
   r.post('/fresh-start', fresh, wrap(async (req, res) => {
@@ -627,15 +627,15 @@ export function adminRoutes(db) {
     if (req.body?.confirm !== 'FRESH START') return res.status(400).json({ error: 'Type FRESH START to confirm.' });
     let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
     const out = freshStart(db);
-    audit(db, req, 'cleanup.fresh_start', 'system', null, { deleted: out.total, orders: out.counts.orders || 0, backup: backup.split(/[\/]/).pop() });
-    res.json({ ok: true, backup: backup.split(/[\/]/).pop(), ...out });
+    audit(db, req, 'cleanup.fresh_start', 'system', null, { deleted: out.total, orders: out.counts.orders || 0, backup: backup.split(/[/]/).pop() });
+    res.json({ ok: true, backup: backup.split(/[/]/).pop(), ...out });
   }));
   r.post('/cleanup', fresh, wrap(async (req, res) => {
     if (!isMain(req)) return res.status(403).json({ error: MAIN_ONLY });
     let backup; try { backup = await backupDb(db, appConfig.backupDir); } catch (e) { return res.status(500).json({ error: 'Backup failed, nothing was changed: ' + e.message }); }
     const results = runCleanup(db, { keepIds: keepSelf(req) });
-    audit(db, req, 'cleanup.test_data', 'system', null, { count: results.length, backup: backup.split(/[\/]/).pop() });
-    res.json({ ok: true, backup: backup.split(/[\/]/).pop(), results });
+    audit(db, req, 'cleanup.test_data', 'system', null, { count: results.length, backup: backup.split(/[/]/).pop() });
+    res.json({ ok: true, backup: backup.split(/[/]/).pop(), results });
   }));
   // automatic messages (lunch / snack / dinner / rain) for the Broadcast page
   r.get('/auto-messages', (req, res) => res.json(autoStatus(db)));
