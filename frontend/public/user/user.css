@@ -411,7 +411,7 @@ body.p-user[data-route="/cart"] main,body.p-user[data-route="/pay/:code"] main{p
 .u-stars button:hover{transform:scale(1.08)}
 .u-fbwho{margin:14px 0 0;font-size:.92rem}.u-fbsep{height:1px;background:#eceef2;margin:16px 0 0}
 .u-fbtags{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.u-fbtags button,.u-fbtags span{border:1.5px solid #e3e4e9;border-radius:99px;padding:6px 11px;font-family:inherit;font-weight:600;font-size:.8rem;line-height:1.2;color:#4f5361;background:#fff;cursor:pointer}
-.u-fbtags .on{border-color:var(--brand);background:var(--brand-l);color:var(--brand)}.u-fb textarea{margin-top:14px;min-height:64px;resize:vertical}
+.u-fbtags .on{border-color:var(--brand);background:var(--brand-l);color:var(--brand)}.u-fb .btn[data-act=fb-send]{background:var(--brand);border-color:var(--brand);color:#fff;margin-top:18px}.u-fb .btn[data-act=fb-send]:disabled{background:#eceef2;border-color:#eceef2;color:#6f7380}
 .u-fbsum{display:flex;gap:16px;margin-top:8px;font-size:.9rem}.u-fbsum b{color:#b97800}
 .u-items .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:.9rem}
 details.u-box summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;font:800 1.02rem var(--head)}

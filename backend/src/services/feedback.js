@@ -1,5 +1,5 @@
-// Order feedback: food stars (feed the restaurant's rating, as before), optional delivery stars for the partner (admins only),
-// quick tags and a comment. One per delivered order. Admins see it all on Admin -> Feedback and mark low ratings handled.
+// Order feedback: food stars (feed the restaurant's rating, as before) and optional delivery stars for the partner (admins only).
+// The customer app sends stars only; tags and a comment are still accepted from older app versions. One per delivered order. Admins see it all on Admin -> Feedback and mark low ratings handled.
 export const FOOD_TAGS = ['Great taste', 'Good quantity', 'Well packed', 'Cold food', 'Wrong item', 'Missing item'];
 export const RIDER_TAGS = ['On time', 'Polite', 'Late', 'Rude', 'Hard to reach'];
 const tags = (s) => { try { return s ? JSON.parse(s) : []; } catch { return []; } };
@@ -9,7 +9,7 @@ export function customerFeedback(db, orderId) {
   return f ? { stars: f.stars, rider_stars: f.rider_stars, food_tags: tags(f.food_tags), rider_tags: tags(f.rider_tags), comment: f.comment, created_at: f.created_at } : null;
 }
 
-const LOW = '(f.stars <= 2 OR f.rider_stars <= 2 OR (f.comment IS NOT NULL AND f.stars <= 3))';
+const LOW = '(f.stars <= 2 OR f.rider_stars <= 2)';
 // view: attention (low and not handled) | all | handled
 export function adminList(db, { view = 'attention', restaurant_id, rider_id } = {}) {
   const w = [], a = [];
