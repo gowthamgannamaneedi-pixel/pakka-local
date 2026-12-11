@@ -1072,3 +1072,5 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 .a-live-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between}
 .a-live-who{flex:1 1 220px;min-width:0}.a-live-act{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:640px){.a-live-act{flex:1 1 100%}.a-live-act>*{flex:1 1 auto;justify-content:center}}
+/* "A new version is ready" bar (a release never reloads a page someone is looking at) */
+.pl-upd{position:fixed;left:12px;right:12px;bottom:calc(var(--nav-h,0px) + 12px + env(safe-area-inset-bottom));z-index:80;max-width:420px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px 10px 16px;border-radius:14px;background:#1f2430;color:#fff;font-weight:600;font-size:.92rem;box-shadow:0 8px 24px rgba(0,0,0,.25)}

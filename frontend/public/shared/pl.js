@@ -126,7 +126,7 @@
   const blobCache = {};
   PL.hydrate = (root = document) => root.querySelectorAll('img[data-authimg]').forEach(async (img) => {
     const u = img.dataset.authimg; if (!u) return;
-    try { if (!blobCache[u]) blobCache[u] = fetch(API + u, { headers: { Authorization: 'Bearer ' + PL.session().token } }).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)); img.src = await blobCache[u]; img.removeAttribute('data-authimg'); } catch { img.src = AVATAR; delete blobCache[u]; }
+    try { if (!blobCache[u]) blobCache[u] = fetch(API + u, { headers: { Authorization: 'Bearer ' + PL.session().token } }).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)); img.src = await blobCache[u]; img.removeAttribute('data-authimg'); img.dataset.authdone = u; } catch { img.src = AVATAR; delete blobCache[u]; }
   });
   PL.readFile = (file, { max = 1400 } = {}) => new Promise((ok, no) => {
     if (!file) return no(new Error('Choose a file first.'));
@@ -156,6 +156,25 @@
       ? `<text x="12" y="16.3" text-anchor="middle" class="av-t">${esc(k)}</text>`
       : '<circle cx="8.8" cy="10.3" r="1.25" class="av-f"/><circle cx="15.2" cy="10.3" r="1.25" class="av-f"/><path d="M8.3 14c2 2.3 5.4 2.3 7.4 0" class="av-s"/>'}</svg>`; };
   PL.rerender = () => render(true);
+  // Timed updates change only what changed (text, numbers, chips), so the screen does not flash, photos do not reload, and an
+  // open section, the scroll of a table or a focused button stay as they are. Screens with a live map or animation are still
+  // redrawn in full, and so are screens with their own after-paint code (it starts timers and listeners on the new content).
+  const keepAttr = (el, name) => (el.tagName === 'DETAILS' && name === 'open');
+  const sameNode = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.id || '') === (b.id || ''));
+  const morph = (cur, next) => {
+    if (cur.nodeType === 3 || cur.nodeType === 8) { if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue; return; }
+    if (cur.tagName === 'IMG' && cur.dataset.authdone && next.getAttribute('data-authimg') === cur.dataset.authdone) return;   // same private photo, already shown
+    for (const a of [...cur.attributes]) if (!next.hasAttribute(a.name) && !keepAttr(cur, a.name) && !(a.name === 'data-authdone')) cur.removeAttribute(a.name);
+    for (const a of [...next.attributes]) if (cur.getAttribute(a.name) !== a.value) cur.setAttribute(a.name, a.value);
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(cur.tagName) && cur !== document.activeElement && 'value' in next && cur.value !== next.value) cur.value = next.value;
+    if (cur.tagName !== 'TEXTAREA') kids(cur, next);
+  };
+  const kids = (cur, next) => { const a = [...cur.childNodes], b = [...next.childNodes];
+    b.forEach((n, i) => { const c = a[i]; if (!c) cur.appendChild(n); else if (sameNode(c, n)) morph(c, n); else cur.replaceChild(n, c); });
+    for (let i = b.length; i < a.length; i++) a[i].remove();
+  };
+  const morphView = (html) => { if (view.querySelector('.leaflet-container,canvas,svg[data-lottie],[data-keep]')) return false;
+    const t = document.createElement('div'); t.innerHTML = html; kids(view, t); return true; };
   // guest browsing (customer app): without a session, only the routes in cfg.guest.routes open; others show a log-in prompt
   PL.isGuest = () => !PL.session() && !!cfg?.guest;
   const guestOk = (p) => (cfg.guest.routes || []).some((g) => compile(g).re.test(p));
@@ -205,7 +224,7 @@
       try {
         const html = guestBlock ? cfg.guest.prompt(path) : await r.def.render(params);
         if (sig !== PL.state.sig) return;
-        if (html !== lastHtml || first) { const keepY = window.scrollY; view.innerHTML = html; lastHtml = html; PL.hydrate(view); r.def.after && r.def.after(view, params); if (!first) window.scrollTo(0, keepY);
+        if (html !== lastHtml || first) { const keepY = window.scrollY; if (first || r.def.after || !morphView(html)) view.innerHTML = html; lastHtml = html; PL.hydrate(view); r.def.after && r.def.after(view, params); if (!first) window.scrollTo(0, keepY);
           if (first && !soft) { view.classList.remove('pg-in'); void view.offsetWidth; view.classList.add('pg-in'); } }
       } catch (err) { if (first) view.innerHTML = `<div class="state-err">${PL.icon('alert')}<b>Couldn’t load this screen</b><span>${e(err.message)}</span><button class="btn mt" data-act="reload">Try again</button></div>`; }
     };
@@ -360,8 +379,12 @@
   // Admin and restaurant get their own registration, so their alerts are not taken over when another portal (for example the
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
-  const swReload = () => { let done = false; const go = () => { if (done) return; const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-      if (!document.hidden && (typing || document.querySelector('.ov [role=dialog]'))) { document.addEventListener('visibilitychange', go, { once: true }); return; } done = true; location.reload(); };
+  // A visible page is never reloaded under the user: the update waits until the app is in the background (switched away,
+  // screen off) or the user taps "Refresh" on the small bar, so a release never interrupts someone mid-task.
+  const swReload = () => { let done = false; const go = () => { if (done) return;
+      if (!document.hidden) { document.addEventListener('visibilitychange', go, { once: true }); updBar(); return; } done = true; location.reload(); };
+    const updBar = () => { if (document.getElementById('pl-upd')) return; const d = document.createElement('div'); d.id = 'pl-upd'; d.className = 'pl-upd'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>A new version is ready</span><button type="button" class="btn sm">Refresh</button>'; d.querySelector('button').onclick = () => { done = true; location.reload(); }; document.body.appendChild(d); };
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', go); };
   // no zooming (iPhone Safari ignores user-scalable=no): block pinch gestures and two-finger zoom; ctrl+wheel stays for desktop accessibility
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
