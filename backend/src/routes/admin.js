@@ -7,7 +7,6 @@ import { adminView, decide, revealPayout, missing, DOC_LABEL, ID_TYPES, turndown
 import * as Locs from '../services/locations.js';
 import * as Pricing from '../services/distancePricing.js';
 import * as Routing from '../services/routing.js';
-import { routeProvider } from '../services/liveRoute.js';
 import { fcmEnabled } from '../services/fcm.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -224,8 +223,7 @@ export function adminRoutes(db) {
       { key: 'admin_alerts_off', level: 'warn', n: one(`SELECT COUNT(*) FROM push_subscriptions s JOIN users u ON u.id=s.user_id WHERE u.role='admin' AND u.active=1 AND (s.channel IS NULL OR s.channel<>'fcm'${fcmEnabled() ? " OR s.channel='fcm'" : ''})`) ? 0 : 1, text: 'No admin phone or computer can get order alerts. Open pakkalocal.online/admin in Chrome on your phone, sign in and allow notifications', path: '/settings', flag: true },
       ...(() => { const a = aiStatus(); const bad = a.enabled && a.last_error && (!a.last_ok_at || a.last_error.at > a.last_ok_at);
         return [{ key: 'ai_failing', level: 'warn', n: bad ? 1 : 0, text: `The AI in the customer help assistant is not answering: ${bad ? a.last_error.why : ''}. Customers get the built-in answers meanwhile`, path: '/settings', flag: true }]; })(),
-      { key: 'route_line_off', level: 'info', n: routeProvider() === 'none' ? 1 : 0, text: 'Live maps show no road route line: no route service is set up (ORS_API_KEY or OSRM_URL in the hosting settings)', path: '/map', flag: true },
-      { key: 'routing_off', level: 'info', n: Pricing.getConfig(db).enabled && Routing.providerName() === 'none' ? 1 : 0, text: 'Distance pricing is on without a routing engine (OSRM_URL), so orders are charged by the straight distance from the restaurant', path: '/distance', flag: true },
+      // no notes for 'no road route service' (owner, 11 Dec 2026): straight-line delivery pricing and maps without a road line are the chosen setup
       { key: 'no_pickup', level: 'warn', n: Pricing.getConfig(db).enabled ? one('SELECT COUNT(*) FROM restaurants WHERE admin_visible=1 AND approved=1 AND pickup_lat IS NULL') : 0, text: 'visible restaurant(s) {has|have} no pickup point, so distance cannot be calculated for them', path: '/distance' },
       { key: 'no_photo', level: 'info', n: db.prepare('SELECT name FROM food_items WHERE deleted=0 AND available=1 AND image_path IS NULL AND no_photo=0').pluck().all().filter((n) => !dishPhotos().has(slugOf(n))).length, text: 'dish(es) with no photo of that exact dish (a general food photo is shown)', path: '/restaurants' }
     ].filter((x) => x.n > 0).map((x) => ({ ...x, text: x.text.replace(/\((e?s)\)/g, x.n === 1 ? '' : '$1').replace(/\{(\w+)\|(\w+)\}/g, x.n === 1 ? '$1' : '$2').replace(' them', x.n === 1 && x.key === 'no_pickup' ? ' it' : ' them') }));
