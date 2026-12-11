@@ -36,6 +36,7 @@ import * as Refunds from '../services/refunds.js';
 import { aiStatus, aiTest } from '../services/aiHelp.js';
 import { deleteCustomerAccount } from '../services/accountDeletion.js';
 import { assetLinkHits } from './site.js';
+import * as Feedback from '../services/feedback.js';
 
 const IST = 330 * 60_000;
 const dayStart = (offset = 0) => { const t = Date.now() + IST; return new Date(Math.floor(t / 864e5) * 864e5 + offset * 864e5 - IST).toISOString(); };
@@ -209,6 +210,7 @@ export function adminRoutes(db) {
       { key: 'turndowns', level: 'warn', n: turndownReview(db).length, text: 'delivery agent(s) {keeps|keep} turning down offers today', path: '/riders', set: 'review' },
       { key: 'unassigned', level: 'warn', n: one("SELECT COUNT(*) FROM orders WHERE rider_id IS NULL AND status IN ('ACCEPTED','PREPARING','READY')"), text: 'accepted order(s) without a delivery agent yet', path: '/orders' },
       { key: 'cashouts', level: 'warn', n: one("SELECT COUNT(*) FROM cashout_requests WHERE status IN ('PENDING','APPROVED')"), text: 'payout request(s) to process', path: '/cashouts' },
+      { key: 'feedback', level: 'info', n: Feedback.attentionCount(db), text: 'low customer rating(s) to look at', path: '/feedback' },
       { key: 'refunds', level: 'warn', n: one("SELECT COUNT(*) FROM refunds WHERE stage IN ('requested','approved')"), text: 'refund(s) with UPI details waiting for review or payment', path: '/refunds' },
       { key: 'support', level: 'warn', n: one("SELECT COUNT(*) FROM support_tickets WHERE status='open'"), text: 'customer support ticket(s) waiting for a reply', path: '/support' },
       { key: 'pay_failed', level: 'info', n: one("SELECT COUNT(*) FROM payments WHERE status IN ('FAILED','EXPIRED') AND substr(datetime(created_at,'+330 minutes'),1,10)=?", today), text: 'payment(s) failed or expired today', path: '/orders' },
@@ -308,6 +310,10 @@ export function adminRoutes(db) {
   r.post('/coupons', wrap((req, res) => { const out = Coupons.save(db, req.user, req.body || {}); if (out.ok) audit(db, req, 'coupon.create', 'coupon', out.id, { code: req.body?.code }); send(res, out, 201); }));
   r.put('/coupons/:id(\\d+)', wrap((req, res) => { const out = Coupons.save(db, req.user, req.body || {}, Number(req.params.id)); if (out.ok) audit(db, req, 'coupon.update', 'coupon', req.params.id, { code: req.body?.code, active: req.body?.active }); send(res, out); }));
   r.delete('/coupons/:id(\\d+)', wrap((req, res) => { const out = Coupons.remove(db, Number(req.params.id)); if (out.ok) audit(db, req, 'coupon.delete', 'coupon', req.params.id); send(res, out); }));
+  // order feedback (food + delivery stars, tags, comment); low ratings first until marked handled
+  r.get('/feedback', (req, res) => res.json(Feedback.adminList(db, { view: ['attention', 'all', 'handled'].includes(req.query.view) ? req.query.view : 'attention', restaurant_id: req.query.restaurant_id, rider_id: req.query.rider_id })));
+  r.post('/feedback/:id(\\d+)/handled', wrap((req, res) => { const out = Feedback.markHandled(db, req.user, Number(req.params.id), req.body?.note);
+    if (out.ok) audit(db, req, 'feedback.handled', 'order', req.params.id, { note: req.body?.note || null }); send(res, out); }));
   r.get('/refunds', (req, res) => res.json({ refunds: Refunds.adminList(db, ['awaiting_details', 'requested', 'approved', 'completed', 'rejected', 'failed'].includes(req.query.stage) ? req.query.stage : null) }));
   r.post('/refunds/:id(\\d+)/paid', requireFreshAuth(db), wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), 'paid', req.body || {});
     if (out.ok) audit(db, req, 'refund.paid', 'refund', req.params.id, { utr: req.body?.utr }); send(res, out); }));

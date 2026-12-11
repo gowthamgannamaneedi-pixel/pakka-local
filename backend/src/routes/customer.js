@@ -22,6 +22,7 @@ import { freshness } from '../services/tracking.js';
 import { BUSINESS } from './site.js';
 import { currentWeather } from '../services/weather.js';
 import { homeDishes } from '../services/homeDishes.js';
+import * as Feedback from '../services/feedback.js';
 
 // An order always goes to one of the customer's own saved GPS addresses, and the customer confirms that delivery point.
 const cartSchema = z.object({ restaurant_id: z.number().int(), items: z.array(z.object({ id: z.number().int(), qty: z.number().int() })).max(30),
@@ -220,6 +221,7 @@ export function customerRoutes(db) {
     out.eta_live = o.status === 'PICKED_UP' && !!o.rider_id && ['live', 'stale'].includes(freshness(db.prepare('SELECT received_at FROM rider_locations WHERE rider_id=?').get(o.rider_id)).state);
     out.chat = { open: !!o.rider_id && ['ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status), unread: Chat.unreadFor(db, 'customer', o.id), any: !!db.prepare('SELECT 1 FROM order_messages WHERE order_id=?').get(o.id) };
     out.rating = db.prepare('SELECT stars FROM order_ratings WHERE order_id=?').pluck().get(o.id) || null;
+    out.feedback = Feedback.customerFeedback(db, o.id); if (o.status === 'DELIVERED' && !out.feedback) out.feedback_tags = { food: Feedback.FOOD_TAGS, rider: o.rider_id ? Feedback.RIDER_TAGS : [] };
     if (['PICKED_UP', 'DELIVERED'].includes(o.status) && o.rider_id) {          // rider identity only after pickup
       out.rider = db.prepare(`SELECT u.name,u.phone,r.vehicle_category,r.vehicle_make,r.vehicle_model,r.vehicle_reg_no,(r.photo_path IS NOT NULL) AS has_photo FROM riders r JOIN users u ON u.id=r.user_id WHERE r.user_id=?`).get(o.rider_id);
     }
@@ -227,11 +229,14 @@ export function customerRoutes(db) {
     res.json(out);
   });
   r.post('/orders/:code/rating', wrap((req, res) => {
-    const d = parse(z.object({ stars: z.number().int().min(1).max(5), comment: z.string().trim().max(300).optional() }), req, res); if (!d) return;
-    const o = db.prepare("SELECT id, restaurant_id FROM orders WHERE order_code=? AND customer_id=? AND status='DELIVERED'").get(req.params.code, req.user.id);
+    const d = parse(z.object({ stars: z.number().int().min(1).max(5), comment: z.string().trim().max(300).optional(), rider_stars: z.number().int().min(1).max(5).optional(),
+      food_tags: z.array(z.enum(Feedback.FOOD_TAGS)).max(6).optional(), rider_tags: z.array(z.enum(Feedback.RIDER_TAGS)).max(5).optional() }), req, res); if (!d) return;
+    const o = db.prepare("SELECT id, restaurant_id, rider_id FROM orders WHERE order_code=? AND customer_id=? AND status='DELIVERED'").get(req.params.code, req.user.id);
     if (!o) return res.status(404).json({ error: 'You can rate an order after it is delivered.' });
     db.transaction(() => {
-      if (!db.prepare('INSERT OR IGNORE INTO order_ratings (order_id,restaurant_id,customer_id,stars,comment) VALUES (?,?,?,?,?)').run(o.id, o.restaurant_id, req.user.id, d.stars, d.comment ?? null).changes) throw Object.assign(new Error('You have already rated this order.'), { status: 409 });
+      const rs = o.rider_id ? d.rider_stars ?? null : null, uniq = (l) => (l?.length ? JSON.stringify([...new Set(l)]) : null);
+      if (!db.prepare('INSERT OR IGNORE INTO order_ratings (order_id,restaurant_id,customer_id,stars,comment,rider_stars,food_tags,rider_tags) VALUES (?,?,?,?,?,?,?,?)')
+        .run(o.id, o.restaurant_id, req.user.id, d.stars, d.comment || null, rs, uniq(d.food_tags), uniq(o.rider_id ? d.rider_tags : null)).changes) throw Object.assign(new Error('You have already rated this order.'), { status: 409 });
       const a = db.prepare('SELECT AVG(stars) AS avg, COUNT(*) AS n FROM order_ratings WHERE restaurant_id=?').get(o.restaurant_id);
       db.prepare('UPDATE restaurants SET rating=?, rating_count=? WHERE id=?').run(Math.round(a.avg * 10) / 10, a.n, o.restaurant_id);
     })();

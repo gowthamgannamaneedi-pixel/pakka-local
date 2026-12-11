@@ -409,6 +409,10 @@ body.p-user[data-route="/cart"] main,body.p-user[data-route="/pay/:code"] main{p
 .u-stars svg{width:24px;height:24px;stroke:#c5c8d0;fill:none}
 .u-stars .on{background:#fff8e6;border-color:#f3d48a}.u-stars .on svg{fill:#e9a100;stroke:#e9a100}
 .u-stars button:hover{transform:scale(1.08)}
+.u-fbwho{margin:14px 0 0;font-size:.92rem}.u-fbsep{height:1px;background:#eceef2;margin:16px 0 0}
+.u-fbtags{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.u-fbtags button,.u-fbtags span{border:1.5px solid #e3e4e9;border-radius:99px;padding:6px 11px;font:600 .8rem/1.2 inherit;color:#4f5361;background:#fff;cursor:pointer}
+.u-fbtags .on{border-color:var(--brand);background:var(--brand-l);color:var(--brand)}.u-fb textarea{margin-top:14px;min-height:64px;resize:vertical}
+.u-fbsum{display:flex;gap:16px;margin-top:8px;font-size:.9rem}.u-fbsum b{color:#b97800}
 .u-items .kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:.9rem}
 details.u-box summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;font:800 1.02rem var(--head)}
 details.u-box summary::-webkit-details-marker{display:none}

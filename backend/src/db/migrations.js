@@ -967,5 +967,17 @@ UPDATE orders SET coupon_name='Anupama 3rd-order offer', coupon_rule='Chicken Bi
     // A refund can be settled with a coupon instead of money: the coupon given is kept on the refund (the payment kept is booked as platform revenue).
     id: 'p57_001_refund_coupon',
     sql: `ALTER TABLE refunds ADD COLUMN coupon_id INTEGER REFERENCES coupons(id);`
+  },
+  {
+    // Order feedback: delivery stars for the partner (admins only), quick tags, and "handled" by an admin.
+    id: 'p58_001_order_feedback',
+    sql: `
+ALTER TABLE order_ratings ADD COLUMN rider_stars INTEGER CHECK (rider_stars IS NULL OR rider_stars BETWEEN 1 AND 5);
+ALTER TABLE order_ratings ADD COLUMN food_tags TEXT;
+ALTER TABLE order_ratings ADD COLUMN rider_tags TEXT;
+ALTER TABLE order_ratings ADD COLUMN handled_at TEXT;
+ALTER TABLE order_ratings ADD COLUMN handled_by INTEGER REFERENCES users(id);
+ALTER TABLE order_ratings ADD COLUMN handled_note TEXT;
+CREATE INDEX idx_ratings_created ON order_ratings(created_at);`
   }
 ];
