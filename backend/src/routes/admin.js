@@ -340,13 +340,13 @@ export function adminRoutes(db) {
     const ttl = Number(getSetting(db, 'rider_online_ttl_sec')) || 120, fresh = new Date(Date.now() - ttl * 1000).toISOString();
     const IST = 330 * 60_000, d0 = new Date(Date.now() + IST); d0.setUTCHours(0, 0, 0, 0); const today = new Date(d0.getTime() - IST).toISOString();
     const area = serviceArea(db);
-    const rows = db.prepare(`SELECT u.id, u.name, u.phone, r.legal_name, r.vehicle_category, r.vehicle_make, r.vehicle_model, r.vehicle_reg_no, r.last_seen_at, r.area_lat, r.area_lng, r.area_at
+    const rows = db.prepare(`SELECT u.id, u.name, u.phone, r.legal_name, r.vehicle_category, r.vehicle_make, r.vehicle_model, r.vehicle_reg_no, r.last_seen_at, r.area_lat, r.area_lng, r.area_at, r.admin_mode
       FROM riders r JOIN users u ON u.id=r.user_id WHERE r.is_online=1 AND r.verification_status='approved' AND u.active=1 ORDER BY r.last_seen_at DESC`).all();
     const riders = rows.map((x) => {
       const deliveries = db.prepare("SELECT o.order_code, o.status, rs.name AS restaurant FROM orders o JOIN restaurants rs ON rs.id=o.restaurant_id WHERE o.rider_id=? AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP') ORDER BY o.id").all(x.id);
       const km = area && x.area_lat != null ? Math.round(straightM(area, { lat: x.area_lat, lng: x.area_lng }) / 100) / 10 : null;
       return { id: x.id, name: x.legal_name || x.name, phone: x.phone, vehicle: [x.vehicle_category, [x.vehicle_make, x.vehicle_model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), reg_no: x.vehicle_reg_no,
-        last_seen_at: x.last_seen_at, active: !!x.last_seen_at && x.last_seen_at > fresh, km_from_centre: km, inside_area: km == null ? null : km <= area.km, location_at: x.area_at,
+        last_seen_at: x.last_seen_at, admin_mode: !!x.admin_mode, active: !!x.last_seen_at && x.last_seen_at > fresh, km_from_centre: km, inside_area: km == null ? null : km <= area.km, location_at: x.area_at,
         deliveries, delivered_today: one("SELECT COUNT(*) FROM orders WHERE rider_id=? AND status='DELIVERED' AND updated_at>=?", x.id, today),
         balance: balances(db, 'rider', x.id), earned_today_paise: one('SELECT SUM(amount_paise) FROM rider_earnings WHERE rider_id=? AND created_at>=?', x.id, today),
         accepted_today: one("SELECT COUNT(*) FROM rider_assignments WHERE rider_id=? AND status='ACCEPTED' AND responded_at>=?", x.id, today),
@@ -480,6 +480,15 @@ export function adminRoutes(db) {
     res.json({ ...out, changes: undefined }); }));
 
   // ---------- delivery-agent verification queue ----------
+  // Admin as delivery partner, switched from the admin portal: turning it on needs the admin's own password (and code
+  // if on); turning it off does not. Same effect as the switch in the partner's app; both are in the audit log.
+  r.post('/riders/:id(\\d+)/admin-mode', (req, res, next) => (req.body?.on === true ? fresh(req, res, next) : next()), wrap((req, res) => {
+    const on = req.body?.on === true, uid = Number(req.params.id);
+    const x = db.prepare('SELECT verification_status, admin_mode FROM riders WHERE user_id=?').get(uid); if (!x) return res.status(404).json({ error: 'Delivery partner not found.' });
+    if (on && x.verification_status !== 'approved') return res.status(403).json({ error: 'Only an approved delivery partner can be put in admin mode.' });
+    if (!!x.admin_mode !== on) { db.prepare('UPDATE riders SET admin_mode=?, admin_mode_at=? WHERE user_id=?').run(on ? 1 : 0, new Date().toISOString(), uid); audit(db, req, on ? 'rider.admin_mode_on' : 'rider.admin_mode_off', 'user', uid, { by: 'admin' }); }
+    res.json({ ok: true, on });
+  }));
   r.get('/riders', (req, res) => {
     const rv = turndownReview(db), rvById = new Map(rv.map((x) => [x.id, x]));
     const st = typeof req.query.status === 'string' && !['all', 'review'].includes(req.query.status) ? req.query.status : null;

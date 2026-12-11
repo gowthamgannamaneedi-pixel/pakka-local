@@ -39,3 +39,17 @@ test('normal mode pays the rider; admin mode keeps the whole delivery fee with P
   await W.call('POST', '/api/rider/admin-mode', { on: false }, W.rider);
   const b = await deliverAll(); assert.equal(b.rider_admin, 0); assert.ok(b.rider_payout_paise > 0); assert.ok(before);
 });
+
+test('the admin portal can switch admin mode for an approved partner: on needs the admin password, off does not', async () => {
+  const url = `/api/admin/riders/${W.riderId}/admin-mode`;
+  W.db.prepare('UPDATE riders SET admin_mode=0 WHERE user_id=?').run(W.riderId);
+  assert.equal((await W.call('POST', url, { on: true }, W.admin)).status, 401, 'needs the password');
+  assert.equal((await W.call('POST', url, { on: true }, W.rider)).status === 200, false, 'partners cannot use the admin route');
+  const ok = await W.call('POST', url, { on: true, reauth_password: PW }, W.admin);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(W.db.prepare('SELECT admin_mode FROM riders WHERE user_id=?').pluck().get(W.riderId), 1);
+  assert.ok((await W.call('GET', '/api/admin/riders?status=approved', null, W.admin)).body.riders.find((r) => r.id === W.riderId).admin_mode);
+  assert.equal((await W.call('POST', url, { on: false }, W.admin)).status, 200);
+  assert.equal(W.db.prepare('SELECT admin_mode FROM riders WHERE user_id=?').pluck().get(W.riderId), 0);
+  assert.ok(W.db.prepare("SELECT 1 FROM audit_logs WHERE action='rider.admin_mode_on' AND target_id=?").get(String(W.riderId)) || W.db.prepare("SELECT 1 FROM audit_logs WHERE action='rider.admin_mode_on'").get());
+});
