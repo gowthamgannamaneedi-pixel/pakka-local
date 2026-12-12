@@ -380,13 +380,23 @@
   // Admin and restaurant get their own registration, so their alerts are not taken over when another portal (for example the
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
-  // A visible page is never reloaded under the user: the update waits until the app is in the background (switched away,
-  // screen off) or the user taps "Refresh" on the small bar, so a release never interrupts someone mid-task.
-  const swReload = () => { let done = false; const go = () => { if (done) return;
-      if (!document.hidden) { document.addEventListener('visibilitychange', go, { once: true }); updBar(); return; } done = true; location.reload(); };
-    const updBar = () => { if (document.getElementById('pl-upd')) return; const d = document.createElement('div'); d.id = 'pl-upd'; d.className = 'pl-upd'; d.setAttribute('role', 'status');
-      d.innerHTML = '<span>A new version is ready</span><button type="button" class="btn sm">Refresh</button>'; d.querySelector('button').onclick = () => { done = true; location.reload(); }; document.body.appendChild(d); };
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', go); };
+  // The release this page is running; always the same number as V in /sw.js (a test checks it).
+  PL.V = 'pl-static-v208';
+  // Pages load their scripts from the network first, so a freshly opened page already runs the newest release when the new
+  // service worker takes over a moment later: nothing to do, nothing to show. Only a page left open across a release is old.
+  // It is never reloaded under the user: it updates once the app is in the background (switched away, screen off), unless
+  // they are in the middle of something. The small bar is the last resort, for a screen that stays in use for 30 minutes.
+  const midTask = () => modals.length > 0 || !!document.querySelector('button.busy, .btn.busy, .u-otp6, [autocomplete="one-time-code"]')
+    || [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]),textarea')].some((i) => (i.type === 'file' ? i.files.length > 0 || i === document.activeElement : i.value !== i.defaultValue));
+  const swReload = () => { let old = false;
+    const refresh = () => { if (old && document.hidden && !midTask()) { old = false; location.reload(); } };
+    const updBar = () => { if (document.hidden || midTask() || document.getElementById('pl-upd')) return; const d = document.createElement('div'); d.id = 'pl-upd'; d.className = 'pl-upd'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>A new version is ready</span><button type="button" class="btn sm">Refresh</button>'; d.querySelector('button').onclick = () => location.reload(); document.body.appendChild(d); };
+    const check = async () => { if (old) return;
+      const v = await fetch('/sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => /pl-static-v\d+/.exec(t)?.[0]).catch(() => null);
+      if (old || !v || v === PL.V) return; old = true; refresh(); setInterval(updBar, 30 * 60_000); };
+    document.addEventListener('visibilitychange', refresh);
+    navigator.serviceWorker.addEventListener('controllerchange', check); };
   // no zooming (iPhone Safari ignores user-scalable=no): block pinch gestures and two-finger zoom; ctrl+wheel stays for desktop accessibility
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
   document.addEventListener('touchmove', (ev) => { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });
