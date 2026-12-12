@@ -7,6 +7,7 @@ import { purgeRouteCache } from './services/routing.js';
 import { expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch, reopenDue } from './services/core.js';
 import { dispatchPush, processCampaigns } from './services/push.js';
 import { sendDaily, sendRiderTips } from './services/daily.js';
+import { sendAdminSummary } from './services/growthReports.js';
 import { reconcileDue } from './services/phonepe.js';
 import { reconcileDue as razorpayDue } from './services/razorpay.js';
 // Runs on the server regardless of any browser session.
@@ -37,6 +38,7 @@ export async function runJobsOnce(db, backupDir, { backupEveryHours = 24, backup
   await run('campaigns', () => processCampaigns(db));
   await run('daily', () => sendDaily(db));
   await run('rider tips', () => sendRiderTips(db));
+  await run('admin summary', () => sendAdminSummary(db));
   await run('push', () => dispatchPush(db));
   await run('locations_purged', () => purgeLocations(db));
   await run('routes_purged', () => purgeRouteCache(db));
@@ -59,6 +61,7 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { processCampaigns(db); await dispatchPush(db); } catch (e) { console.error('push job:', e.message); } finally { busy = false; } }, 2000); })(),
     setInterval(() => { try { purgeLocations(db); pruneRoutes(new Set(db.prepare("SELECT id FROM orders WHERE status='PICKED_UP'").pluck().all())); } catch (e) { console.error('location cleanup:', e.message); } }, 60_000),      // backstop; the database trigger does the immediate cleanup
     setInterval(() => { try { sendDaily(db); sendRiderTips(db); } catch (e) { console.error('daily notify:', e.message); } }, 5 * 60_000),      // one friendly message a day per customer
+    setInterval(() => { try { sendAdminSummary(db); } catch (e) { console.error('admin summary:', e.message); } }, 60_000),      // once a night
     setInterval(() => { try { purgeRouteCache(db); } catch (e) { console.error('route cache cleanup:', e.message); } }, 6 * 3600_000),      // expired road distances
     setInterval(() => backupIfDue(db, backupDir, { everyHours: 6, keep: backupKeep }).catch(e => console.error('backup:', e.message)), 6 * 3600_000)
   ];

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import webpush from 'web-push';
 import { config } from '../config.js';
 import { iso, getSetting, nearActive, riderInArea, riderNearRestaurant } from './core.js';
+import { placePeople } from './placeReport.js';
 import { loadFcm, fcmEnabled, sendFcm } from './fcm.js';
 
 // ---- sender abstraction: Web Push today; FCM / desktop adapters can implement the same (subscription, payload) interface ----
@@ -104,7 +105,11 @@ export function audienceUsers(db, type, param) {
   const days = (d) => new Date(Date.now() - Math.max(1, Math.min(365, Number(d) || 7)) * 864e5).toISOString();
   switch (type) {
     case 'all_customers': return db.prepare(cust).pluck().all();
-    case 'location': return db.prepare(`${cust} AND u.id IN (SELECT customer_id FROM orders WHERE delivery_location_id=?)`).pluck().all(Number(param) || 0);
+    case 'location': { const at = new Set(placePeople(db, param)); return db.prepare(cust).pluck().all().filter((id) => at.has(id)); }      // ordered there, or saved it as an address
+    // started an order in the last N days, did not pay, and has not ordered since
+    case 'unpaid': return db.prepare(`${cust} AND u.id IN (SELECT x.customer_id FROM orders x WHERE x.status IN ('PAYMENT_FAILED','EXPIRED') AND x.created_at>=?
+      AND NOT EXISTS (SELECT 1 FROM orders y WHERE y.customer_id=x.customer_id AND y.id>x.id AND y.status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED')))`).pluck().all(days(param));
+    case 'never_ordered': return db.prepare(`${cust} AND u.id NOT IN (SELECT customer_id FROM orders WHERE status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED'))`).pluck().all();
     case 'ordered_recent': return db.prepare(`${cust} AND u.id IN (SELECT customer_id FROM orders WHERE status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED') AND created_at>=?)`).pluck().all(days(param));
     case 'inactive': return db.prepare(`${cust} AND u.id NOT IN (SELECT customer_id FROM orders WHERE created_at>=?)`).pluck().all(days(param));
     case 'riders': return db.prepare("SELECT id FROM users WHERE role='rider' AND active=1").pluck().all();

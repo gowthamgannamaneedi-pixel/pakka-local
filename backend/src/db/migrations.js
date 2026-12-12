@@ -989,5 +989,14 @@ ALTER TABLE orders ADD COLUMN rider_pickup_m REAL;
 ALTER TABLE orders ADD COLUMN rider_pickup_paise INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE rider_assignments ADD COLUMN pickup_m REAL;
 ALTER TABLE rider_assignments ADD COLUMN pickup_shown_at TEXT;`
+  },
+  {
+    // Admin reports: what customers search for (words and counts per day, never who), how long each delivery partner is online
+    // per hour (India time, no position), and coupons that work only for delivery to chosen places (JSON list of place ids).
+    id: 'p64_001_growth_reports',
+    sql: `
+CREATE TABLE search_log (day TEXT NOT NULL, q TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, misses INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, q)) WITHOUT ROWID;
+CREATE TABLE rider_online_log (rider_id INTEGER NOT NULL, hour TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rider_id, hour)) WITHOUT ROWID;
+ALTER TABLE coupons ADD COLUMN only_places TEXT;`
   }
 ];

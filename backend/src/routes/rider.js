@@ -6,6 +6,7 @@ import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, 
 import { send, parse, wrap } from './util.js';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
+import { onlineTracker } from '../services/growthReports.js';
 import { config } from '../config.js';
 import { getOtpProvider } from '../otpProviders.js';
 import { view, saveDraft, uploadDoc, submit, EDITABLE, ID_TYPES, VEHICLES, DOC_LABEL, missing } from '../services/riderApplication.js';
@@ -16,7 +17,8 @@ export function riderRoutes(db) {
   const r = Router();
   r.use(authenticate(db), requireRole('rider'));
   const me = (req) => db.prepare('SELECT * FROM riders WHERE user_id=?').get(req.user.id);
-  const touch = (req) => db.prepare('UPDATE riders SET last_seen_at=? WHERE user_id=? AND is_online=1').run(iso(), req.user.id);
+  const online = onlineTracker(db);      // hours online, for the admin's partner report
+  const touch = (req) => { if (db.prepare('UPDATE riders SET last_seen_at=? WHERE user_id=? AND is_online=1').run(iso(), req.user.id).changes) online.beat(req.user.id); };
   // Google Maps universal "directions" link to the order's own coordinates: opens the Maps app when installed, else the browser.
   // No API key and no Google API call is involved. Returns null for missing or invalid coordinates.
   const navUrl = (lat, lng) => { if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
@@ -78,6 +80,7 @@ export function riderRoutes(db) {
     if (!d.online && db.prepare("SELECT 1 FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP') LIMIT 1").get(req.user.id)) {
       return res.status(409).json({ error: 'You have an order to deliver. You can go offline after you deliver it.', code: 'ACTIVE_DELIVERY' });
     }
+    if (d.online) { if (!me(req).is_online) online.start(req.user.id); } else if (me(req).is_online) online.beat(req.user.id, Date.now(), true);
     db.prepare('UPDATE riders SET is_online=?, last_seen_at=? WHERE user_id=?').run(d.online ? 1 : 0, iso(), req.user.id);   // active deliveries are untouched
     if (!d.online) { try { noCoverageWatch(db); noRiderWatch(db); } catch {} }      // the last partner going offline alerts the admins at once
     if (!d.online) db.prepare("DELETE FROM rider_locations WHERE rider_id=? AND NOT EXISTS (SELECT 1 FROM orders WHERE rider_id=? AND status IN ('ACCEPTED','PREPARING','READY','PICKED_UP'))").run(req.user.id, req.user.id);      // off duty: forget the position

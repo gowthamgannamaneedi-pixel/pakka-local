@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import rateLimit from 'express-rate-limit';
 import { authenticate, requireRole } from '../auth.js';
 import { config } from '../config.js';
 import { perKmRate, straightM, quote, createOrder, settlePayment, eligibleRiderCount, reopenDue, getSetting, deliveryCodeFor, NO_RIDER_MSG } from '../services/core.js';
@@ -22,6 +23,7 @@ import { freshness } from '../services/tracking.js';
 import { BUSINESS } from './site.js';
 import { currentWeather } from '../services/weather.js';
 import { homeDishes } from '../services/homeDishes.js';
+import { logSearch } from '../services/growthReports.js';
 import * as Feedback from '../services/feedback.js';
 
 // An order always goes to one of the customer's own saved GPS addresses, and the customer confirms that delivery point.
@@ -62,6 +64,9 @@ export function publicRoutes(db) {
       (SELECT substr(group_concat(f.name, ' | '), 1, 4000) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS dish_names,
       (SELECT COUNT(*) > 0 AND SUM(f.diet = 'veg') = COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS veg_only, (SELECT COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1 AND f.diet='veg') AS veg_count FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id
       WHERE r.approved=1 AND r.admin_visible=1 ORDER BY r.name`).all().map((x) => ({ ...x, ...openInfo(x.id), eta_min: x.avg_prep ? x.avg_prep + x.packing_buffer_min + Number(getSetting(db, 'rider_to_restaurant_min')) + Number(getSetting(db, 'default_delivery_min')) : null })).sort((a, b) => b.is_open - a.is_open) }); });
+  // what was searched and whether anything was found (words only, nothing about the person), for the admin's search report
+  r.post('/searched', rateLimit({ windowMs: 60_000, max: config.isTest ? 1000 : 90, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests.' } }), (req, res) => {
+    try { if (typeof req.body?.q === 'string') logSearch(db, req.body.q.slice(0, 80), req.body.found === true); } catch { /* counting must never disturb the search */ } res.json({ ok: true }); });
   // home rows (budget, suggestions for guests): see services/homeDishes.js
   r.get('/home-dishes', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(homeDishes(db, { veg: req.query.veg === '1' })); });
   r.get('/restaurants/:id/menu', (req, res) => {

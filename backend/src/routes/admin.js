@@ -14,7 +14,8 @@ import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../servic
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
 import { liveBoard, findAll, summary, ordersCsv } from '../services/adminInsights.js';
-import { placeRanking, placeDetail } from '../services/placeReport.js';
+import { placeRanking, placeDetail, placePeople } from '../services/placeReport.js';
+import { lostCustomers, restaurantSpeed, partnerReport, searchReport, daySummary, SUMMARY_TIMES } from '../services/growthReports.js';
 import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
 import { send, parse, wrap, wrapA, money } from './util.js';
 import { importMenu } from '../services/menuImport.js';
@@ -168,6 +169,33 @@ export function adminRoutes(db) {
     res.json(placeRanking(db, { from, to, group: ['hostel', 'college', 'all'].includes(req.query.group) ? req.query.group : 'hostel' })); });
   r.get('/place-report/one', (req, res) => { const d = placeDetail(db, String(req.query.key || '').slice(0, 200)); if (!d) return res.status(404).json({ error: 'This place is no longer in the report.' }); res.json(d); });
 
+  // customers who did not pay or never ordered; restaurant speed; delivery partners; searches (same periods, 'all' = all time)
+  const period = (req) => (req.query.preset === 'all' ? [null, null] : range(req.query));
+  r.get('/lost-customers', (req, res) => { const [from, to] = period(req); res.json({ ...lostCustomers(db, from, to), reachable: { unpaid: audienceUsers(db, 'unpaid', 30).length, never_ordered: audienceUsers(db, 'never_ordered').length } }); });
+  r.get('/restaurant-speed', (req, res) => res.json(restaurantSpeed(db, ...period(req))));
+  r.get('/partner-report', (req, res) => res.json(partnerReport(db, ...period(req))));
+  r.get('/searches', (req, res) => res.json(searchReport(db, ...period(req))));
+  r.get('/day-summary', (req, res) => res.json({ ...daySummary(db, new Date(Date.now() + IST).toISOString().slice(0, 10)), on: getSetting(db, 'admin_summary_on') !== '0', at: getSetting(db, 'admin_summary_at'), times: SUMMARY_TIMES }));
+  // an offer for one hostel: a push message to its customers, with or without a coupon that works only for delivery there
+  const offerPlace = (id) => db.prepare('SELECT id,name FROM delivery_locations WHERE id=?').get(Number(id) || 0);
+  const reach = (id) => { const l = audienceUsers(db, 'location', id), dev = db.prepare('SELECT 1 FROM push_subscriptions WHERE user_id=? LIMIT 1'); return { people: placePeople(db, id).length, get_message: l.length, on_phone: l.filter((u) => dev.get(u)).length }; };
+  r.get('/place-offer', (req, res) => { const p = offerPlace(req.query.id); if (!p) return res.status(404).json({ error: 'Place not found.' }); res.json({ place: p, ...reach(p.id) }); });
+  r.post('/place-offer', wrap((req, res) => {
+    const d = parse(z.object({ place_id: z.number().int().positive(), title: z.string().trim().min(1).max(60), body: z.string().trim().min(1).max(160), coupon: z.record(z.any()).nullish() }), req, res); if (!d) return;
+    const p = offerPlace(d.place_id); if (!p) return res.status(404).json({ error: 'Place not found.' });
+    const size = audienceUsers(db, 'location', p.id).length; if (!size && !d.coupon) return res.status(400).json({ error: 'No one from this place can get messages yet. Add a coupon to make an offer they can use.' });
+    let out; try { out = db.transaction(() => { let code = null;
+      if (d.coupon) { const c = Coupons.save(db, req.user, { ...d.coupon, only_places: [p.id], restaurant_ids: null, only_phones: null, hidden: false, active: true }); if (!c.ok) throw Object.assign(new Error(c.error), { bad: c.status || 400 });
+        code = String(d.coupon.code).trim().toUpperCase(); audit(db, req, 'coupon.create', 'coupon', c.id, { code, place: p.name }); }
+      if (!size) return { code, id: null };
+      const body = code && !d.body.toUpperCase().includes(code) ? `${d.body} Use code ${code}.` : d.body;
+      const id = db.prepare("INSERT INTO campaigns (title,body,deep_link,audience_type,audience_param,status,scheduled_at,created_by) VALUES (?,?,'/user/','location',?,'scheduled',?,?)").run(d.title, body, String(p.id), new Date().toISOString(), req.user.id).lastInsertRowid;
+      audit(db, req, 'campaign.create', 'campaign', id, { audience: 'location', place: p.name, size }); return { code, id }; })(); }
+    catch (e) { if (e.bad) return res.status(e.bad).json({ error: e.message }); throw e; }
+    if (out.id) processCampaigns(db);
+    const c = out.id ? db.prepare('SELECT targeted, capped FROM campaigns WHERE id=?').get(out.id) : { targeted: 0, capped: 0 };
+    res.status(201).json({ ok: true, code: out.code, sent_to: c.targeted, skipped: c.capped }); }));
+
   // live order board, one search box for everything, and the orders report for the chosen period
   r.get('/board', (req, res) => res.json({ ...liveBoard(db), riders_online: eligibleRiderCount(db) }));
   r.get('/find', (req, res) => res.json(findAll(db, req.query.q)));
@@ -312,7 +340,7 @@ export function adminRoutes(db) {
     if (!d.check) audit(db, req, 'menu.import', 'restaurant', rid, { added: out.added, skipped: out.skipped, new_categories: out.new_categories.length });
     res.json(out); }));
   // Coupons (Super Admin). Discount is paid by Pakka Local; payouts unaffected.
-  r.get('/coupons', (req, res) => res.json({ coupons: Coupons.adminList(db), restaurants: db.prepare('SELECT id,name FROM restaurants ORDER BY name').all() }));
+  r.get('/coupons', (req, res) => res.json({ coupons: Coupons.adminList(db), restaurants: db.prepare('SELECT id,name FROM restaurants ORDER BY name').all(), places: db.prepare('SELECT id,name,area FROM delivery_locations WHERE active=1 ORDER BY name').all() }));
   r.post('/coupons', wrap((req, res) => { const out = Coupons.save(db, req.user, req.body || {}); if (out.ok) audit(db, req, 'coupon.create', 'coupon', out.id, { code: req.body?.code }); send(res, out, 201); }));
   r.put('/coupons/:id(\\d+)', wrap((req, res) => { const out = Coupons.save(db, req.user, req.body || {}, Number(req.params.id)); if (out.ok) audit(db, req, 'coupon.update', 'coupon', req.params.id, { code: req.body?.code, active: req.body?.active }); send(res, out); }));
   r.delete('/coupons/:id(\\d+)', wrap((req, res) => { const out = Coupons.remove(db, Number(req.params.id)); if (out.ok) audit(db, req, 'coupon.delete', 'coupon', req.params.id); send(res, out); }));
@@ -594,7 +622,7 @@ export function adminRoutes(db) {
 
 
   // broadcast campaigns (Web Push only; promotions never go through WhatsApp)
-  const aud = z.object({ audience_type: z.enum(['all_customers', 'location', 'ordered_recent', 'inactive', 'riders', 'restaurants', 'user']), audience_param: z.union([z.string().max(40), z.number()]).nullish() });
+  const aud = z.object({ audience_type: z.enum(['all_customers', 'location', 'ordered_recent', 'inactive', 'unpaid', 'never_ordered', 'riders', 'restaurants', 'user']), audience_param: z.union([z.string().max(40), z.number()]).nullish() });
   r.post('/campaigns/preview', wrap((req, res) => { const d = parse(aud, req, res); if (!d) return; res.json({ audience_size: audienceUsers(db, d.audience_type, d.audience_param).length }); }));
   // production clean-up of test / demo data (main admin only; password confirmation; full backup first)
   const keepSelf = (req) => [req.user.id, ...db.prepare('SELECT id FROM users WHERE phone=?').pluck().all(mainPhone() || '')];
@@ -715,6 +743,8 @@ export function adminRoutes(db) {
       if (k === 'rider_pickup_km_paise' && !(/^\d{1,4}$/.test(String(v)) && +v >= 1 && +v <= 5000)) return res.status(400).json({ error: 'Pickup pay must be more than ₹0 and at most ₹50 per km. To stop it, switch it off.' });
       if (k === 'rider_pickup_max_km' && v !== '' && !(/^\d{1,2}(\.\d{1,2})?$/.test(String(v)) && +v > 0 && +v <= 50)) return res.status(400).json({ error: 'Longest paid distance must be more than 0 and at most 50 km, or empty for no limit.' });
       if (k === 'daily_notify_enabled' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'daily_notify_enabled must be 0 or 1.' });
+      if (k === 'admin_summary_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'admin_summary_on must be 0 or 1.' });
+      if (k === 'admin_summary_at' && !SUMMARY_TIMES.includes(String(v))) return res.status(400).json({ error: 'Choose one of the listed times.' });
       if (k === 'notify_per_day' && !['1', '2', '3'].includes(String(v))) return res.status(400).json({ error: 'notify_per_day must be 1, 2 or 3.' });
       if (k === 'notify_rain' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'notify_rain must be 0 or 1.' });
       if (k === 'assistant_tone' && !['genz', 'standard'].includes(String(v))) return res.status(400).json({ error: 'Assistant tone must be genz or standard.' });
@@ -734,7 +764,7 @@ export function adminRoutes(db) {
       if (['gps_per_km_paise', 'gps_min_fee_paise'].includes(k) && v !== '' && !(/^\d{1,6}$/.test(String(v)) && +v >= 0 && +v <= 100000)) return res.status(400).json({ error: 'Charges must be ₹0 to ₹1,000, or empty.' });
       if (k === 'gps_max_km' && v !== '' && !(/^\d{1,3}(\.\d{1,2})?$/.test(String(v)) && +v > 0 && +v <= 100)) return res.status(400).json({ error: 'Maximum distance must be more than 0 and at most 100 km, or empty.' });
       if (k === 'gps_fix_max_age_min' && !(/^\d{1,3}$/.test(String(v)) && +v >= 1 && +v <= 120)) return res.status(400).json({ error: 'GPS reading age must be 1 to 120 minutes.' });
-      if (!['assistant_tone', 'delivery_otp_mode', 'fixed_delivery_otp', 'payout_methods', 'restaurant_accept_timeout_min', 'gps_accuracy_warn_m', 'gps_per_km_paise', 'gps_min_fee_paise', 'gps_max_km', 'delivery_half_above_paise', 'delivery_free_above_paise', 'rider_per_km_paise', 'rider_min_payout_paise', 'rider_base_km_paise', 'rider_route_km_paise', 'rider_route_switch_km', 'rider_min_cover_km', 'rider_short_km_paise', 'rider_reject_alert', 'rider_pickup_max_km', 'delivery_covers_rider', 'offers_wait_sec', 'batch_radius_km', 'rider_offer_radius_km', 'maintenance_message', 'service_radius_km', 'service_center_lat', 'service_center_lng', 'service_center_name'].includes(k) && !/^\d{1,9}$/.test(String(v))) return res.status(400).json({ error: `${k} must be a whole number.` }); }
+      if (!['admin_summary_at', 'assistant_tone', 'delivery_otp_mode', 'fixed_delivery_otp', 'payout_methods', 'restaurant_accept_timeout_min', 'gps_accuracy_warn_m', 'gps_per_km_paise', 'gps_min_fee_paise', 'gps_max_km', 'delivery_half_above_paise', 'delivery_free_above_paise', 'rider_per_km_paise', 'rider_min_payout_paise', 'rider_base_km_paise', 'rider_route_km_paise', 'rider_route_switch_km', 'rider_min_cover_km', 'rider_short_km_paise', 'rider_reject_alert', 'rider_pickup_max_km', 'delivery_covers_rider', 'offers_wait_sec', 'batch_radius_km', 'rider_offer_radius_km', 'maintenance_message', 'service_radius_km', 'service_center_lat', 'service_center_lng', 'service_center_name'].includes(k) && !/^\d{1,9}$/.test(String(v))) return res.status(400).json({ error: `${k} must be a whole number.` }); }
     const changed = Object.fromEntries(Object.entries(s).filter(([k, v]) => String(getSetting(db, k)) !== String(v)).map(([k, v]) => [k, { from: getSetting(db, k), to: String(v) }]));
     for (const [k, v] of Object.entries(s)) setSetting(db, k, v);
     if (Object.keys(changed).length) audit(db, req, changed.gps_delivery_fee_paise || changed.gps_per_km_paise || changed.gps_min_fee_paise || changed.gps_max_km ? 'settings.gps_fee_change' : 'settings.update', 'settings', null, { changed });      // exact old -> new values

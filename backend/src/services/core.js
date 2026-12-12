@@ -34,6 +34,8 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   fixed_place_fees: '0',
   // one personalised notification a day for each customer ('0' switches it off)
   daily_notify_enabled: '1', notify_per_day: '3', notify_rain: '1', rider_notify_enabled: '1',
+  // nightly summary to every admin (bell and phone, no ringing) at this time, India time
+  admin_summary_on: '1', admin_summary_at: '22:30',
   // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
   rider_area_required: '0',
   test_orders_everyone: '0',
@@ -274,7 +276,7 @@ export function quote(db, input) {
   // Coupon (Pakka Local pays): only the customer's total goes down; commission and both payouts stay as calculated above.
   let discount = 0, coupon = null, couponError = null;
   if (input.coupon) {
-    const ev = Coupons.evaluate(db, input.coupon, { customerId: input.customerId, restaurantId: r.id, subtotal: base + markup });
+    const ev = Coupons.evaluate(db, input.coupon, { customerId: input.customerId, restaurantId: r.id, subtotal: base + markup, dest: { id: loc?.id ?? null, lat: point.lat, lng: point.lng } });
     if (ev.error) couponError = ev.error; else { coupon = ev.coupon; discount = ev.discount; total -= discount; }
   }
   // Anupama 3rd-order offer (Pakka Local pays, like a coupon): the customer's 3rd Anupama order, when the cart is just one
@@ -447,7 +449,7 @@ export function createOrder(db, customer, input) {
   return db.transaction(() => {
     // Re-check the coupon inside the transaction: SQLite runs one write transaction at a time, so two orders can never both take the last use.
     if (q.coupon) {
-      const again = Coupons.evaluate(db, q.coupon.code, { customerId: customer.id, restaurantId: q.restaurant.id, subtotal: q.base + q.markup });
+      const again = Coupons.evaluate(db, q.coupon.code, { customerId: customer.id, restaurantId: q.restaurant.id, subtotal: q.base + q.markup, dest: { id: q.dest.kind === 'listed' ? a.delivery_location_id : null, lat: q.dest.lat, lng: q.dest.lng } });
       if (again.error || again.discount !== q.discount) return { error: again.error || 'This coupon changed. Please check your bill again.', status: 409, code: 'COUPON_INVALID' };
     }
     let code, tries = 0;

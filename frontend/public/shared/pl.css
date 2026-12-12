@@ -981,6 +981,13 @@ body.p-admin .kv>*{overflow-wrap:break-word}body.p-admin .kv>:last-child{min-wid
 .h-name{margin:0 0 2px;font-size:1.25rem;overflow-wrap:anywhere}
 .h-days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;height:150px;margin-top:10px}.h-days div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:100%}.h-days i{display:block;width:100%;background:var(--brand);border-radius:3px 3px 0 0}.h-days small{font-size:.68rem;line-height:16px;min-height:16px;color:var(--sub);white-space:nowrap}
 
+/* growth reports: lost customers, restaurant speed, partners, searches */
+.g-p{display:flex;align-items:flex-start;gap:12px;padding:11px 0;border-top:1px solid var(--line)}.g-p .grow{min-width:0;overflow-wrap:anywhere}.g-p b{font-weight:600}.g-p .small{line-height:1.45}.g-p .btn{flex:none}h3+.g-p{border-top:0}
+.g-step{margin-top:12px}.g-step b{font-weight:600}.g-act{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.g-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0 10px}.g-nums span{display:block;font-size:.8rem;color:var(--sub)}.g-nums b{font-size:1.1rem;font-weight:700;font-variant-numeric:tabular-nums}.g-nums .bad,.g-h .bad{color:var(--bad)}
+.g-f{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:5px;font-size:.84rem;color:var(--sub);font-variant-numeric:tabular-nums}.g-f b{color:var(--ink);font-weight:600}
+.g-h{display:grid;grid-template-columns:48px minmax(0,1fr) 66px 72px;align-items:center;gap:8px;padding:4px 0;font-size:.84rem;font-variant-numeric:tabular-nums}.g-h .h-bar{margin:0}.g-h>span:last-child{text-align:right}
+
 /* ---------- admin: sales bar chart (2026-12-09) ---------- */
 .card.sc{margin-bottom:12px}.sc-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:14px}.sc-head h3{margin:0!important}
 .sc-leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.84rem;color:var(--sub)}.sc-leg span{display:inline-flex;align-items:center;gap:6px}.sc-leg b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}.sc-leg i{width:10px;height:10px;border-radius:2px}

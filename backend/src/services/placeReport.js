@@ -91,3 +91,12 @@ export function placeDetail(db, key, now = Date.now()) {
     restaurants: db.prepare(`SELECT r.name, COUNT(*) AS n FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE ${IN} GROUP BY r.id ORDER BY n DESC, r.name LIMIT 6`).all(ids),
     recent: db.prepare(`SELECT o.order_code, o.status, o.total_paise, o.created_at, o.customer_name, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE ${IN} ORDER BY o.id DESC LIMIT 15`).all(JSON.stringify(all.map((o) => o.id))) };
 }
+
+/** Customers of one listed place: they saved it as an address, or ordered there (typed names and GPS points that fit count too). */
+export function placePeople(db, placeId) {
+  const id = Number(placeId), { places, orders } = placed(db), p = places.find((x) => x.id === id); if (!p) return [];
+  const out = new Set(orders.filter((o) => o.place === p).map((o) => o.customer_id));
+  for (const a of db.prepare('SELECT customer_id, delivery_location_id AS lid, place_name, building, label, lat, lng FROM customer_addresses WHERE active=1').all())
+    if (a.lid === id || (a.lid == null && matchPlace(places, a.place_name || (['hostel', 'pg'].includes(a.label) ? a.building : ''), a) === p)) out.add(a.customer_id);
+  return [...out];
+}
