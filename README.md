@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/assets/logo.png" alt="Pakka Local" width="150">
+<img src="docs/images/logo.webp" alt="Pakka Local" width="170">
 
 # Pakka Local
 
