@@ -1,7 +1,7 @@
 // Makes the apps open and keep working on weak or no internet.
 // Kept on the phone: the app's own files (one complete set per release), photos, and the public restaurant lists and menus.
 // Never kept: anything personal (orders, addresses, payments, sign-in). Those always come from the server.
-const V = 'pl-static-v212';      // change with every release (same number as PL.V in /shared/pl.js; a test checks it)
+const V = 'pl-static-v213';      // change with every release (same number as PL.V in /shared/pl.js; a test checks it)
 const IMG = 'pl-img-v1', DATA = 'pl-data-v1';      // photos and public data stay across releases, so an update does not download them again
 const SHELL = ['/assets/logo.webp', '/assets/icon-192.png', '/assets/badge-96.png', '/shared/pl.css', '/shared/pl.js', '/shared/foodpics.js'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

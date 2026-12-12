@@ -979,5 +979,15 @@ ALTER TABLE order_ratings ADD COLUMN handled_at TEXT;
 ALTER TABLE order_ratings ADD COLUMN handled_by INTEGER REFERENCES users(id);
 ALTER TABLE order_ratings ADD COLUMN handled_note TEXT;
 CREATE INDEX idx_ratings_created ON order_ratings(created_at);`
+  },
+  {
+    // Pickup pay: the delivery partner is also paid for the distance from where they are to the restaurant. It is part of
+    // orders.rider_payout_paise; these columns say how much of it is pickup pay. Only the distance is kept, not the position.
+    id: 'p62_001_rider_pickup_pay',
+    sql: `
+ALTER TABLE orders ADD COLUMN rider_pickup_m REAL;
+ALTER TABLE orders ADD COLUMN rider_pickup_paise INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE rider_assignments ADD COLUMN pickup_m REAL;
+ALTER TABLE rider_assignments ADD COLUMN pickup_shown_at TEXT;`
   }
 ];

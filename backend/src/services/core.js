@@ -55,6 +55,10 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   // rider_short_km_paise (Rs 4/km, i.e. Rs 1 every 250 m) until the per-km formula above pays more (about 2.9 km). So 1.25 km pays Rs 21,
   // 1.5 km Rs 22, 2 km Rs 24 instead of a flat Rs 20. Set rider_short_km_paise to 0 for the plan's flat Rs 20 minimum.
   rider_min_cover_km: '1', rider_short_km_paise: '400',
+  // Pickup pay (owner, 12 Dec 2026): on top of the pay above, the partner's own distance to the restaurant x this rate (Rs 5/km),
+  // rounded UP to the rupee (0.5 km = Rs 2.50 -> Rs 3). Paid by Pakka Local, never added to the customer's bill, because the
+  // partner is known only after the customer has paid. Max km: distance beyond it is not paid (empty = all of it).
+  rider_pickup_on: '1', rider_pickup_km_paise: '500', rider_pickup_max_km: '',
   // from this many turn-downs in a day (India time), each further turn-down alerts admin and the partner is listed for review
   rider_reject_alert: '2',
   // how long the rider app's offer check may wait for a change on the server (seconds; 0 = answer at once)
@@ -344,6 +348,27 @@ export function riderPayParts(db, distanceM) {
   return { km: Math.round(km * 100) / 100, base_paise: Math.round(base * km), route_paise: Math.round(route * km), base_rate_paise: base, route_rate_paise: route,
     route_label: km <= sw ? 'SRSA' : 'ERA', route_name: km <= sw ? 'Short Route Support Allowance' : 'Extended Route Allowance', minimum_paise: min, minimum_applied: total > byKm, total_paise: total };
 }
+// Pickup pay for one partner and one order: { m, paise, missing } or null when it does not apply (switched off, admin mode, or
+// the restaurant has no map pin). Straight GPS distance from the partner's latest position (at most 30 minutes old). A restaurant
+// they are already riding to counts as a starting point too, so two orders from the same place are not paid for twice.
+// The distance shown on an offer is kept for it (small movements do not change the amount) and is what accepting it pays.
+const PICKUP_POS_MS = 30 * 60_000, PICKUP_SHOWN_MS = 3 * 60_000;
+export const pickupPaise = (db, m) => { const max = Number(getSetting(db, 'rider_pickup_max_km')) || 0;
+  return Math.ceil(Math.round((max ? Math.min(m, max * 1000) : m) * Number(getSetting(db, 'rider_pickup_km_paise')) / 1000) / 100) * 100; };
+export function pickupPay(db, riderId, orderId, restaurantId, accepting = false) {
+  if (getSetting(db, 'rider_pickup_on') !== '1' || !Number(getSetting(db, 'rider_pickup_km_paise'))) return null;
+  const to = db.prepare('SELECT pickup_lat AS lat, pickup_lng AS lng FROM restaurants WHERE id=?').get(restaurantId), r = db.prepare('SELECT admin_mode, area_lat, area_lng, area_at FROM riders WHERE user_id=?').get(riderId);
+  if (to?.lat == null || !r || r.admin_mode) return null;
+  const a = db.prepare('SELECT pickup_m AS m, pickup_shown_at AS at FROM rider_assignments WHERE order_id=? AND rider_id=?').get(orderId, riderId);
+  const shown = a?.m != null && a.at && Date.now() - Date.parse(a.at) < PICKUP_SHOWN_MS ? a.m : null, out = (m) => ({ m, paise: pickupPaise(db, m), missing: false });
+  if (accepting && shown != null) return out(shown);
+  const live = db.prepare('SELECT lat, lng, received_at AS at FROM rider_locations WHERE rider_id=?').get(riderId);
+  const pos = [live, { lat: r.area_lat, lng: r.area_lng, at: r.area_at }].filter((p) => p?.lat != null && p.at && Date.now() - Date.parse(p.at) < PICKUP_POS_MS).sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0];
+  if (!pos) return { m: null, paise: 0, missing: true };
+  const going = db.prepare("SELECT r.pickup_lat AS lat, r.pickup_lng AS lng FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.rider_id=? AND o.id<>? AND o.status IN ('ACCEPTED','PREPARING','READY') AND r.pickup_lat IS NOT NULL").all(riderId, orderId);
+  const m = Math.round(Math.min(...[pos, ...going].map((p) => straightM(p, to))));
+  return out(shown != null && Math.abs(shown - m) < 200 ? shown : m);
+}
 // Is this order on the way for a rider who already has deliveries? Restaurant and drop-off both within batch_radius_km of one of them.
 export function nearActive(db, riderId, o) {
   const act = db.prepare("SELECT o.dest_lat, o.dest_lng, r.pickup_lat, r.pickup_lng FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.rider_id=? AND o.status IN ('ACCEPTED','PREPARING','READY','PICKED_UP') AND o.id<>?").all(riderId, o.id);
@@ -589,7 +614,10 @@ export function claimOrder(db, riderId, orderId) {
     db.prepare('UPDATE orders SET rider_admin=(SELECT admin_mode FROM riders WHERE user_id=?) WHERE id=?').run(riderId, orderId);      // admin as delivery partner: fee stays with Pakka Local
     try { db.prepare("INSERT INTO rider_assignments (order_id,rider_id,status,responded_at) VALUES (?,?,'ACCEPTED',?) ON CONFLICT(order_id,rider_id) DO UPDATE SET status='ACCEPTED', responded_at=excluded.responded_at").run(orderId, riderId, iso()); }
     catch { throw Object.assign(new Error('race'), { rollback: true }); }
-    logEvent(db, orderId, 'RIDER_ACCEPTED', { id: riderId, role: 'rider' });
+    const pk = pickupPay(db, riderId, orderId, rid0, true);
+    if (pk) db.prepare('UPDATE orders SET rider_pickup_m=?, rider_pickup_paise=?, rider_payout_paise=rider_payout_paise+? WHERE id=?').run(pk.m, pk.paise, pk.paise, orderId);
+    db.prepare("UPDATE rider_assignments SET pickup_shown_at=NULL WHERE rider_id=? AND status='OFFERED'").run(riderId);      // other offers: measured again, now also from this restaurant
+    logEvent(db, orderId, 'RIDER_ACCEPTED', { id: riderId, role: 'rider' }, pk ? { pickup_m: pk.m, pickup_paise: pk.paise } : undefined);
     const o = db.prepare('SELECT * FROM orders WHERE id=?').get(orderId);      // the rider's name is shown to the customer only after pickup
     statusNote(db, o, 'RIDER_ASSIGNED', 'Delivery partner assigned', `A delivery partner is heading to the restaurant for ${o.order_code}.`);
     return { ok: true };
@@ -812,7 +840,7 @@ export function adminUnassign(db, admin, orderId, note) {
     if (!o || !o.rider_id) return { error: 'No rider is assigned to this order.', status: 409 };
     if (!['ACCEPTED', 'PREPARING', 'READY'].includes(o.status)) return { error: 'The rider has already picked this up. Cancel the order instead.', status: 409 };
     db.prepare("UPDATE rider_assignments SET status='DISMISSED', responded_at=? WHERE order_id=? AND rider_id=? AND status='ACCEPTED'").run(iso(), orderId, o.rider_id);
-    db.prepare('UPDATE orders SET rider_id=NULL, updated_at=? WHERE id=? AND rider_id=?').run(iso(), orderId, o.rider_id);
+    db.prepare('UPDATE orders SET rider_id=NULL, rider_payout_paise=rider_payout_paise-rider_pickup_paise, rider_pickup_paise=0, rider_pickup_m=NULL, updated_at=? WHERE id=? AND rider_id=?').run(iso(), orderId, o.rider_id);      // the next partner gets their own pickup pay
     logEvent(db, orderId, 'ADMIN_INTERVENTION', admin, { action: 'unassign_rider', rider_id: o.rider_id, note: note || null });
     notify(db, o.rider_id, 'transactional', 'Delivery reassigned', `${o.order_code} was taken off you by Pakka Local.`, '/rider/#/jobs', o.id, `un:${o.id}:${o.rider_id}:${Date.now()}`);
     offerHook(db, orderId, o.rider_id);                          // offer to other riders again (not the one removed)

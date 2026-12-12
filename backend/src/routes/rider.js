@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole, requireFreshAuth, audit } from '../auth.js';
 import { noCoverageWatch, noRiderWatch } from '../services/core.js';
-import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts } from '../services/core.js';
+import { riderInArea, riderNearRestaurant, soleRider, claimOrder, dismissOffer, verifyPickup, verifyDelivery, balances, requestCashout, iso, getSetting, tripInfo, nearActive, straightM, riderPayParts, pickupPay } from '../services/core.js';
 import { send, parse, wrap } from './util.js';
 import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
@@ -22,13 +22,16 @@ export function riderRoutes(db) {
   const navUrl = (lat, lng) => { if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) return null;
     return 'https://www.google.com/maps/dir/?' + new URLSearchParams({ api: '1', destination: `${lat},${lng}`, travelmode: 'two-wheeler', dir_action: 'navigate' }).toString(); };
   // mine=false (an open offer): no customer phone, exact address, GPS pin, maps link or instructions until the rider has accepted
-  const card = (o, mine = o.rider_id != null) => {
+  const card = (o, mine = o.rider_id != null, riderId = o.rider_id) => {
     const loc = o.delivery_location_id ? db.prepare('SELECT name, area, distance_km FROM delivery_locations WHERE id=?').get(o.delivery_location_id) : null;
     // how this payout is made up (Model A): shown on the offer before accepting. Uses the distance the order was priced on.
     const pk0 = db.prepare('SELECT pickup_lat AS lat, pickup_lng AS lng FROM restaurants WHERE id=?').get(o.restaurant_id);
     const dm = Number.isFinite(o.delivery_distance_m) ? o.delivery_distance_m : pk0?.lat != null && o.dest_lat != null ? straightM(pk0, { lat: o.dest_lat, lng: o.dest_lng }) : null;
-    const pay_parts = dm != null && !Number(getSetting(db, 'rider_per_km_paise')) ? { ...riderPayParts(db, dm), total_paise: o.rider_payout_paise } : null;
-    return { id: o.id, order_code: o.order_code, status: o.status, fee_paise: o.rider_payout_paise, pay_parts, eta_at: o.eta_at,
+    const pay_parts = dm != null && !Number(getSetting(db, 'rider_per_km_paise')) ? { ...riderPayParts(db, dm), total_paise: o.rider_payout_paise - o.rider_pickup_paise } : null;
+    // pickup pay: fixed once accepted; on an offer, worked out for the partner looking at it
+    const pk = mine ? (o.rider_pickup_m != null ? { m: o.rider_pickup_m, paise: o.rider_pickup_paise, missing: false } : null) : pickupPay(db, riderId, o.id, o.restaurant_id);
+    return { id: o.id, order_code: o.order_code, status: o.status, fee_paise: o.rider_payout_paise + (mine ? 0 : pk?.paise || 0), pay_parts,
+      pickup: pk && { m: pk.m, km: pk.m == null ? null : Math.round(pk.m / 10) / 100, paise: pk.paise, missing: pk.missing }, eta_at: o.eta_at,
       // the restaurant's saved map pin (the same point customers see and charges are measured from); navigation goes to that
       // exact point. A typed Maps link or a name search is used only when no pin has been saved.
       restaurant: (({ name, address, phone, maps_link }) => ({ name, address, phone, lat: pk0?.lat ?? null, lng: pk0?.lng ?? null, pin: navUrl(pk0?.lat, pk0?.lng) != null,
@@ -92,7 +95,8 @@ export function riderRoutes(db) {
   });
   // first time an offer reached this partner's phone (rider_assignments OFFERED row; Accept / Not now update the same row)
   const seenOffers = (riderId, offers) => { try { const ins = db.prepare("INSERT OR IGNORE INTO rider_assignments (order_id,rider_id,status,offered_at) VALUES (?,?,'OFFERED',?)");
-    for (const o of offers) ins.run(o.id, riderId, new Date().toISOString()); } catch { /* never block offers */ } };
+    const shown = db.prepare("UPDATE rider_assignments SET pickup_m=?, pickup_shown_at=? WHERE order_id=? AND rider_id=? AND status<>'ACCEPTED'");      // the pickup distance this partner was shown
+    for (const o of offers) { const at = new Date().toISOString(); ins.run(o.id, riderId, at); shown.run(o.pickup?.m ?? null, at, o.id, riderId); } } catch { /* never block offers */ } };
   const offersFor = (req) => {
     touch(req); const x = me(req), done = (o) => ({ ...o, key: [o.offers.map((y) => y.id).join(','), o.active.map((y) => `${y.id}:${y.status}`).join(','), o.out_of_area ? 'out' : '', o.sole ? 'sole' : ''].join('|') });
     // deliveries already assigned stay visible (and finishable) whatever the verification state; new offers only for approved + online
@@ -108,7 +112,7 @@ export function riderRoutes(db) {
       .filter((o) => riderNearRestaurant(db, req.user.id, o.restaurant_id).ok)      // only restaurants within rider_offer_radius_km of the partner
       .map((o) => ({ o, n: nearActive(db, req.user.id, o) })).filter((x) => sole || !x.n.busy || x.n.near)
       .sort((a, b) => (a.n.busy ? a.n.pickup_m + a.n.drop_m : 0) - (b.n.busy ? b.n.pickup_m + b.n.drop_m : 0) || a.o.id - b.o.id)
-      .map(({ o, n }) => ({ ...restaurantMaps(card(o, false)), on_the_way: n.busy ? { pickup_km: Math.round(n.pickup_m / 100) / 10, drop_km: Math.round(n.drop_m / 100) / 10 } : null }));
+      .map(({ o, n }) => ({ ...restaurantMaps(card(o, false, req.user.id)), on_the_way: n.busy ? { pickup_km: Math.round(n.pickup_m / 100) / 10, drop_km: Math.round(n.drop_m / 100) / 10 } : null }));
     return done({ offers, active, sole, can_add: !full, batch_radius_km: Number(getSetting(db, 'batch_radius_km')) || 2 });
   };
   // single order (notification deep link): only if it is yours, or still genuinely open for you to take
@@ -116,7 +120,8 @@ export function riderRoutes(db) {
     const o = db.prepare("SELECT * FROM orders WHERE id=? AND (rider_id=? OR (rider_id IS NULL AND status IN ('ACCEPTED','PREPARING','READY')))").get(req.params.id, req.user.id);
     if (!o || (o.rider_id == null && (!x.is_online || x.verification_status !== 'approved'))) return res.status(404).json({ error: 'This delivery is no longer available.' });
     const mine = o.rider_id === req.user.id;
-    res.json({ order: restaurantMaps(card(o, mine)), mine, chat: mine ? { open: ['ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status), unread: Chat.unreadFor(db, 'rider', o.id) } : null }); });
+    const c = card(o, mine, req.user.id); if (!mine) seenOffers(req.user.id, [c]);
+    res.json({ order: restaurantMaps(c), mine, chat: mine ? { open: ['ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status), unread: Chat.unreadFor(db, 'rider', o.id) } : null }); });
   // order chat with the customer of a delivery assigned to this rider
   r.get('/orders/:id(\\d+)/messages', (req, res) => send(res, Chat.list(db, req.user, req.params.id, { after: req.query.after })));
   r.post('/orders/:id(\\d+)/messages', wrap((req, res) => send(res, Chat.send(db, req.user, req.params.id, req.body?.body), 201)));
@@ -130,7 +135,7 @@ export function riderRoutes(db) {
   r.get('/earnings', (req, res) => {
     const since = (d) => new Date(Date.now() - d * 86400_000).toISOString(), sum = (s) => db.prepare('SELECT COALESCE(SUM(amount_paise),0) FROM rider_earnings WHERE rider_id=? AND created_at>=?').pluck().get(req.user.id, s);
     res.json({ methods: getSetting(db, 'payout_methods').split(','), completed_count: db.prepare('SELECT COUNT(*) FROM rider_earnings WHERE rider_id=?').pluck().get(req.user.id), balance: balances(db, 'rider', req.user.id), today_paise: sum(istToday()), today_count: db.prepare('SELECT COUNT(*) FROM rider_earnings WHERE rider_id=? AND created_at>=?').pluck().get(req.user.id, istToday()), week_paise: sum(since(7)),
-      deliveries: db.prepare('SELECT o.order_code,e.amount_paise,e.created_at FROM rider_earnings e JOIN orders o ON o.id=e.order_id WHERE e.rider_id=? ORDER BY e.id DESC LIMIT 100').all(req.user.id),
+      deliveries: db.prepare('SELECT o.order_code,e.amount_paise,e.created_at,CASE WHEN e.amount_paise>0 THEN o.rider_pickup_paise ELSE 0 END AS pickup_paise,o.rider_pickup_m AS pickup_m FROM rider_earnings e JOIN orders o ON o.id=e.order_id WHERE e.rider_id=? ORDER BY e.id DESC LIMIT 100').all(req.user.id),
       cashouts: db.prepare('SELECT c.id,c.amount_paise,c.status,c.payout_method,c.reject_reason,c.created_at,p.txn_reference,p.paid_at,p.proof_path IS NOT NULL AS has_proof FROM cashout_requests c LEFT JOIN cashout_proofs p ON p.cashout_id=c.id WHERE c.account_type=\'rider\' AND c.account_id=? ORDER BY c.id DESC').all(req.user.id) });
   });
   r.post('/cashouts', wrap((req, res) => send(res, requestCashout(db, 'rider', req.user.id, req.user.id, req.body || {}), 201)));

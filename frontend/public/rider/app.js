@@ -83,7 +83,7 @@
 
   // restaurant -> customer distance: by road when measured, otherwise the straight line between the two saved points (labelled)
   const tripTxt = (o) => (o.trip ? (o.trip.by_road ? `${o.trip.km} km by road · ` : `~${o.trip.km} km (straight line) · `) : o.distance_km ? o.distance_km + ' km · ' : '');
-  const detail = (o, full) => `<div class="row between"><div>${PL.code(o.order_code)}</div><span class="d-fee">${rs(o.fee_paise)}<small>${t('you earn')}</small></span></div>
+  const detail = (o, full) => `<div class="row between"><div>${PL.code(o.order_code)}</div><span class="d-fee">${rs(o.fee_paise)}<small>${t('you earn')}</small></span></div>${pickNote(o)}
     <div class="small mute">${tripTxt(o)}${o.eta_at ? t('Customer expects ~{x}', { x: PL.time(o.eta_at) }) : ''}</div>
     <div class="sec">${t('Pickup')}</div><b>${e(o.restaurant.name)}</b><div class="small">${e(o.restaurant.address || '')}</div><div class="row wrap mt2">${PL.mapsBtn(o.restaurant.maps_link, t('Navigate'))}${o.restaurant.phone ? `<a class="btn ghost sm" href="tel:${e(o.restaurant.phone)}">${PL.icon('phone', 'width="18" height="18"')} ${t('Call')}</a>` : ''}</div>
     <div class="sec">${t('Items')}</div>${o.items.map((i) => `<div class="kv"><span>${i.qty} × ${e(i.name)}</span></div>`).join('')}
@@ -121,7 +121,7 @@
         <span class="row" style="gap:6px">${n > 1 ? `<button class="r-al-nav" data-act="rq-next" aria-label="${t('Next order')}" ${i === n - 1 ? 'disabled' : ''}>›</button>` : ''}<button class="r-al-nav" data-act="rq-collapse" aria-label="${t('Minimise')}">${PL.icon('x', 'width="18" height="18"')}</button></span></div>
       <div class="r-al-pulse"><span class="r-al-ring"></span><span class="r-al-ring b"></span><span class="r-al-ic">${PL.icon('bike', 'width="40" height="40"')}</span></div>
       <div class="r-al-amt"><small>${t('You earn')}</small><b>${rs(o.fee_paise)}</b>${km != null ? `<span>${km} km · ${itemsN(o)}</span>` : `<span>${itemsN(o)}</span>`}</div>
-      ${onWay(o)}
+      ${pickNote(o)}${onWay(o)}
       <div class="r-al-route"><div><span class="r-al-dot a">${PL.icon('shop', 'width="18" height="18"')}</span><div><small>${t('Pickup')}</small><b>${e(o.restaurant.name)}</b><span>${e(o.restaurant.address || '')}</span></div></div>
         <div><span class="r-al-dot b">${PL.icon('pin', 'width="18" height="18"')}</span><div><small>${t('Drop-off')}</small><b>${e(o.destination.text || t('Customer'))}</b><span>${o.eta_at ? t('expected ~{x}', { x: PL.time(o.eta_at) }) : ''}</span></div></div></div>
       <div class="r-al-note">${t('Address, phone and map open after you accept.')}</div>
@@ -229,19 +229,25 @@
   let codeForm = () => '';
   const kmOf = (o) => o.pay_parts?.km ?? o.trip?.km ?? o.distance_km ?? null;
   const payNote = (o) => { const p = o.pay_parts; if (!p) return ''; return p.minimum_applied ? t('Includes short-trip guarantee') : t('Includes {x}', { x: e(p.route_name) }); };
+  // pay for the partner's own ride to the restaurant (already inside the amount shown)
+  const pickM = (p) => (p.m < 1000 ? `${Math.round(p.m / 10) * 10} m` : `${p.km} km`);
+  const pickNote = (o) => { const p = o.pickup; if (!p) return '';
+    if (p.missing) return `<div class="ro-pick off">${PL.icon('pin', 'width="16" height="16"')}<span>${t('Turn on location to also get paid for the ride to the restaurant.')}</span></div>`;
+    return p.paise ? `<div class="ro-pick">${PL.icon('bike', 'width="16" height="16"')}<span>${t('Includes {x} for your {d} ride to the restaurant', { x: `<b>${rs(p.paise)}</b>`, d: pickM(p) })}</span></div>` : ''; };
   // How the payout is made up (partner payout plan, Model A), in whole rupees with no rates or sums shown: Base Delivery
   // Payout, route support (SRSA up to 5 km, ERA above) and, on short trips, the minimum-guarantee top-up. The lines always
   // add up exactly to the total (whole-rupee rounding is folded into the base line). Longer trips pay more, by the metre.
   const legs = (o) => { const p = o.pay_parts, tot = Number(o.fee_paise) || 0; if (!p || !tot) return null;
-    const route = Math.round(p.route_paise / 100) * 100, top = p.minimum_applied ? Math.max(0, tot - Math.round(p.base_paise / 100) * 100 - route) : 0, base = tot - route - top;
+    const route = Math.round(p.route_paise / 100) * 100, pick = o.pickup?.paise || 0, trip = tot - pick, top = p.minimum_applied ? Math.max(0, trip - Math.round(p.base_paise / 100) * 100 - route) : 0, base = trip - route - top;
     if (base < 0) return null;
     const rows = [[t('Base Delivery Payout'), base], [`${e(p.route_name)} (${e(p.route_label)})`, route]];
     if (top > 0) rows.push([t('Short-trip guarantee'), top]);
+    if (pick > 0) rows.push([t('Ride to the restaurant ({d})', { d: pickM(o.pickup) }), pick]);
     return rows; };
   const rp = (v) => PL.rs(v);
   const offerCard = (o, short) => { const km = kmOf(o), l = short ? null : legs(o);
     return `<div class="ro">${onWay(o)}<div class="ro-top"><div><span class="ro-fee">${rs(o.fee_paise)}</span><span class="ro-pay">${payNote(o) || t('you earn')}</span></div>${km != null ? `<span class="ro-km">${km} km</span>` : ''}</div>
-      ${l ? `<div class="ro-legs">${l.map(([nm, v]) => `<div><span>${nm}</span><b>${rp(v)}</b></div>`).join('')}<div class="tot"><span>${t('Total you earn')}</span><b>${rs(o.fee_paise)}</b></div></div>` : ''}
+      ${l ? `<div class="ro-legs">${l.map(([nm, v]) => `<div><span>${nm}</span><b>${rp(v)}</b></div>`).join('')}<div class="tot"><span>${t('Total you earn')}</span><b>${rs(o.fee_paise)}</b></div></div>` : ''}${l && !o.pickup?.missing ? '' : pickNote(o)}
       <div class="ro-route"><div class="ro-pt"><i class="a"></i><div><b>${e(o.restaurant.name)}</b><small>${e(o.restaurant.address || '')}</small></div></div>
         <div class="ro-pt"><i class="b"></i><div><b>${e(o.destination.text || t('Customer'))}</b><small>${itemsN(o)}${o.eta_at ? ' · ' + t('expected ~{x}', { x: PL.time(o.eta_at) }) : ''}</small></div></div></div></div>`; };
   const STEP_NAMES = () => [t('Accepted'), t('Picked up'), t('Delivered')];
@@ -335,7 +341,7 @@
       <div class="card flat small"><b>${t('How payouts work')}</b><div class="mute mt2">${t('Request a cashout from your available balance. Pakka Local reviews each request and pays it to your UPI or bank account; the payment reference and proof appear below once it is paid.')}</div></div>
       ${PL.balanceCards(d.balance)}
       <button class="btn block mt" data-act="cashout-new" data-ep="/api/rider/cashouts" data-methods="${e(d.methods.join(','))}" data-avail="${d.balance.available}" ${d.balance.available < 100 ? 'disabled' : ''}>${t('Request cashout')}</button><div class="sec">${t('Cashouts')}</div>${PL.cashoutList(d.cashouts)}
-      <div class="sec">${t('Completed deliveries')}</div>${d.deliveries.map((x) => `<div class="card row between"><div>${PL.code(x.order_code)}<div class="small mute">${PL.dt(x.created_at)}</div></div><b>${rs(x.amount_paise)}</b></div>`).join('') || `<div class="empty">${t('No deliveries yet.')}</div>`}`; }
+      <div class="sec">${t('Completed deliveries')}</div>${d.deliveries.map((x) => `<div class="card row between"><div>${PL.code(x.order_code)}<div class="small mute">${PL.dt(x.created_at)}${x.pickup_paise ? `<br>${t('Includes {x} for your {d} ride to the restaurant', { x: rs(x.pickup_paise), d: pickM({ m: x.pickup_m, km: Math.round(x.pickup_m / 10) / 100 }) })}` : ''}</div></div><b>${rs(x.amount_paise)}</b></div>`).join('') || `<div class="empty">${t('No deliveries yet.')}</div>`}`; }
 
   // ---------- application + verification (saved on the server as you type; resume any time) ----------
   const STEPS = [['personal', 'Personal details'], ['identity', 'Identity'], ['vehicle', 'Vehicle and licence'], ['payout', 'Payout'], ['review', 'Review and submit']].map(([k, l]) => [k, t(l)]);
