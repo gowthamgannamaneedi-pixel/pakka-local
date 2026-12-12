@@ -1,65 +1,108 @@
-# Pakka Local — Your neighbourhood, delivered.
+<div align="center">
 
-Four mobile-first portals (Customer `/user`, Restaurant `/restaurant`, Rider `/rider`, Admin `/admin`) on one Node/Express + SQLite backend.
+<img src="frontend/public/assets/logo.png" alt="Pakka Local" width="150">
 
-## What works today (test build)
-Everything in the order loop runs against the real backend and database: OTP login, discovery, server-priced checkout, payment (**sandbox**), restaurant alerts + ringing sound, accept/reject + refund tracking, atomic rider claim, pickup OTP, delivery OTP, ledger, earnings, cashouts with payment proof, open/close with server-side auto-reopen, surge rules, rider verification, order-ID search, audit log, installable PWAs.
+# Pakka Local
 
-**Latest additions:** restaurant price + platform part shown on every menu item; menu categories; delivery rules per restaurant (minimum order, free delivery above ₹X); admin order cancel with refund and admin reassigning a rider (both logged as admin interventions); per-restaurant orders and login on/off for admin; operating expenses feeding net profit; daily revenue chart; ratings after delivery; admin-configurable payout methods; cashout "linked records"; broadcast drafts and restaurant deep links; rider offers expire after 15 minutes; notification taps open the exact order; rider email; restaurant operating information; ETA and rating on restaurant cards.
+**Food delivery from local kitchens to PGs, hostels and colleges in Hyderabad.**
 
-**Also built:** Web Push for all roles (server-triggered, VAPID) with per-device subscriptions, retries, expired-subscription cleanup, stale-offer suppression and a customer notification inbox; admin broadcasts (audiences, preview, schedule, cancel, per-user daily cap, opt-out, click stats).
+[![CI](https://github.com/gowthamgannamaneedi-pixel/pakka-local/actions/workflows/ci.yml/badge.svg)](https://github.com/gowthamgannamaneedi-pixel/pakka-local/actions/workflows/ci.yml)
+![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)
+![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57?logo=sqlite&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8?logo=pwa&logoColor=white)
 
-**Not connected yet (by design, for later):** PhonePe (payments are simulated; a banner says TEST MODE), WhatsApp OTP (code written, untested against Meta), FCM/Capacitor/Tauri wrappers. See "Remaining work".
+[**Open the app → pakkalocal.online**](https://pakkalocal.online)
 
-## Run locally (5 minutes)
-    cd backend
-    cp ../.env.example .env            # set JWT_SECRET to 32+ random characters
-    npm install
-    npm run migrate
-    ADMIN_PHONE=+91XXXXXXXXXX ADMIN_NAME="Owner" ADMIN_PASSWORD='a-long-passphrase' npm run create-admin
-    DEMO_PASSWORD='any-10+-chars' npm run seed-demo      # optional: sample restaurants, menu, hostels, 2 riders
-    npm start                          # open http://localhost:8080  (the backend also serves the 4 portals in dev)
+</div>
 
-**Customer login before WhatsApp is connected (pilot testing only):** set `OTP_PROVIDER=testcode`, `TEST_OTP_CODE=<6 digits>`, `TEST_OTP_PHONES=<your testers' numbers, comma separated>` (and `ALLOW_TEST_OTP=1` on Render). Only those numbers can sign in, with that code; nothing is sent and the code is never returned by any API. Remove these variables and switch to `OTP_PROVIDER=whatsapp` before real customers use it.
+![Customer home, restaurant menu, rider delivery screen and admin live map](docs/images/portals.webp)
+
+## What it is
+
+Pakka Local is a complete food delivery platform: four apps on one server, covering an order from the first tap to the
+rider's payout. It is built for students, so addresses are PGs, hostels and college gates, not just street names.
+
+| App | For | Highlights |
+|---|---|---|
+| **Customer** | Students | Browse without an account, live rider tracking, saved PG and hostel addresses, offers, help and support |
+| **Restaurant** | Kitchens | Ringing new-order alerts, accept or reject, menu and prices, opening hours, earnings and payouts |
+| **Rider** | Delivery partners | Job offers, navigation, pickup and delivery codes, daily earnings; English, Telugu and Hindi |
+| **Admin** | The team | Orders, live map, rider approval, delivery charges, refunds, payouts, reports and an audit log |
+
+## Engineering highlights
+
+- **Works on weak internet.** The service worker keeps one complete release on the phone, so the app reopens in about
+  2 seconds on a 400 kbps line and still shows restaurants and menus with no connection. Orders and payments are never
+  resent automatically.
+- **Money is computed on the server only.** Prices, delivery charges, commission and rider pay are recalculated at checkout
+  and saved with each order, so a changed price never alters an old one.
+- **No double assignment.** Accepting a delivery is atomic, and database constraints allow one rider per order and one
+  payout per delivery.
+- **Privacy by default.** Customers see the rider's name only after pickup, riders' documents are private files, and
+  every admin action is written to the audit log.
+- **Distance-based delivery charges** using road distance from a routing engine, with a fallback when it is unavailable.
+- **Almost no dependencies in the browser.** Plain JavaScript, no framework and no build step; maps load only when needed.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  C[Customer PWA] --> API
+  R[Restaurant PWA + Android] --> API
+  D[Rider PWA + Android] --> API
+  A[Admin PWA] --> API
+  API[Express API<br/>roles, pricing, orders, ledger] --> DB[(SQLite)]
+  API --> P[Razorpay / PhonePe]
+  API --> N[Web Push + FCM]
+  API --> O[SMS / WhatsApp login codes]
+  API --> M[OSRM routing]
+```
+
+```
+backend/        Express API, business rules, migrations, jobs, tests
+frontend/       the four apps and their shared code (static files, no build)
+mobile/         Android apps for customers, restaurants and riders
+docs/           setup guides for payments, push, login codes, routing and hosting
+```
+
+Payment, push, login-code and routing providers are optional and switched on through environment variables.
+
+## Run it locally
+
+You need Node.js 22.
+
+```bash
+cd backend
+cp ../.env.example .env        # set JWT_SECRET to 32+ random characters
+npm install
+npm run migrate
+DEMO_PASSWORD='choose-a-password' npm run seed-demo    # sample restaurants, menus and riders
+npm start                      # http://localhost:8080
+```
+
+Open `/user`, `/restaurant`, `/rider` or `/admin`. Creating the first admin account and everything else is in the
+[developer guide](docs/DEVELOPER-GUIDE.md).
 
 ## Tests
-    npm run lint                       # ESLint over the backend and all four portals (eslint.config.js); CI runs it too
-    npm run check                      # lint + the whole backend suite
-    cd backend && npm test             # 373 API tests: roles, IDOR, lockout, OTP, race condition, money split, refunds, cashouts, proofs, push, broadcasts, security (forged tokens, SQL injection, uploads, rate limits, CORS, MFA)
-    npm run test:browser               # real Chromium run of all four portals (needs: pip install playwright && playwright install chromium)
-    bash test/run-browser-push.sh      # service-worker push behaviour (foreground vs closed app) in real Chromium
 
-## Deploy
-**Simplest (one URL for everything, recommended for testing):** Render only.
-1. Push to GitHub. Render > New > Blueprint > select repo (uses `render.yaml`; needs a paid instance for the persistent disk; keep 1 instance).
-2. Open the Render Shell, run `npm run create-admin` (with the env vars above) and optionally `npm run seed-demo` (set `ALLOW_DEMO_SEED=1`).
-3. Visit `https://<your-service>.onrender.com/user/`, `/restaurant/`, `/rider/`, `/admin/`.
+```bash
+npm ci && npm --prefix backend ci
+npm run check                  # ESLint and the full backend test suite
+```
 
-**Split hosting (Vercel frontend + Render API):** Import the repo in Vercel with *Root Directory* = `frontend`. Edit `frontend/public/config.js` → `API_BASE: "https://<your-render-url>"`, and set `ALLOWED_ORIGINS=https://<your-vercel-url>` on Render.
+389 tests cover roles and access control, login and lockouts, pricing, refunds, payouts, race conditions, notifications
+and offline behaviour. They run on every push.
 
-## Turning on notifications
-1. `cd backend && npm run vapid` prints a key pair. Put `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (`mailto:you@domain`) in Render's environment (never in frontend files).
-2. Restaurants, riders and customers tap **Enable notifications** (permission is only asked on a tap). Up to 8 devices per account.
-3. iPhone: notifications only work from the installed app (Safari > Share > Add to Home Screen, iOS 16.4+). The app explains this on screen.
-4. Split hosting only: set `PUBLIC_API_URL` so notification clicks can be reported to the API.
+## Documentation
 
-## Admin two-factor sign-in
-Admin > More > Settings > *Two-factor sign-in* > Set up. Add the key to an authenticator app, enter a code to confirm. After that, admin login asks for a fresh 6-digit code (a used code cannot be replayed; wrong codes count toward lockout). Secrets are encrypted at rest. It is optional, so turn it on for your own admin account. Keep a note of the setup key: there is no recovery email, and if you lose the app an admin with database access must reset it.
+[Developer guide](docs/DEVELOPER-GUIDE.md) · [Razorpay](docs/RAZORPAY-SETUP.md) · [PhonePe](docs/PHONEPE-SETUP.md) ·
+[Push notifications](docs/PUSH-SETUP.md) · [Distance pricing](docs/DISTANCE-PRICING.md) ·
+[Delivery places](docs/DELIVERY-PLACES-AND-CHARGES.md) · [Hosting](docs/HOSTINGER-DEPLOYMENT.md)
 
-## Accounts
-Nobody can self-register as staff. **Admin creates restaurant and rider accounts** (Admin → More → Restaurants / Rider verification) and shares the login. Riders add vehicle details and documents after logging in; admin verifies. Customers sign up through WhatsApp OTP.
+Found a security problem? Please report it privately: see [SECURITY.md](SECURITY.md).
 
-## Money model (all computed server-side, snapshot per order)
-Customer pays = restaurant price + markup + delivery + surge + tax. At verified delivery the ledger records: restaurant payout (price − commission), rider earning, and platform revenue (markup + commission + delivery margin + surge). Tax is tracked as a liability, never profit. Example ₹140 + ₹20 markup + ₹40 delivery: platform ₹34 + delivery margin; restaurant ₹126.
+## Copyright
 
-## Security implemented
-bcrypt passwords; role re-checked from the DB on every request; portal-matched login; tenant scoping from session (IDOR-safe); login lockout; rate limits; hashed single-use OTPs; magic-byte upload validation; private files served only to owner/admin; strict CSP, HSTS, no inline scripts; CORS allow-list; parameterised SQL; no stack traces to clients; audit log of admin actions; DB-level uniqueness for one-rider-per-order, one-open-cashout, one-earning-per-order, unique order IDs.
-
-## Remaining work / honest limitations
-- **PhonePe**: adapter point is `routes/customer.js` + `services/core.js` (`settlePayment`, `startRefund`, `expireStalePayments`). Build against PhonePe's current UAT docs; the webhook route is stubbed (501). Sandbox payment/refund endpoints are disabled unless `PAYMENT_PROVIDER=sandbox`.
-- **WhatsApp OTP**: provider written (`otpProviders.js`), needs your approved template and is untested against Meta. SMS fallback and the admin switch are not built.
-- **Push is tested up to the browser boundary.** The server queue, dedupe, retries, cleanup and the service-worker handler are tested (fake push service + real Chromium). Delivery through Google/Apple/Mozilla push services, the permission prompt on real phones, and behaviour under battery saver are NOT verified. A closed PWA can still be delayed or killed by the OS; for guaranteed alerts plan the Android app (FCM). Custom MP3 plays only while the app is open; background alerts use the system sound.
-- Not built: a screen for managing multiple delivery areas (areas exist only as a text field on each location), restaurant-facing view of rating comments, mandatory MFA enforcement, FCM/Capacitor/Tauri wrappers, real-map ETA (ETAs are approximations), SMS fallback for OTP.
-- Fixed delivery code mode is a security risk (anyone who knows it can complete deliveries). Per-order mode is the default.
-- Backups are written to the same disk; copy them off-box. SQLite means exactly one backend instance.
-- Not yet verified: deployment on Vercel/Render, persistence across Render restarts, iOS/Safari and real-device testing, third-party security scan. The full browser suite passed 12 consecutive runs after fixing a navigation race; an independent penetration test has not been done.
+© 2026 Pakka Local. All rights reserved. The code is public to read; please ask before using it.
+Food photo credits are in [CREDITS.txt](frontend/public/assets/food/CREDITS.txt).
