@@ -1083,3 +1083,6 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 /* action buttons at the end of a table row: one line on desktop, two per line on phones (a third or fifth button takes the full width), never cut off */
 .a-acts{gap:6px;flex-wrap:nowrap}.a-acts .a-acts{display:contents}
 @media(max-width:720px){body.p-admin .tbl td.act .row.a-acts{flex-wrap:wrap;gap:8px}body.p-admin .tbl td.act .row.a-acts .btn{flex:1 1 calc(50% - 4px);min-width:0;padding-left:8px;padding-right:8px}}
+/* restaurant card (admin): Orders on/off and Visible/Hidden switches, one under the other on phones */
+.a-rsw{display:flex;gap:4px 14px;align-items:center;flex:none}
+@media(max-width:720px){.a-rsw{flex-direction:column;align-items:flex-end}}

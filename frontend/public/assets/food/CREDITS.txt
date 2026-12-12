@@ -168,3 +168,5 @@ dish/half-plate-mysore-bonda-2-pcs.jpg: "Bonda (1).jpg" by fraboof, CC BY-SA 2.0
 dish/half-plate-puri-2-pcs.jpg: "Puri Sabji 2026 01.jpg" by Nizil Shah, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Puri_Sabji_2026_01.jpg
 dish/half-plate-wada-2-pcs.jpg: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
 dish/wada-4-pcs.jpg: "Medu Vada with chutnies.jpg" by Ravi Talwar, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Medu_Vada_with_chutnies.jpg
+dish/ghee-karam-idly.jpg: "Ghee Podi Idli - Murugan Idli Shop, Chennai - TamilNadu - PXL0246.jpg" by Harikrishnan N, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Podi_Idli_-_Murugan_Idli_Shop,_Chennai_-_TamilNadu_-_PXL0246.jpg
+dish/karam-podi-idly.jpg: "Podi Idli - Mini Idli dipped in Podi.jpg" by Rohitvalecha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Idli_-_Mini_Idli_dipped_in_Podi.jpg

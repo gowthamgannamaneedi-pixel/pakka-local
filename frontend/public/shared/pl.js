@@ -381,7 +381,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v209';
+  PL.V = 'pl-static-v210';
   // Pages load their scripts from the network first, so a freshly opened page already runs the newest release when the new
   // service worker takes over a moment later: nothing to do, nothing to show. Only a page left open across a release is old.
   // It is never reloaded under the user: it updates once the app is in the background (switched away, screen off), unless

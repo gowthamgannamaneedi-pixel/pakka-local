@@ -14,11 +14,14 @@ const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:3
 export function mountMenu(r, db) {
   // menu: an item is shown to customers only with a photo: its own upload, or our dish photo for that name (the one the apps already show)
   const NEED_PHOTO = 'Add a photo of this dish before showing it to customers. You can save it as sold out until you have one.';
+  // ₹0 = the price is not set yet: the dish can be saved, but customers never see or order it until a price is entered
+  const NEED_PRICE = 'Set the price of this dish before showing it to customers.';
   r.get('/category-presets', (req, res) => res.json({ presets: CATEGORY_PRESETS }));
   const itemSchema = z.object({ name: z.string().trim().min(1).max(80), description: z.string().max(300).optional(), base_price_paise: money, prep_time_min: z.number().int().min(1).max(180), available: z.boolean().optional(), category_id: z.number().int().positive().nullish(), diet: z.enum(['veg', 'nonveg', 'egg']).nullish(), image: img });
   r.get('/menu', (req, res) => res.json({ items: db.prepare('SELECT id,name,description,image_path,base_price_paise,prep_time_min,available,category_id,diet,no_photo FROM food_items WHERE restaurant_id=? AND deleted=0 ORDER BY name').all(req.restaurantId), categories: db.prepare('SELECT id,name,sort_order FROM food_categories WHERE restaurant_id=? ORDER BY sort_order,name').all(req.restaurantId) }));
   const ownCat = (req, cid) => cid == null || !!db.prepare('SELECT 1 FROM food_categories WHERE id=? AND restaurant_id=?').get(cid, req.restaurantId);
   r.post('/menu', wrap((req, res) => { const d = parse(itemSchema, req, res); if (!d) return; if (!ownCat(req, d.category_id)) return res.status(400).json({ error: 'Unknown category.' });
+    if (d.available !== false && !d.base_price_paise) return res.status(400).json({ error: NEED_PRICE, code: 'PRICE_REQUIRED' });
     if (d.available !== false && !d.image && !hasDishPhoto(d.name)) return res.status(400).json({ error: NEED_PHOTO, code: 'PHOTO_REQUIRED' }); const im = d.image ? saveUpload(d.image, { scope: 'public' }) : null;
     const id = db.prepare('INSERT INTO food_items (restaurant_id,category_id,name,description,image_path,base_price_paise,prep_time_min,available,diet) VALUES (?,?,?,?,?,?,?,?,?)').run(req.restaurantId, d.category_id ?? null, d.name, d.description ?? null, im, d.base_price_paise, d.prep_time_min, d.available === false ? 0 : 1, d.diet ?? null).lastInsertRowid;
     res.status(201).json({ id }); }));
@@ -26,6 +29,7 @@ export function mountMenu(r, db) {
     const cur = db.prepare('SELECT * FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0').get(req.params.id, req.restaurantId);
     if (!cur) return res.status(404).json({ error: 'Item not found.' });
     const willShow = d.available === undefined ? !!cur.available : !!d.available;
+    if (willShow && !(d.base_price_paise ?? cur.base_price_paise) && (!cur.available || cur.base_price_paise)) return res.status(400).json({ error: NEED_PRICE, code: 'PRICE_REQUIRED' });
     // publishing (sold out -> available) needs a photo; items published before this rule keep working and are flagged in the menu screen
     if (willShow && !cur.available && !d.image && !cur.image_path && !hasDishPhoto(d.name ?? cur.name)) return res.status(400).json({ error: NEED_PHOTO, code: 'PHOTO_REQUIRED' });
     const im = d.image ? saveUpload(d.image, { scope: 'public' }) : cur.image_path;
