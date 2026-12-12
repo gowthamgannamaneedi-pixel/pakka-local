@@ -51,7 +51,7 @@
   const mmss = (s) => (s == null ? '' : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`);
   T.label = (st, age) => ({ live: 'Live', stale: `Last seen ${mmss(age)}`, offline: `Offline · last seen ${mmss(age)}`, unavailable: 'Location not available yet' }[st] || '');
   async function makeMap(el, admin) {
-    const c = await cfg(), why = !window.L ? 'The map library (Leaflet) is not installed on this server. Run node scripts/vendor-leaflet.mjs and redeploy.' : !c.tile_url ? 'No map tile provider is configured. Set MAP_TILE_URL on the server.' : '';
+    const [c] = await Promise.all([cfg(), PL.needMap()]), why = !window.L ? 'The map library (Leaflet) is not installed on this server. Run node scripts/vendor-leaflet.mjs and redeploy.' : !c.tile_url ? 'No map tile provider is configured. Set MAP_TILE_URL on the server.' : '';
     if (why) { el.style.height = 'auto'; el.innerHTML = `<div class="empty small" style="padding:20px 10px">${admin ? e(why) : 'The map is not available right now. The live status shown here is still accurate.'}</div>`; return null; }
     const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([17.385, 78.4867], 13); const layer = L.tileLayer(c.tile_url, { maxZoom: 19, attribution: c.attribution, referrerPolicy: 'strict-origin-when-cross-origin' }); layer.addTo(map);   // tile servers (OpenStreetMap policy) need the site origin as Referer; never the page path or order code
     let bad = 0; layer.on && layer.on('tileerror', () => { if (++bad === 4) { const n = document.createElement('div'); n.className = 'small'; n.style.cssText = 'position:absolute;z-index:500;left:8px;right:8px;top:8px;padding:6px 10px;border-radius:8px;background:#fff;color:#8a1c1c'; n.textContent = 'Map images are not loading. Positions and status are still correct.'; el.appendChild(n); } });
@@ -96,7 +96,9 @@
   const SHOP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9l1-5h14l1 5M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg>';
   const shopIcon = () => L.divIcon({ className: 'pl-mk pl-mk-drop pl-mk-shop', html: `<span class="pin">${SHOP}</span>`, iconSize: [32, 40], iconAnchor: [16, 38], tooltipAnchor: [0, -36] });
   const dropIcon = () => L.divIcon({ className: 'pl-mk pl-mk-drop', html: `<span class="pin">${HOME}</span>`, iconSize: [32, 40], iconAnchor: [16, 38], tooltipAnchor: [0, -36] });
-  const live = (el, fn, ms, admin) => { if (!el || el._pl) return; el._pl = true; let m; const run = async () => { if (!document.body.contains(el)) return clearInterval(iv); if (m === undefined) m = await makeMap(el, admin); if (!document.hidden) fn(m); }; const iv = setInterval(run, ms); run(); };
+  const live = (el, fn, ms, admin) => { if (!el || el._pl) return; el._pl = true; let m, making = false; const run = async () => { if (!document.body.contains(el)) return clearInterval(iv); if (making) return;
+    if (m === undefined) { making = true; const lib = window.L || await PL.needMap() || (el._tries = (el._tries || 0) + 1) >= 4; if (lib) m = await makeMap(el, admin); making = false; }      // weak internet: the map is tried again, the status below it still updates
+    if (!document.hidden) fn(m); }; const iv = setInterval(run, ms); run(); };
 
   // customer: card on the order page, shown only while the order is out for delivery
   T.customerCard = (o) => (o.status === 'PICKED_UP' ? `<div class="card"><div class="row between"><h3>Live tracking</h3><span class="chip" id="trkst">Checking…</span></div><div id="trkmap" data-code="${e(o.order_code)}" style="height:260px;border-radius:12px;margin-top:10px;overflow:hidden;background:#eee9df"></div><div class="small mute mt2" id="trknote"></div></div>` : '');

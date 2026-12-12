@@ -449,7 +449,7 @@
   const rlSheet = (html) => { const el = PL.$('#rl-sheet'); if (el) { el.innerHTML = html; setTimeout(() => el.querySelector('input:not([type=hidden])')?.focus(), 50); } };
   const rlCount = (wait) => { clearInterval(rlTimer); let t = wait; rlTimer = setInterval(() => { const b = PL.$('#rl-resend'); if (!b) return clearInterval(rlTimer); t--; if (t <= 0) { b.disabled = false; b.textContent = PL.tr('Resend code'); clearInterval(rlTimer); } else b.textContent = PL.tr('Resend in {x}s', { x: t }); }, 1000); };
   const riderLogin = (root) => {
-    root.innerHTML = `<div class="rl"><div class="rl-hero"><img class="rl-logo" src="/assets/logo.png" alt="Pakka Local"><span class="rl-tag">${PL.icon('bike')} ${t('Delivery partner')}</span>
+    root.innerHTML = `<div class="rl"><div class="rl-hero"><img class="rl-logo" src="/assets/logo.webp" alt="Pakka Local"><span class="rl-tag">${PL.icon('bike')} ${t('Delivery partner')}</span>
         <h1>${t('Ride with Pakka Local')}</h1><p>${t('Deliver hot food from local kitchens near you.')}</p>
         <ul class="rl-pts"><li>${PL.icon('wallet')}<span>${t('At least ₹20 for every delivery')}</span></li><li>${PL.icon('nav')}<span>${t('See your payout before you accept')}</span></li><li>${PL.icon('check')}<span>${t('Quick sign-up with your mobile number')}</span></li></ul></div>
       <div class="rl-sheet" id="rl-sheet">${rlPhoneStep()}</div></div>`;

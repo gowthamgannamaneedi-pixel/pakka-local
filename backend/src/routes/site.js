@@ -25,14 +25,12 @@ function page({ title, desc, path, body }) {
 <title>${e(title)}</title><meta name="description" content="${e(desc)}"><link rel="canonical" href="https://pakkalocal.online${e(path)}">
 <meta property="og:site_name" content="${e(b.name)}"><meta property="og:title" content="${e(title)}"><meta property="og:description" content="${e(desc)}"><meta property="og:image" content="https://pakkalocal.online/assets/icon-512.png">
 <meta name="theme-color" content="#d4500f"><link rel="icon" type="image/png" href="/assets/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site/site.css"></head><body>
-<header class="top"><div class="wrap"><a class="brand" href="/user/"><img src="/assets/logo.png" alt="" width="36" height="36"><b>${e(b.name)}</b></a>
+<header class="top"><div class="wrap"><a class="brand" href="/user/"><img src="/assets/logo.webp" alt="" width="36" height="36"><b>${e(b.name)}</b></a>
 <nav>${NAV.map(([h, t]) => `<a href="${h}"${h === '/user/' ? ' class="cta"' : ''}>${t}</a>`).join('')}</nav></div></header>
 <main>${body}</main>
 <footer class="foot"><div class="wrap cols">
-<div><div class="brand"><img src="/assets/logo.png" alt="" width="32" height="32"><b>${e(b.name)}</b></div><p>Food delivery from local kitchens to your PG, hostel or college.</p></div>
+<div><div class="brand"><img src="/assets/logo.webp" alt="" width="32" height="32"><b>${e(b.name)}</b></div><p>Food delivery from local kitchens to your PG, hostel or college.</p></div>
 <div><h4>Contact us</h4><address>${b.address ? `<span>${e(b.address)}</span>` : ''}
 <span>Phone: <a href="tel:${b.phoneHref}">${e(b.phone)}</a></span><span>Email: <a href="mailto:${e(b.email)}">${e(b.email)}</a></span>
 <span>Instagram: <a href="${e(b.instagram)}" rel="noopener noreferrer" target="_blank">@pakkalocalfooddelivery</a></span></address></div>

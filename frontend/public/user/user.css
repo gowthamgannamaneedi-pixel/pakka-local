@@ -30,7 +30,7 @@ body.p-user .bottom button.on:before{content:'';position:absolute;top:0;left:30%
 /* desktop: one top bar (logo, page title, tabs) like a store front; content centred */
 @media(min-width:1000px){
   body.p-user .top{height:72px;padding:0 max(24px,calc((100vw - 1240px)/2 + 16px));gap:16px;background:#fff;box-shadow:0 2px 16px rgba(17,19,24,.06)}
-  body.p-user .top:before{content:'';width:118px;height:44px;flex:none;background:url(/assets/logo.png) left center/contain no-repeat}
+  body.p-user .top:before{content:'';width:118px;height:44px;flex:none;background:url(/assets/logo.webp) left center/contain no-repeat}
   body.p-user .top .back{order:-1}body.p-user .top .back.hidden{display:none}
   body.p-user .top .title{font-size:1rem;color:var(--u-sub);font-weight:700;padding-left:14px;border-left:1px solid var(--u-line)}
   body.p-user .top .side{margin-right:410px}
@@ -1447,11 +1447,6 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 /* text shown while the app loads (also read by search engines); the app replaces it */
 .seo-pre{max-width:720px;margin:0 auto;padding:24px 18px;font:15px/1.55 'DM Sans',system-ui,sans-serif;color:#3b352d}
 .seo-pre h1{font-size:1.4rem;color:#d4500f;margin:0 0 8px}.seo-pre h2{font-size:1.05rem;margin:18px 0 6px}.seo-pre a{color:#d4500f}
-/* loading splash shown until the app draws its first screen */
-.pl-splash{position:fixed;inset:0;display:grid;place-items:center;background:#fffaf5}
-.pl-splash img{border-radius:20px;animation:plPulse 1.2s ease-in-out infinite}
-@keyframes plPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.92);opacity:.75}}
-@media (prefers-reduced-motion:reduce){.pl-splash img{animation:none}}
 /* Anupama 3rd-order offer card (home + that restaurant's menu): design A, coupon ticket */
 .u-o3{display:flex;align-items:stretch;width:calc(100% - 32px);margin:12px 16px;padding:0;border:1px solid #f1d9c6;border-radius:16px;background:#fff;overflow:hidden;text-align:left;font:inherit;color:#2a1a10;cursor:pointer;box-shadow:0 2px 10px rgba(194,65,12,.07);transition:transform .15s}
 .u-o3:active{transform:scale(.985)}

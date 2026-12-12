@@ -17,7 +17,7 @@
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // dish / cuisine photos: shared with the restaurant portal and admin (shared/foodpics.js), so every portal shows the same picture
-  const { CATS, catPic, DISH, dishPic, catsOf } = window.PLFood;
+  const { CATS, catPic, DISH, dishPic, catsOf, small } = window.PLFood;
   const textOf = (x) => [x.name, x.cuisine, x.description, x.dish_names].filter(Boolean).join(' | ');
   // a restaurant without its own photo shows a photo of its cuisine (labelled by the cuisine, never as their dish)
   // photo for a restaurant shown from an order: its own photo, else a photo of what was ordered (cuisine), never blank
@@ -25,7 +25,7 @@
   // the restaurant's own logo (uploaded in admin or the restaurant portal), shown as a round badge on its cards and page
   const logoOf = (x, cls = '') => (x.logo_path ? `<img class="u-rlogo ${cls}" src="/api/files/public/${encodeURIComponent(x.logo_path)}" alt="" loading="lazy">` : '');
   const coverOf = (x) => (x.image_path ? `/api/files/public/${encodeURIComponent(x.image_path)}` : catPic(catsOf(textOf(x))[0] || 'thali'));
-  const img = (src, cls = '', alt = '') => `<img src="${e(src)}" class="${cls}" alt="${e(alt)}" loading="lazy" decoding="async">`;
+  const img = (src, cls = '', alt = '', full = cls === 'big') => `<img src="${e(full ? src : small(src))}" class="${cls}" alt="${e(alt)}" loading="lazy" decoding="async">`;
   const pubImg = (p) => (p ? `/api/files/public/${encodeURIComponent(p)}` : '');
   const star = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
   const kfmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K+` : String(n));
@@ -55,7 +55,7 @@
   const startLabel = () => (isSms() ? `${I('phone')} Continue with mobile number` : `${WA} Continue with WhatsApp`);
   const loadChannel = () => PL.api('/api/public/config').then((c) => { S.loginChannel = c?.loginChannel || 'whatsapp'; const b = PL.$('[data-act="to-login"].btn'); if (b) b.innerHTML = startLabel(); return c; }).catch(() => null);
   // business details and policies at the bottom of Home (visible to everyone, logged in or not)
-  const bizFoot = (b) => !b ? '' : `<footer class="u-biz"><div class="bz"><img src="/assets/logo.png" alt="" width="34" height="34"><span><b>${e(b.name)}</b><small>Food delivery from local kitchens to your PG, hostel or college</small></span></div>
+  const bizFoot = (b) => !b ? '' : `<footer class="u-biz"><div class="bz"><img src="/assets/logo.webp" alt="" width="34" height="34"><span><b>${e(b.name)}</b><small>Food delivery from local kitchens to your PG, hostel or college</small></span></div>
       <div class="ct">${b.address ? `<span>${I('pin')} ${e(b.address)}</span>` : ''}<a href="tel:${e(b.phone.replace(/\s/g, ''))}">${I('phone')} ${e(b.phone)}</a><a href="mailto:${e(b.email)}">${I('chat')} ${e(b.email)}</a></div>
       <nav class="lg"><a href="/contact">Contact us</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund-policy">Refunds &amp; cancellation</a><a href="/delivery-policy">Delivery policy</a></nav>
       <small class="cp">© ${new Date().getFullYear()} ${e(b.name)}</small></footer>`;
@@ -69,9 +69,9 @@
   PL.actions['guest-back'] = () => PL.boot();
   function loginView(root) {
     const pics = ['biryani', 'dosa', 'pizza', 'momos', 'curry', 'burger', 'thali', 'noodles', 'rolls', 'cakes', 'idli', 'chai'];
-    root.innerHTML = `<div class="splash" id="splash"><img src="/assets/logo.png" alt="Pakka Local"><div class="bar"></div></div>
-      <div class="u-login"><div class="u-collage" aria-hidden="true"><div class="grid">${pics.map((k, i) => `<img src="${catPic(k)}" alt="" style="animation-delay:${i * 50}ms">`).join('')}</div>
-        <div class="brand"><span class="lg"><img src="/assets/logo.png" alt=""></span><p>Your neighbourhood, delivered.</p><span>Hot food from kitchens near your PG, hostel or college</span></div></div>
+    root.innerHTML = `<div class="splash" id="splash"><img src="/assets/logo.webp" alt="Pakka Local"><div class="bar"></div></div>
+      <div class="u-login"><div class="u-collage" aria-hidden="true"><div class="grid">${pics.map((k, i) => `<img src="${small(catPic(k))}" alt="" style="animation-delay:${i * 50}ms">`).join('')}</div>
+        <div class="brand"><span class="lg"><img src="/assets/logo.webp" alt=""></span><p>Your neighbourhood, delivered.</p><span>Hot food from kitchens near your PG, hostel or college</span></div></div>
       <div class="u-lsheet" id="u-lsheet"><h2>Hungry? Let’s get started</h2><p class="s">Log in or sign up with your mobile number.</p><button class="btn block lg" data-act="to-login">${startLabel()}</button>
         <p class="fine">Online payment only · Live order tracking</p><button class="btn ghost block mt2" data-act="guest-back">Browse restaurants first</button>
         <p class="u-legal"><a href="/contact">Contact</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund-policy">Refunds</a> · <a href="/delivery-policy">Delivery</a></p></div></div>`;
@@ -161,7 +161,7 @@
 
   // ---------- "What should we call you?" (required once; never asked again when a real name is saved) ----------
   const nameGate = () => { if (PL.$('#u-namegate')) return; const d = document.createElement('div'); d.id = 'u-namegate'; d.className = 'u-namegate';
-    d.innerHTML = `<div class="card"><img src="/assets/logo.png" alt="" class="lg"><h2>What should we call you?</h2><p class="s">Your name is shown to the restaurant and your delivery partner with your order.</p>
+    d.innerHTML = `<div class="card"><img src="/assets/logo.webp" alt="" class="lg"><h2>What should we call you?</h2><p class="s">Your name is shown to the restaurant and your delivery partner with your order.</p>
       <form data-form="set-name"><label for="nm-in" class="small mute">Your name</label><input id="nm-in" name="name" autocomplete="name" autocapitalize="words" enterkeyhint="done" maxlength="60" placeholder="e.g. Priya" required><button class="btn block lg mt" type="submit">Continue</button></form></div>`;
     document.body.append(d); PL.hydrate?.(d); setTimeout(() => d.querySelector('input')?.focus(), 200); };
   PL.forms['set-name'] = async (f) => { const name = PL.form(f).name.trim(); if (name.length < 2) return PL.toast('Please enter your name.', true);
@@ -191,7 +191,7 @@
     return km < 1 ? `${Math.max(100, Math.round(km * 10) * 100)} m away` : `${km.toFixed(1)} km away`; };
   const card = (x, i) => { const cats = catsOf(textOf(x)), eta = etaOf(x), km = kmAway(x);
     return `<button class="u-rrow u-rc ${x.is_open ? '' : 'u-closed'}" style="--i:${Math.min(i, 8)}" data-act="go" data-path="/r/${x.id}" data-s="${e(textOf(x).toLowerCase())}" data-cats="${cats.join(' ')}" data-open="${x.is_open ? 1 : 0}" data-r="${x.rating || 0}" data-eta="${x.eta_min || 999}" data-veg="${x.veg_only ? 1 : 0}" data-vc="${x.veg_count ?? 1}" data-o="${i}">
-      <span class="im">${img(coverOf(x), '', '')}
+      <span class="im">${img(coverOf(x), '', '', true)}
         ${x.free_delivery_above_paise && x.is_open ? `<span class="rib">FREE DELIVERY<small>above ${rs(x.free_delivery_above_paise)}</small></span>` : ''}
         ${x.veg_only ? `<span class="vegpill">${dietMark('veg')}Pure veg</span>` : ''}
         <span class="nm">${logoOf(x)}<h3>${e(x.name)}</h3><small>${e(x.cuisine || 'Local favourites')}</small></span>${rateBadge(x)}
@@ -199,7 +199,7 @@
       <span class="tx">${eta && x.is_open ? `<span class="pill">${I('clock')}${eta}</span>` : ''}${km ? `<span class="pill">${I('pin')}${km.replace(' away', '')}</span>` : ''}${hoursOf(x) ? `<span class="pill soft">${hoursOf(x)}</span>` : ''}${x.min_order_paise ? `<span class="pill soft">Min ${rs(x.min_order_paise)}</span>` : ''}</span></button>`; };
   // menus of open kitchens, cached for 5 minutes (home refreshes every few seconds; menus rarely change)
   const menusFor = async (ids) => { const c = (S.mcache ||= {}), now = Date.now();
-    await Promise.all(ids.filter((id) => !c[id] || now - c[id].t > 300000).map((id) => PL.api(`/api/public/restaurants/${id}/menu`).then((m) => { c[id] = { t: now, items: m.items }; }).catch(() => { c[id] = { t: now, items: [] }; })));
+    await Promise.all(ids.filter((id) => !c[id] || now - c[id].t > 300000).map((id) => PL.api(`/api/public/restaurants/${id}/menu`).then((m) => { c[id] = { t: now, items: m.items }; }).catch(() => { c[id] = { t: now - 280000, items: c[id]?.items || [] }; })));      // failed: tried again in 20 s
     return Object.fromEntries(ids.map((id) => [id, c[id]?.items || []])); };
   const arrows = (id) => `<span class="u-arr"><button data-act="hs" data-t="${id}" data-d="-1" aria-label="Scroll left">${I('chev', 'class="flip"')}</button><button data-act="hs" data-t="${id}" data-d="1" aria-label="Scroll right">${I('chev')}</button></span>`;
   PL.actions.hs = (el) => { const t = PL.$('#' + el.dataset.t); if (t) t.scrollBy({ left: Number(el.dataset.d) * t.clientWidth * 0.8, behavior: reduce() ? 'auto' : 'smooth' }); };
@@ -414,7 +414,7 @@
     <path d="M86 -113 Q92 -113 94 -108" stroke="#fff" stroke-width="1.8" fill="none" opacity=".75" stroke-linecap="round"/><path d="M66 -118 Q76 -128 90 -124" stroke="#fff" stroke-width="2.5" fill="none" opacity=".35" stroke-linecap="round"/>
     <g transform="translate(-6 -142)"><path d="M8 0 L56 0 L66 -10 L18 -10 Z" fill="url(#pkBoxT)"/><path d="M56 0 L66 -10 L66 42 L56 52 Z" fill="url(#pkBoxS)"/>
       <rect x="8" y="0" width="48" height="52" rx="3" fill="url(#pkBoxF)"/><rect x="8" y="40" width="48" height="12" fill="#ff6a1a"/>
-      <image href="/assets/logo.png" x="11" y="4" width="42" height="34" preserveAspectRatio="xMidYMid meet"/><path d="M10 2 L54 2" stroke="#fff" stroke-width="1.5" opacity=".9"/></g>
+      <image href="/assets/logo.webp" x="11" y="4" width="42" height="34" preserveAspectRatio="xMidYMid meet"/><path d="M10 2 L54 2" stroke="#fff" stroke-width="1.5" opacity=".9"/></g>
     <path d="M38 -92 L50 -60" stroke="#1d1a22" stroke-width="3"/>`;
   const moodCard = (m, all = []) => { const picks = livePicks(m, all), shut = !picks.length, openN = all.filter((x) => x.is_open).length;
     const next = shut ? all.map((x) => x.next_open_at).filter(Boolean).sort()[0] : null;
@@ -448,8 +448,8 @@
   const showIntro = () => { if (!introDue() || document.getElementById('u-intro')) return;
     const el = document.createElement('div'); el.id = 'u-intro'; el.className = 'u-intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Welcome to Pakka Local');
     const pics = ['biryani', 'dosa', 'curry', 'thali', 'noodles', 'momos', 'pizza', 'burger', 'idli'];
-    el.innerHTML = `<div class="hero" aria-hidden="true"><div class="grid">${pics.map((k, i) => `<img src="${catPic(k)}" alt="" style="animation-delay:${i * 40}ms">`).join('')}</div>
-        <div class="brand"><span class="lg"><img src="/assets/logo.png" alt="" width="60" height="60"></span><b>Pakka Local</b><span>Food from kitchens near your PG, hostel or college</span></div></div>
+    el.innerHTML = `<div class="hero" aria-hidden="true"><div class="grid">${pics.map((k, i) => `<img src="${small(catPic(k))}" alt="" style="animation-delay:${i * 40}ms">`).join('')}</div>
+        <div class="brand"><span class="lg"><img src="/assets/logo.webp" alt="" width="60" height="60"></span><b>Pakka Local</b><span>Food from kitchens near your PG, hostel or college</span></div></div>
       <div class="sheet"><span class="eyebrow">The Pakka promise</span><h1><span class="w1">Pay for the food.</span><br><span class="w2"><mark>Not the fees.</mark></span></h1>
         <p class="lead">Your bill is the menu price plus delivery by distance. No hidden charges.</p>
         <ul class="fees">${ZERO.map(([t], k) => `<li style="--d:${k * 90 + 150}ms"><span class="ic">${I('check')}</span><span class="t"><s>${t}</s></span><span class="z"><b>₹0</b></span></li>`).join('')}</ul>
@@ -467,12 +467,15 @@
     return `<button class="u-o3 ${o.ready ? 'ready' : ''}" data-act="go" data-path="/r/${o.restaurant_id}" aria-label="3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)} plus delivery fee. ${line}">
       <span class="stub"><small>3RD ORDER</small><b>${rs(o.price_paise)}</b><small>biryani</small></span>
       <span class="body"><b>${e(o.item_name)} at ${rs(o.price_paise)}</b><small>${e(o.restaurant_name)} · plus delivery fee</small><span class="bars">${bars}</span><em>${line}</em></span></button>`; };
+  // extras on Home (weather, offers, dish rows) never hold up the restaurants: on weak internet Home opens without them and
+  // they appear with the next refresh, as soon as they have arrived
+  const late = {}; const soon = (key, p, none, ms = 2500) => Promise.race([p.then((v) => (late[key] = v)), new Promise((r) => setTimeout(() => r(late[key] || none), ms))]);
   async function home() {
-    const o3p = offer3();
+    const o3p = soon(`o3${PL.session()?.user?.id || ''}`, offer3(), null), hdp = PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
     const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), ...(PL.session() ? [PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null }))]
-      : [{ orders: [] }, { user: {} }, { addresses: [] }, { banner: null }]), PL.api('/api/public/weather').catch(() => ({ weather: null }))]);
+      : [{ orders: [] }, { user: {} }, { addresses: [] }, { banner: null }]), soon('wx', PL.api('/api/public/weather').catch(() => ({ weather: null })), { weather: null })]);
     // signed-in customers get suggestions from their own orders; guests get popular and well-rated dishes
-    const hd = await PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
+    const hd = await soon(`hd${!!S.veg}${PL.session()?.user?.id || ''}`, hdp, { budget: [], suggest: [] });
     const mood = moodNow(wxr.weather); applyMood(mood);
     const offer = ob.banner && !S.banDone?.has(ob.banner.id) ? ob.banner : null; S.offerNow = offer;
     const all = r.restaurants, open = all.filter((x) => x.is_open), active = my.orders.filter((o) => ACTIVE.includes(o.status));
@@ -489,7 +492,7 @@
     const wkey = dn.join('|');
     if (S.wordsKey !== wkey) { S.wordsKey = wkey; for (let i = dn.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [dn[i], dn[j]] = [dn[j], dn[i]]; }
       S.words = dn.length ? dn.slice(0, 14) : all.map((x) => x.name).slice(0, 8); }
-    const ranked = [...open].sort((p, q) => (q.rating || 0) - (p.rating || 0)), menus = await menusFor(ranked.slice(0, 6).map((x) => x.id));
+    const ranked = [...open].sort((p, q) => (q.rating || 0) - (p.rating || 0)), menus = await soon('menus', menusFor(ranked.slice(0, 6).map((x) => x.id)), {});
     const picks = [...open].filter((x) => !S.veg || x.veg_count > 0).sort((p, q) => (q.rating || 0) - (p.rating || 0) || (q.rating_count || 0) - (p.rating_count || 0)).slice(0, 10);
     // banners: only true statements (real free-delivery rules from restaurants, real features)
     const fd = open.filter((x) => x.free_delivery_above_paise).sort((p, q) => p.free_delivery_above_paise - q.free_delivery_above_paise)[0];
@@ -531,7 +534,7 @@
       ${notes}${((S.o3 = await o3p)) ? o3Card(S.o3) : ''}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
-      ${cats.length ? `<div class="u-sec"><h2>${name ? `${e(name)}, what’s on your mind?` : 'What’s on your mind?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${catPic(k)}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
+      ${cats.length ? `<div class="u-sec"><h2>${name ? `${e(name)}, what’s on your mind?` : 'What’s on your mind?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${small(catPic(k))}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
       ${sug.length > 1 ? `<div class="u-sec"><h2>${hd.personal ? 'Recommended for you' : 'Popular picks near you'}<small>${hd.personal ? 'Based on what you order' : 'Loved by people near you · tap ADD'}</small></h2>${arrows('u-sug')}</div>
         <div class="u-hscroll" id="u-sug">${sug.map((c) => dcard(c, false, c.i.reason)).join('')}</div>` : ''}
       ${bands.length ? `<div class="u-sec"><h2>Meals on a budget<small>From kitchens open now</small></h2>${arrows('u-bud')}</div>
@@ -586,7 +589,7 @@
       <span class="fxc"><span class="k">${k}</span><b>${title}</b><span class="s">${sub}</span><span class="cta">${cta} ${I('chev')}</span></span>
       <span class="stage" aria-hidden="true">${extra === 'route' ? `<span class="map"><svg viewBox="0 0 120 80"><path class="rt" d="M12 64 C 34 30, 58 74, 78 40 S 100 14, 108 16" fill="none"/><circle class="go" r="5"><animateMotion dur="3.2s" repeatCount="indefinite" path="M12 64 C 34 30, 58 74, 78 40 S 100 14, 108 16"/></circle><circle cx="108" cy="16" r="6" class="pin"/></svg></span>` : ''}
         ${extra === 'card' ? `<span class="pay"><i class="chip"></i><i class="l1"></i><i class="l2"></i><span class="ok">${I('check')}</span></span>` : ''}
-        ${imgs.map((src, j) => `<img class="pl p${j + 1}" src="${src}" alt="" loading="lazy" decoding="async">`).join('')}<i class="sp a"></i><i class="sp b"></i><i class="sp c"></i></span></button>`;
+        ${imgs.map((src, j) => `<img class="pl p${j + 1}" src="${small(src)}" alt="" loading="lazy" decoding="async">`).join('')}<i class="sp a"></i><i class="sp b"></i><i class="sp c"></i></span></button>`;
   // rain drawn on one canvas: far + near drops falling at a slant, splashes where near drops land. One layer, ~60 fps,
   // stops by itself when the card leaves the page or the tab is hidden; a still frame for people who ask for reduced motion.
   const rainStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -629,7 +632,7 @@
     return `<div class="u-shead"><button class="bk" data-act="back" aria-label="Back">${I('chev')}</button><label class="u-search">${I('search')}<input id="s-q" type="search" value="${e(S.sq || '')}" placeholder="Search restaurants and dishes" autocomplete="off" aria-label="Search restaurants and dishes"><button class="x ${S.sq ? '' : 'hide'}" data-act="sq-clear" aria-label="Clear">${I('x')}</button></label></div>
       <div id="s-out"></div>
       <div id="s-idle">${recentQ().length ? `<div class="u-sec" style="margin-top:14px"><h2 style="font-size:1rem">Recent searches</h2><button class="lk" data-act="sq-forget">Clear</button></div><div class="u-recent">${recentQ().map((q) => `<button data-act="sq" data-q="${e(q)}">${I('clock')}${e(q)}</button>`).join('')}</div>` : ''}
-        ${cats.length ? `<div class="u-sec"><h2 style="font-size:1rem">Popular cuisines</h2></div><div class="u-cats one">${cats.map(([k, l]) => `<button class="u-cat" data-act="sq" data-q="${e(l.split(' ')[0])}"><span class="im"><img src="${catPic(k)}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
+        ${cats.length ? `<div class="u-sec"><h2 style="font-size:1rem">Popular cuisines</h2></div><div class="u-cats one">${cats.map(([k, l]) => `<button class="u-cat" data-act="sq" data-q="${e(l.split(' ')[0])}"><span class="im"><img src="${small(catPic(k))}" alt="" loading="lazy"></span>${e(l)}</button>`).join('')}</div>` : ''}
         ${popular.length ? `<div class="u-sec"><h2 style="font-size:1rem">Try something new</h2></div><div class="u-tryq">${popular.map((d) => `<button data-act="sq" data-q="${e(d)}">${I('search')}${e(d)}</button>`).join('')}</div>` : ''}
         ${open.length ? `<div class="u-sec"><h2 style="font-size:1rem">Open now</h2></div><div class="u-slist">${open.map((x) => `<button class="u-sres" data-act="go" data-path="/r/${x.id}">${img(coverOf(x))}<span class="txt"><b>${e(x.name)}</b><small>${x.rating ? `★ ${Number(x.rating).toFixed(1)} · ` : ''}${e(x.cuisine || 'Local favourites')}${etaOf(x) ? ` · ${etaOf(x)}` : ''}</small></span><span class="ty">${I('chev')}</span></button>`).join('')}</div>` : ''}</div>`; }
   const runSearch = () => { const out = PL.$('#s-out'), idle = PL.$('#s-idle'); if (!out) return; const q = (S.sq || '').trim().toLowerCase(); PL.$('#s-q')?.nextElementSibling?.classList.toggle('hide', !q);
@@ -669,7 +672,7 @@
       !r.free_delivery_above_paise && dO.free_above_paise && [I('bike'), `Free delivery above ${rs(dO.free_above_paise)}`, 'On the item total'],
       dO.half_above_paise && (!r.free_delivery_above_paise || r.free_delivery_above_paise > dO.half_above_paise) && [I('bike'), `<em class="pct">50%</em> off delivery above ${rs(dO.half_above_paise)}`, 'Half the delivery charge on the item total'], r.min_order_paise && [I('receipt'), `Minimum order ${rs(r.min_order_paise)}`, 'Item total needed to order']].filter(Boolean);      // "pay online" is said at checkout; here only real offers
     const cover = r.image_path ? pubImg(r.image_path) : catPic(catsOf(textOf({ ...r, dish_names: m.items.map((i) => i.name).join(' ') }))[0] || 'thali');
-    return `<div class="u-hero">${img(cover, '', r.name)}<div class="tb"><button class="u-iconbtn" data-act="back" aria-label="Back">${I('chev', 'class="flip"')}</button><div class="grp"><button class="u-iconbtn" data-act="focus-mq" aria-label="Search the menu">${I('search')}</button></div></div></div>
+    return `<div class="u-hero">${img(cover, '', r.name, true)}<div class="tb"><button class="u-iconbtn" data-act="back" aria-label="Back">${I('chev', 'class="flip"')}</button><div class="grp"><button class="u-iconbtn" data-act="focus-mq" aria-label="Search the menu">${I('search')}</button></div></div></div>
       <div class="u-rinfo"><div class="r1">${logoOf(r, 'hd')}<div style="min-width:0;flex:1"><h1>${e(r.name)}</h1><div class="cu">${e(r.cuisine || 'Local favourites')}</div></div><div class="rbox ${r.rating ? '' : 'new'}"><b>${r.rating ? star + Number(r.rating).toFixed(1) : 'New'}</b><span>${r.rating_count ? `${kfmt(r.rating_count)} ratings` : 'No ratings'}</span></div></div>
         ${r.description ? `<div class="ds">${e(r.description)}</div>` : ''}${r.operating_info ? `<div class="ds">${e(r.operating_info)}</div>` : ''}
         <div class="facts"><div>${I('clock')}<span class="txt"><b>${prep ? `${prep + (r.packing_buffer_min || 0)} mins` : '–'}</b><small>to prepare</small></span></div><div>${I(r.is_open ? 'check' : 'clock')}<span class="txt"><b>${r.is_open ? 'Open now' : r.closed_reason === 'no_location' ? 'Not taking orders' : 'Closed'}</b><small>${!r.is_open && r.next_open_at ? opensTxt(r.next_open_at) : hoursOf(r) ? `Today ${hoursOf(r)}` : r.is_open ? 'Taking orders' : 'Not taking orders'}</small></span></div></div></div>

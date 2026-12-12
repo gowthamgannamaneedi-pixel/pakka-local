@@ -42,12 +42,20 @@
   const reallyEnded = async (s) => { if (PL.session()?.token !== s.token) return false;
     try { const r = await fetch(API + '/api/auth/me', { headers: { Authorization: 'Bearer ' + s.token } }); return r.status === 401 && PL.session()?.token === s.token; } catch { return false; } };
 
+  // Weak internet: reading is given up after 30 s and tried once more by itself. Anything that changes something (an order, a
+  // payment, a status) is never sent twice by itself; after 60 s the person is told to check first. Photo uploads get no limit.
+  const SLOW_MSG = 'The internet is very slow right now. Please check whether it went through before trying again.';
   PL.api = async (path, opts = {}) => {
-    const s = PL.session();
+    const s = PL.session(), read = !opts.method || opts.method === 'GET', body = opts.body ? JSON.stringify(opts.body) : undefined;
+    const limit = read ? 30_000 : (body?.length || 0) > 50_000 ? 0 : 60_000, ac = new AbortController(), kill = limit && setTimeout(() => ac.abort(), limit), done = PL.slow.begin();
     let res;
     try {
-      res = await fetch(API + path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: 'Bearer ' + s.token } : {}) }, body: opts.body ? JSON.stringify(opts.body) : undefined });
-    } catch { throw new Error('No connection. Please check your internet.'); }
+      res = await fetch(API + path, { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: 'Bearer ' + s.token } : {}) }, body, signal: ac.signal });
+      if (read) { const text = await res.text(); res.json = async () => JSON.parse(text); }      // the limit covers the whole answer, not only its start
+    } catch {
+      if (read && !opts.again && navigator.onLine) { await new Promise((r) => setTimeout(r, 1200)); return PL.api(path, { ...opts, again: true }); }
+      throw new Error(ac.signal.aborted && !read ? SLOW_MSG : ac.signal.aborted ? 'The internet is too slow to load this. Please try again.' : 'No connection. Please check your internet.');
+    } finally { clearTimeout(kill); done(); }
     const renew = res.headers.get('X-Renew-Token'); if (renew && s && PL.session()?.token === s.token) PL.setSession({ ...s, token: renew });
     const isJson = (res.headers.get('content-type') || '').includes('application/json');
     // the hosting's "Checking your browser" page (or any non-app page) is not a lost session: wait and try again once
@@ -116,7 +124,7 @@
   PL.reauth = (title, run) => new Promise((done) => { const id = 'ra' + Date.now(); PL.forms[id] = async (f) => { const v = PL.form(f); const r = await PL.run(() => run({ reauth_password: v.pw, ...(v.totp ? { reauth_totp: v.totp } : {}) })); if (r) { PL.closeModal(); done(r); } };
     PL.modal(`<h3>${e(title)}</h3><p class="small mute">This action is logged. Confirm it is you.</p><form data-form="${id}"><label>Your password</label><input name="pw" type="password" autocomplete="current-password" required><label>Authenticator code (only if you turned on two-step sign-in)</label><input name="totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button class="btn block mt" type="submit">Confirm</button></form>`, { onClose: () => done(null) }); });
   // a dish's photo: its own uploaded photo, else the same sample photo customers see (labelled "Sample photo" here)
-  PL.dishImg = (it, cls = 'thumb') => { if (it?.image_path) return PL.img(it.image_path, cls); if (it?.no_photo) return `<div class="${cls} pl-nopic" title="Shown without a picture">No picture</div>`; const src = window.PLFood?.dishPic?.(it?.name) || '';
+  PL.dishImg = (it, cls = 'thumb') => { if (it?.image_path) return PL.img(it.image_path, cls); if (it?.no_photo) return `<div class="${cls} pl-nopic" title="Shown without a picture">No picture</div>`; const src = window.PLFood?.small?.(window.PLFood.dishPic(it?.name)) || '';
     return src ? `<span class="pl-sample"><img class="${cls}" loading="lazy" alt="" src="${e(src)}"><em>Sample</em></span>` : PL.img(null, cls); };
   PL.hasDishPic = (it) => !!it?.image_path || !!window.PLFood?.DPIC?.has?.(window.PLFood.slugOf(it?.name));   // own upload, or our dish photo for that name
   PL.img = (p, cls = 'thumb') => (p ? `<img class="${cls}" loading="lazy" alt="" src="${API}/api/files/public/${e(p)}">` : `<div class="${cls}" style="display:grid;place-items:center;color:#b9b3a8">${PL.icon('shop', 'width="28" height="28"')}</div>`);
@@ -221,20 +229,21 @@
     PL.$('#nav').classList.toggle('hide', !!r.def.noNav);
     const guestBlock = PL.isGuest() && !guestOk(path);
     const paint = async (first) => {
-      const sig = ++PL.state.sig;
+      const sig = ++PL.state.sig; PL.state.busy = sig;
       try {
         const html = guestBlock ? cfg.guest.prompt(path) : await r.def.render(params);
         if (sig !== PL.state.sig) return;
         if (html !== lastHtml || first) { const keepY = window.scrollY; if (first || r.def.after || !morphView(html)) view.innerHTML = html; lastHtml = html; PL.hydrate(view); r.def.after && r.def.after(view, params); if (!first) window.scrollTo(0, keepY);
           if (first && !soft) { view.classList.remove('pg-in'); void view.offsetWidth; view.classList.add('pg-in'); } }
       } catch (err) { if (first) view.innerHTML = `<div class="state-err">${PL.icon('alert')}<b>Couldn’t load this screen</b><span>${e(err.message)}</span><button class="btn mt" data-act="reload">Try again</button></div>`; }
+      finally { if (PL.state.busy === sig) PL.state.busy = 0; }
     };
     document.body.dataset.route = r.p;
     if (!soft) { lastHtml = ''; view.innerHTML = `<div class="loading" aria-busy="true" aria-label="Loading">${PL.skel(r.def.skel)}</div>`; window.scrollTo(0, 0); }
     await paint(true);
     if (token !== PL.state.rtoken) return;          // superseded while loading: never start a poll for a stale route
     // timed refresh; skipped while hidden, while a dialog is open, or while the user is typing / has typed into a form
-    const tick = () => { const a = document.activeElement; if (document.hidden || modals.length || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && view.contains(a)) || [...view.querySelectorAll('form[data-form] input[type=text],form[data-form] input:not([type])')].some((i) => i.value)) return; paint(false); };
+    const tick = () => { const a = document.activeElement; if (PL.state.busy || document.hidden || modals.length || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && view.contains(a)) || [...view.querySelectorAll('form[data-form] input[type=text],form[data-form] input:not([type])')].some((i) => i.value)) return; paint(false); };
     PL.state.tick = r.def.poll ? tick : null;
     if (r.def.poll && !guestBlock) pollT = setInterval(tick, r.def.poll);
   }
@@ -303,6 +312,22 @@
   const net = () => { let b = PL.$('#netbar'); if (navigator.onLine) { if (b) { b.remove(); PL.toast('Back online', 'ok'); } return; }
     if (!b) { b = document.createElement('div'); b.id = 'netbar'; b.className = 'netbar'; b.setAttribute('role', 'status'); b.innerHTML = `${PL.icon('alert')}<span>You’re offline. We’ll update this screen when you reconnect.</span>`; document.body.append(b); } };
   addEventListener('online', net); addEventListener('offline', net);
+  // weak internet: when something has been loading for more than 7 seconds, say so (the app is still working); it goes away by itself
+  PL.slow = { n: 0, t: null, begin() { this.n++; this.t ||= setTimeout(() => this.show(), 7000); let over = false; return () => { if (over) return; over = true; if (--this.n <= 0) this.clear(); else { clearTimeout(this.t); this.t = setTimeout(() => this.show(), 7000); PL.$('#slowbar')?.remove(); } }; },
+    show() { this.t = null; if (!navigator.onLine || document.hidden || PL.$('#netbar') || PL.$('#slowbar')) return; const b = document.createElement('div'); b.id = 'slowbar'; b.className = 'netbar'; b.setAttribute('role', 'status'); b.innerHTML = '<span>Slow internet. Still loading…</span>'; document.body.append(b); },
+    clear() { this.n = 0; clearTimeout(this.t); this.t = null; PL.$('#slowbar')?.remove(); } };
+  // the map library is large and only some screens show a map: it is loaded when a map is really needed
+  let mapLib = null;
+  PL.needMap = () => (window.L ? Promise.resolve(true) : (mapLib ||= new Promise((ok) => {
+    const c = document.createElement('link'), s = document.createElement('script'); let left = 2; const one = () => { if (!--left) ok(!!window.L); };
+    c.rel = 'stylesheet'; c.href = '/vendor/leaflet/leaflet.css'; c.onload = c.onerror = one; s.src = '/vendor/leaflet/leaflet.js'; s.onload = one; s.onerror = () => { mapLib = null; s.remove(); c.remove(); ok(false); };
+    document.body.append(c, s); })));
+  // Service worker helpers: (1) it showed saved restaurants or menus because the internet was slow, and the new ones are here now;
+  // (2) tell it what this page loaded, so the next opening is quick even when this was the first visit.
+  if ('serviceWorker' in navigator) {
+    let again = null; navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data?.type === 'fresh') { clearTimeout(again); const go = () => (PL.state.busy ? (again = setTimeout(go, 1500)) : PL.state.tick?.()); again = setTimeout(go, 400); } });
+    const keep = () => setTimeout(() => { if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'keep', v: PL.V, urls: [location.pathname, ...performance.getEntriesByType('resource').map((r) => r.name)].filter((u) => u.startsWith('/') || u.startsWith(location.origin)) }); }, 4000);
+    addEventListener('load', keep); navigator.serviceWorker.addEventListener('controllerchange', keep); }
 
   // ---------- notification centre: bell + unread badge + drawer, for every portal ----------
   // Reads the account's own notifications from the server. A toast is shown only for notifications that really arrived
@@ -381,9 +406,10 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v210';
-  // Pages load their scripts from the network first, so a freshly opened page already runs the newest release when the new
-  // service worker takes over a moment later: nothing to do, nothing to show. Only a page left open across a release is old.
+  PL.V = 'pl-static-v211';
+  // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
+  // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
+  // weak internet, is old.
   // It is never reloaded under the user: it updates once the app is in the background (switched away, screen off), unless
   // they are in the middle of something. The small bar is the last resort, for a screen that stays in use for 30 minutes.
   const midTask = () => modals.length > 0 || !!document.querySelector('button.busy, .btn.busy, .u-otp6, [autocomplete="one-time-code"]')
@@ -505,7 +531,7 @@
     try { await PL.post(f.dataset.url, { body }); i.value = ''; PL.chat.reload && await PL.chat.reload(); } catch (x) { PL.toast(x.message, true); } finally { delete f.dataset.busy; i.focus(); } };
 
   // ---------- Admin brand screen: animated Pakka Local identity (CSS only, light on low-end devices, calm with reduced motion) ----------
-  const brandMark = () => `<div class="bm"><span class="bm-ring r1"></span><span class="bm-ring r2"></span><span class="bm-orbit"><i></i></span><div class="bm-card"><img src="/assets/logo.png" alt="Pakka Local"><span class="bm-shine"></span></div></div>`;
+  const brandMark = () => `<div class="bm"><span class="bm-ring r1"></span><span class="bm-ring r2"></span><span class="bm-orbit"><i></i></span><div class="bm-card"><img src="/assets/logo.webp" alt="Pakka Local"><span class="bm-shine"></span></div></div>`;
   const brandRoute = () => `<svg class="br" viewBox="0 0 320 70" aria-hidden="true"><path id="br-p" d="M24 46 C 90 6, 140 64, 200 30 S 280 20, 296 40" fill="none"/><path class="br-dash" d="M24 46 C 90 6, 140 64, 200 30 S 280 20, 296 40" fill="none"/>
       <circle class="br-dot" r="6"><animateMotion dur="3.6s" repeatCount="indefinite" rotate="auto"><mpath href="#br-p"/></animateMotion></circle>
       <g class="br-n" transform="translate(24 46)"><circle r="9"/><text y="24">Kitchen</text></g><g class="br-n" transform="translate(200 30)"><circle r="9"/><text y="-16">Rider</text></g><g class="br-n end" transform="translate(296 40)"><circle r="9"/><text y="24">Door</text></g></svg>`;
@@ -529,8 +555,8 @@
   PL.staffLogin = (root, { title, blurb }) => {
     const pts = { restaurant: [['receipt', 'New orders ring instantly'], ['chef', 'Kitchen status in one tap'], ['wallet', 'Daily earnings and payouts']], rider: [['bike', 'Delivery offers near you'], ['nav', 'One-tap navigation'], ['wallet', 'Earnings paid next day']], admin: [['chart', 'Live orders and revenue'], ['users', 'Approve riders and restaurants'], ['shield', 'Every action is logged']] }[PL.portal] || [];
     if (PL.portal === 'admin') adminLogin(root, { title, blurb });          // the brand screen; Sign in + Forgot password are wired below
-    else root.innerHTML = `<div class="auth"><aside class="auth-art"><img src="/assets/logo.png" alt=""><h2>${e(title)}</h2><ul>${pts.map(([i, t]) => `<li>${PL.icon(i)}<span>${e(t)}</span></li>`).join('')}</ul></aside>
-      <div class="loginbox"><img class="logo" src="/assets/logo.png" alt="Pakka Local"><h1>${e(title)}</h1><p class="mute">${e(blurb)}</p>
+    else root.innerHTML = `<div class="auth"><aside class="auth-art"><img src="/assets/logo.webp" alt=""><h2>${e(title)}</h2><ul>${pts.map(([i, t]) => `<li>${PL.icon(i)}<span>${e(t)}</span></li>`).join('')}</ul></aside>
+      <div class="loginbox"><img class="logo" src="/assets/logo.webp" alt="Pakka Local"><h1>${e(title)}</h1><p class="mute">${e(blurb)}</p>
       <form data-form="login">${PL.portal === 'admin' ? '<label for="lg-p">Username or mobile number</label><div class="field"><input id="lg-p" name="phone" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Username or 98765 43210" required></div>' : '<label for="lg-p">Mobile number</label><div class="field pre"><span>+91</span><input id="lg-p" name="phone" inputmode="tel" autocomplete="username" placeholder="98765 43210" required></div>'}
       <label for="lg-w">Password</label><div class="field"><input id="lg-w" name="password" type="password" autocomplete="current-password" required><button type="button" class="eye" data-act="pw-eye" aria-label="Show password">Show</button></div><div id="mfa" class="hide"><label>Authenticator code</label><input name="totp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code"></div><button class="btn block lg mt" type="submit">Sign in</button></form>
       ${PL.portal === 'admin' ? '<p class="center mt2"><button type="button" class="linkbtn" data-act="adm-forgot">Forgot password?</button></p>' : ''}<p class="small mute mt center">Accounts are created by Pakka Local. Contact the team if you need access.</p></div></div>`;

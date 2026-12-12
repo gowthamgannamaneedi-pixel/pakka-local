@@ -6,7 +6,7 @@
   const e = PL.esc;
   const okIndia = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && lat >= 6 && lat <= 37.5 && lng >= 68 && lng <= 97.5;
   const r6 = (x) => Math.round(x * 1e6) / 1e6;
-  let cfgP = null; const tiles = () => (cfgP = cfgP || PL.api('/api/tracking/config').catch(() => { cfgP = null; return {}; }));
+  let cfgP = null; const tiles = async () => { const [c] = await Promise.all([(cfgP = cfgP || PL.api('/api/tracking/config').catch(() => { cfgP = null; return {}; })), PL.needMap()]); return c; };
   const PIN = '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#e23744" stroke="#fff" stroke-width="1.6"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg>';
   const FIELDS = [['line', 'Street address', 'e.g. 12-1-133, Jaipuri Colony Road', 200], ['building', 'Building / shop name', 'e.g. Laxmi Nilayam, Shop 3', 100], ['area', 'Area / locality', 'e.g. Nagole', 100],
     ['city', 'City', 'e.g. Hyderabad', 60], ['state', 'State', 'e.g. Telangana', 60], ['pin', 'PIN code', '6 digits', 6]];

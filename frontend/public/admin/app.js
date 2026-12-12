@@ -422,7 +422,7 @@
   // per-km charge for GPS addresses (empty = off, fixed charge used); minimum charge and maximum distance are optional
   // map of the service area: centre, the radius circle, and every place (green inside, grey outside)
   let areaMap = null;
-  const drawAreaMap = async () => { const el = document.getElementById('area-map'); if (!el || !window.L) return; if (el.dataset.done) return; el.dataset.done = '1';
+  const drawAreaMap = async () => { const el = document.getElementById('area-map'); if (!el || el.dataset.done) return; el.dataset.done = '1'; if (!(await PL.needMap())) return;
     const c = await PL.api('/api/tracking/config').catch(() => ({})); if (!c.tile_url) { el.innerHTML = '<div class="empty small">Map tiles are not set up on this server.</div>'; return; }
     const lat = Number(el.dataset.lat), lng = Number(el.dataset.lng), km = Number(el.dataset.km); if (areaMap) { try { areaMap.remove(); } catch {} }
     areaMap = L.map(el, { zoomControl: true, scrollWheelZoom: false }).setView([lat, lng], 11); L.tileLayer(c.tile_url, { maxZoom: 19, attribution: c.attribution }).addTo(areaMap);
@@ -759,7 +759,7 @@
   async function verifyGate() { let v; try { v = await A('/me/verification'); } catch { return; } if (!v.required || (v.email_verified && v.phone_verified)) return document.getElementById('vg')?.remove();
     PL.stopAll?.(); let el = document.getElementById('vg'); if (!el) { el = document.createElement('div'); el.id = 'vg'; el.className = 'vg'; document.body.append(el); }
     const step = (n, done, title, body) => `<div class="vg-step ${done ? 'done' : ''}"><div class="vg-n">${done ? '✓' : n}</div><div class="grow"><b>${title}</b>${done ? '<div class="small mute">Verified</div>' : body}</div></div>`;
-    el.innerHTML = `<div class="vg-box"><img src="/assets/logo.png" alt="" class="vg-logo"><h2>Verify your admin account</h2><p class="small mute">For security, every admin verifies their e-mail and mobile number once. It takes a minute.</p>
+    el.innerHTML = `<div class="vg-box"><img src="/assets/logo.webp" alt="" class="vg-logo"><h2>Verify your admin account</h2><p class="small mute">For security, every admin verifies their e-mail and mobile number once. It takes a minute.</p>
       ${step(1, v.email_verified, 'E-mail', `<form data-form="vg-email" class="mt2"><input name="email" type="email" required maxlength="120" value="${e(v.email || '')}" placeholder="name@example.com"><button class="btn sm mt2" type="submit">Send code</button></form>
         <form data-form="vg-email-code" class="mt2 ${S.vgEmailSent ? '' : 'hide'}"><input name="code" inputmode="numeric" maxlength="6" placeholder="6-digit code from the e-mail" autocomplete="one-time-code"><button class="btn sm mt2" type="submit">Verify e-mail</button></form>`)}
       ${step(2, v.phone_verified, `Mobile number ${e(v.phone)}`, `<div class="row mt2" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="vg-sms">Send SMS code</button></div>

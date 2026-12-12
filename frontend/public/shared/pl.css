@@ -1,3 +1,10 @@
+/* our own copy of the fonts (they came from Google before): one connection less, kept on the phone, never blocks the screen */
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(/assets/fonts/dm-sans-v17-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20B8,U+20BA-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(/assets/fonts/dm-sans-v17-rupee.woff2) format('woff2');unicode-range:U+20B9}
+@font-face{font-family:'DM Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(/assets/fonts/dm-sans-v17-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Manrope';font-style:normal;font-weight:700 800;font-display:swap;src:url(/assets/fonts/manrope-v23-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20B8,U+20BA-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Manrope';font-style:normal;font-weight:700 800;font-display:swap;src:url(/assets/fonts/manrope-v23-rupee.woff2) format('woff2');unicode-range:U+20B9}
+@font-face{font-family:'Manrope';font-style:normal;font-weight:700 800;font-display:swap;src:url(/assets/fonts/manrope-v23-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* ==========================================================================================
    Pakka Local design system v4: one stylesheet for all four portals.
    White surfaces, near-black type, one AA-safe orange for actions and prices, green only for success/ratings.
@@ -146,7 +153,7 @@ main{max-width:760px;margin:0 auto;padding:16px}
   body.p-admin .top .title,body.p-restaurant .top .title,body.p-rider .top .title{font-size:1.3rem}
   body.p-admin main,body.p-restaurant main,body.p-rider main{max-width:1180px;padding:12px 24px 24px}
   body.p-admin .bottom,body.p-restaurant .bottom,body.p-rider .bottom{top:0;bottom:0;right:auto;width:var(--side-w);flex-direction:column;justify-content:flex-start;gap:2px;padding:84px 12px 12px;background:#fff;box-shadow:1px 0 0 var(--line)}
-  body.p-admin .bottom:before,body.p-restaurant .bottom:before,body.p-rider .bottom:before{content:'';position:absolute;top:18px;left:20px;width:124px;height:46px;background:url(/assets/logo.png) left center/contain no-repeat}
+  body.p-admin .bottom:before,body.p-restaurant .bottom:before,body.p-rider .bottom:before{content:'';position:absolute;top:18px;left:20px;width:124px;height:46px;background:url(/assets/logo.webp) left center/contain no-repeat}
   body.p-admin .bottom button,body.p-restaurant .bottom button,body.p-rider .bottom button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;font-size:.9rem;font-weight:600;color:var(--sub)}
   body.p-admin .bottom button svg,body.p-restaurant .bottom button svg,body.p-rider .bottom button svg{padding:0;width:20px;height:20px;background:none!important}
   body.p-admin .bottom button.on,body.p-restaurant .bottom button.on,body.p-rider .bottom button.on{background:var(--brand-l);color:var(--brand-d);font-weight:800}
@@ -242,7 +249,7 @@ main{max-width:760px;margin:0 auto;padding:16px}
   .loginbox{align-self:center;padding:40px}.loginbox img.logo{display:none}}
 .splash{position:fixed;inset:0;z-index:100;background:#fff;display:grid;place-items:center;transition:opacity .4s}.splash.out{opacity:0;pointer-events:none}.splash img{width:min(56vw,240px);animation:pop .7s var(--spring)}
 .splash .bar{position:absolute;bottom:18vh;width:90px;height:4px;border-radius:9px;background:var(--line);overflow:hidden}.splash .bar:after{content:'';display:block;width:40%;height:100%;background:var(--brand);border-radius:9px;animation:slide 1s infinite var(--ease)}
-.welcome{position:fixed;inset:0;background:#fdf6e8 url(/assets/welcome-wallpaper.jpg) center/cover no-repeat;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 24px 11dvh;text-align:center}
+.welcome{position:fixed;inset:0;background:#fdf6e8 url(/assets/welcome-wallpaper.webp) center/cover no-repeat;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 24px 11dvh;text-align:center}
 .welcome h1,.welcome p,.welcome .btn{animation:rise .7s both var(--ease)}.welcome h1{color:var(--ink);font-size:1.45rem;margin-bottom:4px;animation-delay:.05s}.welcome p{animation-delay:.15s;color:#4a3a2a;margin-bottom:18px;max-width:340px}
 .welcome .btn{animation-delay:.3s;width:min(86vw,360px);min-height:54px;font-size:1.05rem;box-shadow:0 10px 24px rgba(208,69,11,.35)}
 

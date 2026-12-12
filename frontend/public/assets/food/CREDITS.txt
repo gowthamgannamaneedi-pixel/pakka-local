@@ -1,6 +1,6 @@
 Photo credits (free-licence photos used as sample dish pictures)
 
-dish/mushroom-biryani-single.jpg, -handi.jpg, -family.jpg, -jumbo.jpg
+dish/mushroom-biryani-single.webp, -handi.jpg, -family.jpg, -jumbo.jpg
   "Dished out Mushroom Biryani" by 31Sweety1990, Wikimedia Commons,
   https://commons.wikimedia.org/wiki/File:Dished_out_Mushroom_Biryani.jpg
   Licence: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
@@ -14,110 +14,110 @@ Restaurant cover photo, Anupama (uploaded as the restaurant photo)
 
 Eat & Treat sample dish pictures and Mushroom Biryani (single, family, jumbo); each cropped to 4:3 and resized.
 Sources: Wikimedia Commons (title starts with "File:") or Openverse (link given). Licences as listed.
-dish/biscuit-waffle-milk-chocolate.jpg: "Stroopwafels 01.jpg" by Takeaway, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Stroopwafels_01.jpg
-dish/boneless-chicken-strips.jpg: "Crispy Chicken Strips - FotoosVanRobin.jpg" by FotoosVanRobin from Netherlands, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Crispy_Chicken_Strips_-_FotoosVanRobin.jpg
-dish/boneless-combo-10-nuggets-5-strips-10-popcorn-fries-200ml-drink.jpg: "Signature Louisiana Chicken, Tenders, Fries, and Garlic Mayo dip" by Andy Li, CC0 1.0, https://commons.wikimedia.org/w/index.php?curid=130123165
-dish/broast-chicken-10-pcs.jpg: "Fried-Chicken-Set.jpg" by Evan-Amos, CC0, https://commons.wikimedia.org/wiki/File:Fried-Chicken-Set.jpg
-dish/broast-chicken-2-pcs.jpg: "Chicken Broast.JPG" by Miansari66, Public domain, https://commons.wikimedia.org/wiki/File:Chicken_Broast.JPG
-dish/chicken-nuggets-10-pcs.jpg: "Chicken nuggets on a plate.jpg" by Jiafei Slay Queen, CC0, https://commons.wikimedia.org/wiki/File:Chicken_nuggets_on_a_plate.jpg
-dish/chicken-nuggets-6-pcs.jpg: "Impossible chicken nuggets 2.jpg" by Mx. Granger, CC0, https://commons.wikimedia.org/wiki/File:Impossible_chicken_nuggets_2.jpg
-dish/chicken-strips-combo-5-strips-fries-200-ml-cold-drink.jpg: "Chicken tenders and french fries - June 2023 - Sarah Stierch.jpg" by Missvain, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Chicken_tenders_and_french_fries_-_June_2023_-_Sarah_Stierch.jpg
-dish/crispy-chicken-cheese-wrap.jpg: "Grilled Chicken Wrap, Steel Magnolias, Valdosta.JPG" by Michael Rivera, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Grilled_Chicken_Wrap,_Steel_Magnolias,_Valdosta.JPG
-dish/fish-nuggets-5-pcs.jpg: "Fishfinger classic frozen 1.jpg" by Superbass, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Fishfinger_classic_frozen_1.jpg
-dish/fish-wrap.jpg: "Albacore tuna rice wrap (7000531264).jpg" by Jen Arrr, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Albacore_tuna_rice_wrap_(7000531264).jpg
-dish/guava-milkshake.jpg: "Guava juice (3110765359).jpg" by Eugene Peretz from Northampton, MA, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Guava_juice_(3110765359).jpg
-dish/mushroom-biryani-family.jpg: "Vegetable Biryani IMG 001.jpg" by Phadke09, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Vegetable_Biryani_IMG_001.jpg
-dish/mushroom-biryani-jumbo.jpg: "Mushroom Biryani and Veg Kolhapuri at Mayuri, JP Nagar, Bangalore (2025-09-20).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mushroom_Biryani_and_Veg_Kolhapuri_at_Mayuri,_JP_Nagar,_Bangalore_(2025-09-20).jpg
-dish/mushroom-biryani-single.jpg: "Mushroom Biryani.JPG" by Mohsinkt, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mushroom_Biryani.JPG
-dish/oreo-shake.jpg: "Oreo Milkshake Recipe - A Kids Dessert Recipe By Sonia Goyal.jpg" by Sonia Goyal Jaipur, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Oreo_Milkshake_Recipe_-_A_Kids_Dessert_Recipe_By_Sonia_Goyal.jpg
-dish/pomegranate-mocktail.jpg: "Pomegranate Juice (2019).jpg" by Augustus Binu : flickr, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Pomegranate_Juice_(2019).jpg
-dish/strawberry-mocktail.jpg: "Milkshake beverage strawberry drink-1021027.jpg" by Jakub Kapušňák, CC0, https://commons.wikimedia.org/wiki/File:Milkshake_beverage_strawberry_drink-1021027.jpg
-dish/three-layer-waffle-cake-birthday-anniversary-special.jpg: "Chocolate birthday cake.jpg" by Ruth Hartnup from Vancouver, Canada, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Chocolate_birthday_cake.jpg
-dish/waffle-red-velvet.jpg: "Red velvet waffle (2026) 01.jpg" by Gpkp, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Red_velvet_waffle_(2026)_01.jpg
-dish/kaju-biryani-jumbo.jpg: "Kashmiri pulao (cropped)" by Nithyasrm, BY-SA 4.0, https://commons.wikimedia.org/w/index.php?curid=108454409
-dish/black-currant-mocktail.jpg: "Girl having healthy purple smoothie" by unknown, CC0 1.0, https://www.rawpixel.com/image/5975052/girl-having-healthy-purple-smoothie
-dish/butterscotch-milkshake.jpg: "Cadbury caramel milkshake #Nom" by squeezeomatic, CC BY 2.0, https://www.flickr.com/photos/82437626@N00/8385277668
-dish/chicken-cheese-burger.jpg: "KO Pies chicken schnitzel burger" by dalecruse, CC BY 2.0, https://www.flickr.com/photos/91873384@N04/8903633214
-dish/chicken-nuggets-wrap.jpg: "vegetarian buffalo chicken wrap" by Thriving Vegetarian, CC BY 2.0, https://www.flickr.com/photos/90155432@N02/8462205332
-dish/chicken-popcorn.jpg: "Chicken karaage 003" by Ocdp, CC0 1.0, https://commons.wikimedia.org/w/index.php?curid=91951455
-dish/fish-nuggets-10-pcs.jpg: "Fish sticks" by BrokenSphere, CC BY-SA 3.0, https://commons.wikimedia.org/w/index.php?curid=3596016
-dish/jeera-masala-mocktail.jpg: "حلبسه" by Gamal Abu EL-ezz, CC BY-SA 3.0, https://commons.wikimedia.org/w/index.php?curid=23733177
-dish/cheesy-fries.jpg: "File:Shake shack cheese fries.jpg" by Krista, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Shake_shack_cheese_fries.jpg
-dish/litchi-milkshake.jpg: "File:Lychee cocktail.jpg" by slgckgc, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Lychee_cocktail.jpg
-dish/mac-cheese-loaded-fries.jpg: "File:Macaroni and cheese (2) (cropped).jpg" by Sumeet Jain from San Francisco, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Macaroni_and_cheese_(2)_(cropped).jpg
-dish/paneer-grilled-sandwich.jpg: "File:Veg Sandwich 3.jpg" by Ganesh Mohan T, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Veg_Sandwich_3.jpg
-dish/peri-peri-fries.jpg: "File:Spicy Fries Basket.jpg" by Michelle Martin, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Spicy_Fries_Basket.jpg
-dish/biscuit-waffle-hazelnut.jpg: "File:Gaufre au nutella.jpg" by Marianne Casamance, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Gaufre_au_nutella.jpg
-dish/sandwich-waffle-red-velvet.jpg: "File:Cookie Dough Waffle.jpg" by Mark5m1th21, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cookie_Dough_Waffle.jpg
-dish/bowl-cake-dark-chocolate.jpg: "Plated Chocolate Lava Cake Dessert Coral Reef Restaurant Living Seas Epcot Center" by mrkathika, CC BY-SA 2.0, https://www.flickr.com/photos/23842402@N07/2541178187
-dish/bowl-cake-white-chocolate.jpg: "Almond Cheesecake" by scubadive67, CC BY 2.0, https://www.flickr.com/photos/71217725@N00/1905665
-dish/banana-milkshake.jpg: "Banana Smoothie" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5970856/banana-smoothie
-dish/biscuit-waffle-dark-chocolate.jpg: "Waffle snack milk" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5926017/photo-image-public-domain-food-milk
-dish/biscuit-waffle-red-velvet.jpg: "A white square dish holds four golden-brown waffles cut into triangular pieces. Each waffle is topped with bright red strawberry slices and garnished with a small mint leaf. A couple of whole strawberries sit alongside the waffles, adding a pop of color." by diegolopez97, CC0 1.0, https://wordpress.org/photos/photo/2326a56862/
-dish/biscuit-waffle-white-chocolate.jpg: "Free waffles slice banana, strawberry" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5917008/image-public-domain-wood-fruits
-dish/blackcurrant-milkshake.jpg: "Free berries smoothie image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5916692/image-background-public-domain-pink
-dish/blue-curacao-mocktail.jpg: "Three colorful drinks on a table: two blue cocktails and a yellow lemonade." by Varsha Singh, CC0 1.0, https://wordpress.org/photos/photo/51865c1c54/
-dish/bowl-cake-hazelnut.jpg: "Free chocolate pudding cake image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5923233/photo-image-background-public-domain-food
-dish/bowl-cake-milk-chocolate.jpg: "Chocolate walnut brownie topped with vanilla ice cream and chocolate sauce on a dark plate." by Akshat Bordia, CC0 1.0, https://wordpress.org/photos/photo/4186ac0a6a/
-dish/broasted-chicken-combo-5-pc-chicken-5-nuggets-fries-dips-200ml-drink.jpg: "A white plate holds a serving of golden, crispy French fries, fried chicken, and a side of fresh coleslaw. A silver fork, folded napkin, and a bottle of ketchup rest on the wooden table beside the meal." by Mohammed Kateregga, CC0 1.0, https://wordpress.org/photos/photo/78669d4b81/
-dish/broast-chicken-5-pcs.jpg: "Caramel Peanuts" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5970207/caramel-peanuts
-dish/nuggets-combo-6-nuggets-fries-200-ml-cold-drink.jpg: "nuggets-combo-6-nuggets-fries-200-ml-cold-drink" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5944099/free-public-domain-cc0-photo
-dish/chicken-burger.jpg: "Chicken burger, garnished with cheese, red onion and lettuce. Buns sprinkled with black and white sesame seeds, presented ready to eat." by Shipon Karmakar, CC0 1.0, https://wordpress.org/photos/photo/31865c7d75/
-dish/zinger-burger.jpg: "Hot chicken sandwich with cheddar mashed potatoes" by ChrisEdwardsCE, CC0 1.0, https://wordpress.org/photos/photo/24632a8e3f/
-dish/veg-burger.jpg: "Veggie burger served white plate" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/11524474/photo-image-burger-public-domain-tomatoes
-dish/chicken-corn-cheese-sandwich.jpg: "Grilled cheese sandwich cut 3" by U.S. Department of Agriculture, CC0 1.0, https://www.rawpixel.com/image/8734974/photo-image-public-domain-food
-dish/chicken-grilled-sandwich.jpg: "A freshly grilled chicken sandwich, cut into triangular pieces and served with a creamy white dipping sauce on a black plate. Golden grill marks give it an appetizing look. Captured in Ramanattukara, Kozhikode, Kerala." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/1526afdee2/
-dish/chicken-sandwich.jpg: "Breaded chicken sandwich with lettuce, tomato, and creamy sauce on a wooden board." by Swetha B Chandran, CC0 1.0, https://wordpress.org/photos/photo/4606abe58d/
-dish/veg-grill-sandwich.jpg: "A plate of grilled sandwich triangles served with crispy French fries. The golden toast and colorful filling make the dish look tasty and inviting, photographed in Mavoor Road, Kozhikode." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/67369a88d9/
-dish/wrap-combo.jpg: "A mixed beef and chicken shawarma cut in half and served with French fries, accompanied by two dipping sauces on a white square plate." by Joan Namunina, CC0 1.0, https://wordpress.org/photos/photo/8636a6d0de/
-dish/crispy-chicken-wrap.jpg: "A close-up of a sliced wrap filled with grilled chicken, beef, corn, lettuce, and other ingredients, placed on a tray with a napkin. A bottle of sauce is in the background." by Nilo Velez, CC0 1.0, https://wordpress.org/photos/photo/400678ba11/
-dish/chicken-salad.jpg: "A vibrant salad served on a dark blue plate, featuring grilled chicken slices, avocado pieces, fresh lettuce, and tomato wedges" by Fatima, CC0 1.0, https://wordpress.org/photos/photo/797677786b/
-dish/veg-salad.jpg: "Free healthy vegetable salad platter" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5927565/photo-image-public-domain-green-food
-dish/choco-chips-shake.jpg: "Free chocolate drink glass image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5923184/photo-image-public-domain-food-free
-dish/kitkat-shake.jpg: "Fruity smoothie, refreshing drink" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6026362/photo-image-public-domain-bubble-chocolate
-dish/dry-fruit-shake.jpg: "dry-fruit-shake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5943794/free-public-domain-cc0-photo
-dish/fish-fingers-combo-10-fish-fingers-fries-cold-drink.jpg: "Fish and chips" by Nile Flores, CC0 1.0, https://wordpress.org/photos/photo/53664b70b2/
-dish/french-fries.jpg: "French Fries & Ketchup" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6042438/photo-image-public-domain-hand-person
-dish/loaded-fries.jpg: "A loaded bowl of French fries topped with juicy chicken, creamy cheese sauce, and spicy dressing—street food delight from Kozhikode, Kerala." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/204688a873/
-dish/kiwi-milkshake.jpg: "Free kiwi smoothie image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5922050/photo-image-background-public-domain-fruit
-dish/green-apple-mocktail.jpg: "green-apple-mocktail" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5942704/free-public-domain-cc0-photo
-dish/mango-milkshake.jpg: "mango-milkshake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5946294/free-public-domain-cc0-photo
-dish/mint-mojito.jpg: "Free mojito cocktail lime slice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5927948/photo-image-public-domain-green-tropical
-dish/orange-mocktail.jpg: "Orange drink with ice, orange slice, and straw on a white table. Blue sky, shaded structures, and ocean in background." by Anne-Mieke Bovelett, CC0 1.0, https://wordpress.org/photos/photo/5836a6727f/
-dish/orange-milkshake.jpg: "Glasses orange juice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6028274/photo-image-public-domain-summer-orange
-dish/pancake-dark-chocolate.jpg: "Homemade Pancakes with chocolate syrup served on a white ceramic plate." by Swetha B Chandran, CC0 1.0, https://wordpress.org/photos/photo/10365be772/
-dish/pancake-milk-chocolate.jpg: "Free vegan chocolate pancake image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5903281/photo-image-public-domain-table-food
-dish/pancake-white-chocolate.jpg: "Free pancake strawberries and ice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5903511/photo-image-public-domain-fruit-table
-dish/pancake-hazelnut.jpg: "Stack pancakes berries syrup" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3304276/free-photo-image-blueberry-blur-background-bokeh
-dish/sandwich-waffle-dark-chocolate.jpg: "Girl eating chocolate waffle breakfast" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5974817/photo-image-public-domain-hands-wood
-dish/sandwich-waffle-milk-chocolate.jpg: "Breakfast Waffles" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5969003/breakfast-waffles
-dish/sandwich-waffle-white-chocolate.jpg: "Homemade blueberry and banana waffles" by Jakub Kapusnak, CC0 1.0, https://www.rawpixel.com/image/447749/free-photo-image-banana-blueberry-breakfast
-dish/sandwich-waffle-hazelnut.jpg: "Closeup of banana waffle" by Jakub Kapusnak, CC0 1.0, https://www.rawpixel.com/image/447643/free-photo-image-food-banana-breakfast
-dish/strawberry-milkshake.jpg: "Strawberry mint milkshake" by Jakub Kapusnak, CC0 1.0, https://www.rawpixel.com/image/447636/free-photo-image-strawberries-milkshake-milk
-dish/waffle-cake-dark-chocolate.jpg: "A slice of chocolate layer cake on a white plate." by Ketan Niruke, CC0 1.0, https://wordpress.org/photos/photo/47467cfdb2/
-dish/waffle-cake-milk-chocolate.jpg: "Tiramisu dessert at an Italian restaurant" by ChrisEdwardsCE, CC0 1.0, https://wordpress.org/photos/photo/514632a8d0/
-dish/waffle-cake-red-velvet.jpg: "Free red velvet cake image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5921615/photo-image-public-domain-red-food
-dish/waffle-cake-white-chocolate.jpg: "Free chocolate cake slice image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5916247/image-public-domain-food-chocolate
-dish/waffle-cake-hazelnut.jpg: "A rich slice of carrot cake with chocolate and nuts, captured in Kozhikode." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/152687292b/
-dish/waffle-hazelnut.jpg: "Original public domain image Wikimedia" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3290079/free-photo-image-waffle-maker-table-cloth-checked-blur-background
-dish/waffle-milk-chocolate.jpg: "waffle-milk-chocolate" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5960391/free-public-domain-cc0-photo
-dish/waffle-white-chocolate.jpg: "Round waffles whipped cream, strawberries" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3283132/free-photo-image-waffle-snack-brunch-food
-dish/waffle-dark-chocolate.jpg: "Delicious waffle with chocolate drizzle" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5969002/waffles
-dish/water-melon-mocktail.jpg: "Watermelon Fruit Juice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5970529/watermelon-fruit-juice
-dish/dark-chocolate-bowl.jpg: "Dark chocolate mousse served in white ceramic dish" by pjagdishwala, CC0 1.0, https://wordpress.org/photos/photo/71963eefca/
-dish/classic-chocolate-bowl.jpg: "classic-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5963511/free-public-domain-cc0-photo
-dish/oreo-chocolate-bowl.jpg: "Mason jar sweet dessert oreo" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3302395/free-photo-image-money-chocolate-beverage
-dish/kitkat-chocolate-bowl.jpg: "Two glass cups of ice cream, one pale green and one white with sprinkles, topped with chocolate and wafer rolls. #Wordpresscommunity" by Susmita Kamal, CC0 1.0, https://wordpress.org/photos/photo/7646ac9a8a/
-dish/triple-chocolate-bowl.jpg: "Free sweet chocolate sundae image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5905973/photo-image-public-domain-green-ice
-dish/dark-white-chocolate-bowl.jpg: "dark-white-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5940184/free-public-domain-cc0-photo
-dish/white-chocolate-bowl.jpg: "white-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5973420/free-public-domain-cc0-photo
-dish/biscoff-chocolate-bowl.jpg: "biscoff-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5958330/free-public-domain-cc0-photo
-dish/kunafa-chocolate-bowl.jpg: "A folded, triangular chocolate crêpe, dusted with powdered sugar and sprinkled with chopped pistachios. The crêpe is presented on a white, square plate. Captured from a restaurant in Turin, Italy." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/69667d7ab1/
-dish/nutella-chocolate-bowl.jpg: "nutella-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5961959/free-public-domain-cc0-photo
-dish/ferrero-rocher-bowl.jpg: "Free chocolate truffles image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5905831/photo-image-background-public-domain-black
-dish/banana-chocolate-bowl.jpg: "Free banana split dessert image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5913643/image-public-domain-fruit-food
-dish/strawberry-chocolate-bowl.jpg: "Strawberry cupcake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6083955/strawberry-cupcake
-dish/strawberry-banana-chocolate-bowl.jpg: "Free healthy smoothie bowl fruits" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5917223/image-public-domain-hand-green
+dish/biscuit-waffle-milk-chocolate.webp: "Stroopwafels 01.jpg" by Takeaway, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Stroopwafels_01.jpg
+dish/boneless-chicken-strips.webp: "Crispy Chicken Strips - FotoosVanRobin.jpg" by FotoosVanRobin from Netherlands, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Crispy_Chicken_Strips_-_FotoosVanRobin.jpg
+dish/boneless-combo-10-nuggets-5-strips-10-popcorn-fries-200ml-drink.webp: "Signature Louisiana Chicken, Tenders, Fries, and Garlic Mayo dip" by Andy Li, CC0 1.0, https://commons.wikimedia.org/w/index.php?curid=130123165
+dish/broast-chicken-10-pcs.webp: "Fried-Chicken-Set.jpg" by Evan-Amos, CC0, https://commons.wikimedia.org/wiki/File:Fried-Chicken-Set.jpg
+dish/broast-chicken-2-pcs.webp: "Chicken Broast.JPG" by Miansari66, Public domain, https://commons.wikimedia.org/wiki/File:Chicken_Broast.JPG
+dish/chicken-nuggets-10-pcs.webp: "Chicken nuggets on a plate.jpg" by Jiafei Slay Queen, CC0, https://commons.wikimedia.org/wiki/File:Chicken_nuggets_on_a_plate.jpg
+dish/chicken-nuggets-6-pcs.webp: "Impossible chicken nuggets 2.jpg" by Mx. Granger, CC0, https://commons.wikimedia.org/wiki/File:Impossible_chicken_nuggets_2.jpg
+dish/chicken-strips-combo-5-strips-fries-200-ml-cold-drink.webp: "Chicken tenders and french fries - June 2023 - Sarah Stierch.jpg" by Missvain, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Chicken_tenders_and_french_fries_-_June_2023_-_Sarah_Stierch.jpg
+dish/crispy-chicken-cheese-wrap.webp: "Grilled Chicken Wrap, Steel Magnolias, Valdosta.JPG" by Michael Rivera, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Grilled_Chicken_Wrap,_Steel_Magnolias,_Valdosta.JPG
+dish/fish-nuggets-5-pcs.webp: "Fishfinger classic frozen 1.jpg" by Superbass, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Fishfinger_classic_frozen_1.jpg
+dish/fish-wrap.webp: "Albacore tuna rice wrap (7000531264).jpg" by Jen Arrr, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Albacore_tuna_rice_wrap_(7000531264).jpg
+dish/guava-milkshake.webp: "Guava juice (3110765359).jpg" by Eugene Peretz from Northampton, MA, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Guava_juice_(3110765359).jpg
+dish/mushroom-biryani-family.webp: "Vegetable Biryani IMG 001.jpg" by Phadke09, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Vegetable_Biryani_IMG_001.jpg
+dish/mushroom-biryani-jumbo.webp: "Mushroom Biryani and Veg Kolhapuri at Mayuri, JP Nagar, Bangalore (2025-09-20).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mushroom_Biryani_and_Veg_Kolhapuri_at_Mayuri,_JP_Nagar,_Bangalore_(2025-09-20).jpg
+dish/mushroom-biryani-single.webp: "Mushroom Biryani.JPG" by Mohsinkt, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mushroom_Biryani.JPG
+dish/oreo-shake.webp: "Oreo Milkshake Recipe - A Kids Dessert Recipe By Sonia Goyal.jpg" by Sonia Goyal Jaipur, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Oreo_Milkshake_Recipe_-_A_Kids_Dessert_Recipe_By_Sonia_Goyal.jpg
+dish/pomegranate-mocktail.webp: "Pomegranate Juice (2019).jpg" by Augustus Binu : flickr, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Pomegranate_Juice_(2019).jpg
+dish/strawberry-mocktail.webp: "Milkshake beverage strawberry drink-1021027.jpg" by Jakub Kapušňák, CC0, https://commons.wikimedia.org/wiki/File:Milkshake_beverage_strawberry_drink-1021027.jpg
+dish/three-layer-waffle-cake-birthday-anniversary-special.webp: "Chocolate birthday cake.jpg" by Ruth Hartnup from Vancouver, Canada, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Chocolate_birthday_cake.jpg
+dish/waffle-red-velvet.webp: "Red velvet waffle (2026) 01.jpg" by Gpkp, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Red_velvet_waffle_(2026)_01.jpg
+dish/kaju-biryani-jumbo.webp: "Kashmiri pulao (cropped)" by Nithyasrm, BY-SA 4.0, https://commons.wikimedia.org/w/index.php?curid=108454409
+dish/black-currant-mocktail.webp: "Girl having healthy purple smoothie" by unknown, CC0 1.0, https://www.rawpixel.com/image/5975052/girl-having-healthy-purple-smoothie
+dish/butterscotch-milkshake.webp: "Cadbury caramel milkshake #Nom" by squeezeomatic, CC BY 2.0, https://www.flickr.com/photos/82437626@N00/8385277668
+dish/chicken-cheese-burger.webp: "KO Pies chicken schnitzel burger" by dalecruse, CC BY 2.0, https://www.flickr.com/photos/91873384@N04/8903633214
+dish/chicken-nuggets-wrap.webp: "vegetarian buffalo chicken wrap" by Thriving Vegetarian, CC BY 2.0, https://www.flickr.com/photos/90155432@N02/8462205332
+dish/chicken-popcorn.webp: "Chicken karaage 003" by Ocdp, CC0 1.0, https://commons.wikimedia.org/w/index.php?curid=91951455
+dish/fish-nuggets-10-pcs.webp: "Fish sticks" by BrokenSphere, CC BY-SA 3.0, https://commons.wikimedia.org/w/index.php?curid=3596016
+dish/jeera-masala-mocktail.webp: "حلبسه" by Gamal Abu EL-ezz, CC BY-SA 3.0, https://commons.wikimedia.org/w/index.php?curid=23733177
+dish/cheesy-fries.webp: "File:Shake shack cheese fries.jpg" by Krista, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Shake_shack_cheese_fries.jpg
+dish/litchi-milkshake.webp: "File:Lychee cocktail.jpg" by slgckgc, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Lychee_cocktail.jpg
+dish/mac-cheese-loaded-fries.webp: "File:Macaroni and cheese (2) (cropped).jpg" by Sumeet Jain from San Francisco, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Macaroni_and_cheese_(2)_(cropped).jpg
+dish/paneer-grilled-sandwich.webp: "File:Veg Sandwich 3.jpg" by Ganesh Mohan T, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Veg_Sandwich_3.jpg
+dish/peri-peri-fries.webp: "File:Spicy Fries Basket.jpg" by Michelle Martin, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Spicy_Fries_Basket.jpg
+dish/biscuit-waffle-hazelnut.webp: "File:Gaufre au nutella.jpg" by Marianne Casamance, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Gaufre_au_nutella.jpg
+dish/sandwich-waffle-red-velvet.webp: "File:Cookie Dough Waffle.jpg" by Mark5m1th21, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cookie_Dough_Waffle.jpg
+dish/bowl-cake-dark-chocolate.webp: "Plated Chocolate Lava Cake Dessert Coral Reef Restaurant Living Seas Epcot Center" by mrkathika, CC BY-SA 2.0, https://www.flickr.com/photos/23842402@N07/2541178187
+dish/bowl-cake-white-chocolate.webp: "Almond Cheesecake" by scubadive67, CC BY 2.0, https://www.flickr.com/photos/71217725@N00/1905665
+dish/banana-milkshake.webp: "Banana Smoothie" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5970856/banana-smoothie
+dish/biscuit-waffle-dark-chocolate.webp: "Waffle snack milk" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5926017/photo-image-public-domain-food-milk
+dish/biscuit-waffle-red-velvet.webp: "A white square dish holds four golden-brown waffles cut into triangular pieces. Each waffle is topped with bright red strawberry slices and garnished with a small mint leaf. A couple of whole strawberries sit alongside the waffles, adding a pop of color." by diegolopez97, CC0 1.0, https://wordpress.org/photos/photo/2326a56862/
+dish/biscuit-waffle-white-chocolate.webp: "Free waffles slice banana, strawberry" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5917008/image-public-domain-wood-fruits
+dish/blackcurrant-milkshake.webp: "Free berries smoothie image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5916692/image-background-public-domain-pink
+dish/blue-curacao-mocktail.webp: "Three colorful drinks on a table: two blue cocktails and a yellow lemonade." by Varsha Singh, CC0 1.0, https://wordpress.org/photos/photo/51865c1c54/
+dish/bowl-cake-hazelnut.webp: "Free chocolate pudding cake image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5923233/photo-image-background-public-domain-food
+dish/bowl-cake-milk-chocolate.webp: "Chocolate walnut brownie topped with vanilla ice cream and chocolate sauce on a dark plate." by Akshat Bordia, CC0 1.0, https://wordpress.org/photos/photo/4186ac0a6a/
+dish/broasted-chicken-combo-5-pc-chicken-5-nuggets-fries-dips-200ml-drink.webp: "A white plate holds a serving of golden, crispy French fries, fried chicken, and a side of fresh coleslaw. A silver fork, folded napkin, and a bottle of ketchup rest on the wooden table beside the meal." by Mohammed Kateregga, CC0 1.0, https://wordpress.org/photos/photo/78669d4b81/
+dish/broast-chicken-5-pcs.webp: "Caramel Peanuts" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5970207/caramel-peanuts
+dish/nuggets-combo-6-nuggets-fries-200-ml-cold-drink.webp: "nuggets-combo-6-nuggets-fries-200-ml-cold-drink" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5944099/free-public-domain-cc0-photo
+dish/chicken-burger.webp: "Chicken burger, garnished with cheese, red onion and lettuce. Buns sprinkled with black and white sesame seeds, presented ready to eat." by Shipon Karmakar, CC0 1.0, https://wordpress.org/photos/photo/31865c7d75/
+dish/zinger-burger.webp: "Hot chicken sandwich with cheddar mashed potatoes" by ChrisEdwardsCE, CC0 1.0, https://wordpress.org/photos/photo/24632a8e3f/
+dish/veg-burger.webp: "Veggie burger served white plate" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/11524474/photo-image-burger-public-domain-tomatoes
+dish/chicken-corn-cheese-sandwich.webp: "Grilled cheese sandwich cut 3" by U.S. Department of Agriculture, CC0 1.0, https://www.rawpixel.com/image/8734974/photo-image-public-domain-food
+dish/chicken-grilled-sandwich.webp: "A freshly grilled chicken sandwich, cut into triangular pieces and served with a creamy white dipping sauce on a black plate. Golden grill marks give it an appetizing look. Captured in Ramanattukara, Kozhikode, Kerala." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/1526afdee2/
+dish/chicken-sandwich.webp: "Breaded chicken sandwich with lettuce, tomato, and creamy sauce on a wooden board." by Swetha B Chandran, CC0 1.0, https://wordpress.org/photos/photo/4606abe58d/
+dish/veg-grill-sandwich.webp: "A plate of grilled sandwich triangles served with crispy French fries. The golden toast and colorful filling make the dish look tasty and inviting, photographed in Mavoor Road, Kozhikode." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/67369a88d9/
+dish/wrap-combo.webp: "A mixed beef and chicken shawarma cut in half and served with French fries, accompanied by two dipping sauces on a white square plate." by Joan Namunina, CC0 1.0, https://wordpress.org/photos/photo/8636a6d0de/
+dish/crispy-chicken-wrap.webp: "A close-up of a sliced wrap filled with grilled chicken, beef, corn, lettuce, and other ingredients, placed on a tray with a napkin. A bottle of sauce is in the background." by Nilo Velez, CC0 1.0, https://wordpress.org/photos/photo/400678ba11/
+dish/chicken-salad.webp: "A vibrant salad served on a dark blue plate, featuring grilled chicken slices, avocado pieces, fresh lettuce, and tomato wedges" by Fatima, CC0 1.0, https://wordpress.org/photos/photo/797677786b/
+dish/veg-salad.webp: "Free healthy vegetable salad platter" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5927565/photo-image-public-domain-green-food
+dish/choco-chips-shake.webp: "Free chocolate drink glass image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5923184/photo-image-public-domain-food-free
+dish/kitkat-shake.webp: "Fruity smoothie, refreshing drink" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6026362/photo-image-public-domain-bubble-chocolate
+dish/dry-fruit-shake.webp: "dry-fruit-shake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5943794/free-public-domain-cc0-photo
+dish/fish-fingers-combo-10-fish-fingers-fries-cold-drink.webp: "Fish and chips" by Nile Flores, CC0 1.0, https://wordpress.org/photos/photo/53664b70b2/
+dish/french-fries.webp: "French Fries & Ketchup" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6042438/photo-image-public-domain-hand-person
+dish/loaded-fries.webp: "A loaded bowl of French fries topped with juicy chicken, creamy cheese sauce, and spicy dressing—street food delight from Kozhikode, Kerala." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/204688a873/
+dish/kiwi-milkshake.webp: "Free kiwi smoothie image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5922050/photo-image-background-public-domain-fruit
+dish/green-apple-mocktail.webp: "green-apple-mocktail" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5942704/free-public-domain-cc0-photo
+dish/mango-milkshake.webp: "mango-milkshake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5946294/free-public-domain-cc0-photo
+dish/mint-mojito.webp: "Free mojito cocktail lime slice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5927948/photo-image-public-domain-green-tropical
+dish/orange-mocktail.webp: "Orange drink with ice, orange slice, and straw on a white table. Blue sky, shaded structures, and ocean in background." by Anne-Mieke Bovelett, CC0 1.0, https://wordpress.org/photos/photo/5836a6727f/
+dish/orange-milkshake.webp: "Glasses orange juice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6028274/photo-image-public-domain-summer-orange
+dish/pancake-dark-chocolate.webp: "Homemade Pancakes with chocolate syrup served on a white ceramic plate." by Swetha B Chandran, CC0 1.0, https://wordpress.org/photos/photo/10365be772/
+dish/pancake-milk-chocolate.webp: "Free vegan chocolate pancake image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5903281/photo-image-public-domain-table-food
+dish/pancake-white-chocolate.webp: "Free pancake strawberries and ice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5903511/photo-image-public-domain-fruit-table
+dish/pancake-hazelnut.webp: "Stack pancakes berries syrup" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3304276/free-photo-image-blueberry-blur-background-bokeh
+dish/sandwich-waffle-dark-chocolate.webp: "Girl eating chocolate waffle breakfast" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5974817/photo-image-public-domain-hands-wood
+dish/sandwich-waffle-milk-chocolate.webp: "Breakfast Waffles" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5969003/breakfast-waffles
+dish/sandwich-waffle-white-chocolate.webp: "Homemade blueberry and banana waffles" by Jakub Kapusnak, CC0 1.0, https://www.rawpixel.com/image/447749/free-photo-image-banana-blueberry-breakfast
+dish/sandwich-waffle-hazelnut.webp: "Closeup of banana waffle" by Jakub Kapusnak, CC0 1.0, https://www.rawpixel.com/image/447643/free-photo-image-food-banana-breakfast
+dish/strawberry-milkshake.webp: "Strawberry mint milkshake" by Jakub Kapusnak, CC0 1.0, https://www.rawpixel.com/image/447636/free-photo-image-strawberries-milkshake-milk
+dish/waffle-cake-dark-chocolate.webp: "A slice of chocolate layer cake on a white plate." by Ketan Niruke, CC0 1.0, https://wordpress.org/photos/photo/47467cfdb2/
+dish/waffle-cake-milk-chocolate.webp: "Tiramisu dessert at an Italian restaurant" by ChrisEdwardsCE, CC0 1.0, https://wordpress.org/photos/photo/514632a8d0/
+dish/waffle-cake-red-velvet.webp: "Free red velvet cake image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5921615/photo-image-public-domain-red-food
+dish/waffle-cake-white-chocolate.webp: "Free chocolate cake slice image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5916247/image-public-domain-food-chocolate
+dish/waffle-cake-hazelnut.webp: "A rich slice of carrot cake with chocolate and nuts, captured in Kozhikode." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/152687292b/
+dish/waffle-hazelnut.webp: "Original public domain image Wikimedia" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3290079/free-photo-image-waffle-maker-table-cloth-checked-blur-background
+dish/waffle-milk-chocolate.webp: "waffle-milk-chocolate" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5960391/free-public-domain-cc0-photo
+dish/waffle-white-chocolate.webp: "Round waffles whipped cream, strawberries" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3283132/free-photo-image-waffle-snack-brunch-food
+dish/waffle-dark-chocolate.webp: "Delicious waffle with chocolate drizzle" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5969002/waffles
+dish/water-melon-mocktail.webp: "Watermelon Fruit Juice" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5970529/watermelon-fruit-juice
+dish/dark-chocolate-bowl.webp: "Dark chocolate mousse served in white ceramic dish" by pjagdishwala, CC0 1.0, https://wordpress.org/photos/photo/71963eefca/
+dish/classic-chocolate-bowl.webp: "classic-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5963511/free-public-domain-cc0-photo
+dish/oreo-chocolate-bowl.webp: "Mason jar sweet dessert oreo" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/3302395/free-photo-image-money-chocolate-beverage
+dish/kitkat-chocolate-bowl.webp: "Two glass cups of ice cream, one pale green and one white with sprinkles, topped with chocolate and wafer rolls. #Wordpresscommunity" by Susmita Kamal, CC0 1.0, https://wordpress.org/photos/photo/7646ac9a8a/
+dish/triple-chocolate-bowl.webp: "Free sweet chocolate sundae image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5905973/photo-image-public-domain-green-ice
+dish/dark-white-chocolate-bowl.webp: "dark-white-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5940184/free-public-domain-cc0-photo
+dish/white-chocolate-bowl.webp: "white-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5973420/free-public-domain-cc0-photo
+dish/biscoff-chocolate-bowl.webp: "biscoff-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5958330/free-public-domain-cc0-photo
+dish/kunafa-chocolate-bowl.webp: "A folded, triangular chocolate crêpe, dusted with powdered sugar and sprinkled with chopped pistachios. The crêpe is presented on a white, square plate. Captured from a restaurant in Turin, Italy." by Bigul Malayi, CC0 1.0, https://wordpress.org/photos/photo/69667d7ab1/
+dish/nutella-chocolate-bowl.webp: "nutella-chocolate-bowl" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5961959/free-public-domain-cc0-photo
+dish/ferrero-rocher-bowl.webp: "Free chocolate truffles image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5905831/photo-image-background-public-domain-black
+dish/banana-chocolate-bowl.webp: "Free banana split dessert image" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5913643/image-public-domain-fruit-food
+dish/strawberry-chocolate-bowl.webp: "Strawberry cupcake" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/6083955/strawberry-cupcake
+dish/strawberry-banana-chocolate-bowl.webp: "Free healthy smoothie bowl fruits" by rawpixel, CC0 1.0, https://www.rawpixel.com/image/5917223/image-public-domain-hand-green
 # Prince Fast Food Center dish photos (cropped and colour-adjusted; licences as listed)
 prince/chicken-rice.jpg: "Fried rice with chicken (17234644521).jpg" by Vee Satayamas from Bangkok, Thailand, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Fried_rice_with_chicken_(17234644521).jpg
 prince/double-egg-rice.jpg: "Fried rice with egg.jpg" by ProjectManhattan, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Fried_rice_with_egg.jpg
@@ -139,34 +139,34 @@ prince/chilly-chicken.jpg: "Chicken Chilli.JPG" by Vikramdewangan22889, CC BY-SA
 prince/veg-manchuria.jpg: "Manchurian.jpg" by Mahato Rohit, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Manchurian.jpg
 
 Pakka Tiffins dish pictures; each cropped to 4:3, resized and lightly sharpened.
-dish/butter-cheese-dosa.jpg: "Special Cheese Dosa.jpg" by Adi2812, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Special_Cheese_Dosa.jpg
-dish/butter-cheese-paneer-dosa.jpg: "Cheese paneer spring dosa.jpg" by Kaushik AP, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cheese_paneer_spring_dosa.jpg
-dish/butter-dosa.jpg: "Butter Dosa.JPG" by Srutiagarwal123, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Butter_Dosa.JPG
-dish/butter-paneer-dosa.jpg: "Paneer dosa at Marksmen, Hazratganj, Lucknow (2025-08-02).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Paneer_dosa_at_Marksmen,_Hazratganj,_Lucknow_(2025-08-02).jpg
-dish/ghee-karam-dosa.jpg: "Podi Dosa From Coimbatore,TamilNadu.jpg" by Nikhita Prabakaran, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Dosa_From_Coimbatore,TamilNadu.jpg
-dish/ghee-masala-dosa.jpg: "Ghee Masala Dosa.jpg" by Vis M, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Masala_Dosa.jpg
-dish/idly-4-pcs.jpg: "Idli with chatni.jpg" by Udaykumar236, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_with_chatni.jpg
-dish/karam-dosa.jpg: "Podi Dosa.jpg" by Manukrishnan80, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Podi_Dosa.jpg
-dish/karam-onion-dosa.jpg: "Spicy onion dosa.jpg" by Dharani 31, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Spicy_onion_dosa.jpg
-dish/masala-dosa.jpg: "Masala Dosa (21872).jpg" by စာကလေး SarKaLay, CC0, https://commons.wikimedia.org/wiki/File:Masala_Dosa_(21872).jpg
-dish/mysore-bonda-4-pcs.jpg: "Mysore Bonda and Dosa served with two Chutneys in Banana leaves.jpg" by Kavaljeet Singh, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mysore_Bonda_and_Dosa_served_with_two_Chutneys_in_Banana_leaves.jpg
-dish/onion-dosa.jpg: "Onion Dosey.jpg" by NinadMysuru, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Onion_Dosey.jpg
-dish/paneer-masala-dosa.jpg: "PANEER MASALA DOSA - Mini MADRAS 2026-05-03.jpg" by Andy Li, CC0, https://commons.wikimedia.org/wiki/File:PANEER_MASALA_DOSA_-_Mini_MADRAS_2026-05-03.jpg
-dish/pizza-dosa.jpg: "Pizza Dosa India.jpg" by Kasyap, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Pizza_Dosa_India.jpg
-dish/plain-butter-dosa.jpg: "Butter plain dose at Mavalli Tiffin Room, Saint Mark's Road, Bangalore (2025-09-22).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Butter_plain_dose_at_Mavalli_Tiffin_Room,_Saint_Mark%27s_Road,_Bangalore_(2025-09-22).jpg
-dish/plain-dosa.jpg: "Plain dosa.jpg" by Misaochan2, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Plain_dosa.jpg
-dish/puri-4-pcs.jpg: "Puri.jpg" by Daiju Azuma, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Puri.jpg
-dish/sambar-idly.jpg: "Sambar-idli.jpg" by Mowglee, CC0, https://commons.wikimedia.org/wiki/File:Sambar-idli.jpg
-dish/sambar-wada.jpg: "Sambar Vada.JPG" by TriptaG, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sambar_Vada.JPG
-dish/schezwan-butter-dosa.jpg: "Schezwan masala dosa.jpg" by Kaushik AP, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Schezwan_masala_dosa.jpg
-dish/schezwan-butter-paneer-cheese-dosa.jpg: "Chessy schezwana masala dosa shimoga district karnataka state.jpg" by Zara hussain khan, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chessy_schezwana_masala_dosa_shimoga_district_karnataka_state.jpg
-dish/schezwan-butter-paneer-dosa.jpg: "Hyderabadi Spring Dosa - Bajrang Dosa - Jamnagar, Gujarat.jpg" by Mon!l1991, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Hyderabadi_Spring_Dosa_-_Bajrang_Dosa_-_Jamnagar,_Gujarat.jpg
-dish/set-dosa.jpg: "Set Dosa with Chutney.jpg" by Amol Sinha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Set_Dosa_with_Chutney.jpg
-dish/uttapam.jpg: "Uttapam with Coconut Chutney.jpg" by Nsaumya, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Uttapam_with_Coconut_Chutney.jpg
-dish/half-plate-idly-2-pcs.jpg: "Idli for breakfast.jpg" by Ramesh lalwani, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_for_breakfast.jpg
-dish/half-plate-mysore-bonda-2-pcs.jpg: "Bonda (1).jpg" by fraboof, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Bonda_(1).jpg
-dish/half-plate-puri-2-pcs.jpg: "Puri Sabji 2026 01.jpg" by Nizil Shah, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Puri_Sabji_2026_01.jpg
-dish/half-plate-wada-2-pcs.jpg: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
-dish/wada-4-pcs.jpg: "Medu Vada with chutnies.jpg" by Ravi Talwar, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Medu_Vada_with_chutnies.jpg
-dish/ghee-karam-idly.jpg: "Ghee Podi Idli - Murugan Idli Shop, Chennai - TamilNadu - PXL0246.jpg" by Harikrishnan N, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Podi_Idli_-_Murugan_Idli_Shop,_Chennai_-_TamilNadu_-_PXL0246.jpg
-dish/karam-podi-idly.jpg: "Podi Idli - Mini Idli dipped in Podi.jpg" by Rohitvalecha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Idli_-_Mini_Idli_dipped_in_Podi.jpg
+dish/butter-cheese-dosa.webp: "Special Cheese Dosa.jpg" by Adi2812, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Special_Cheese_Dosa.jpg
+dish/butter-cheese-paneer-dosa.webp: "Cheese paneer spring dosa.jpg" by Kaushik AP, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cheese_paneer_spring_dosa.jpg
+dish/butter-dosa.webp: "Butter Dosa.JPG" by Srutiagarwal123, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Butter_Dosa.JPG
+dish/butter-paneer-dosa.webp: "Paneer dosa at Marksmen, Hazratganj, Lucknow (2025-08-02).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Paneer_dosa_at_Marksmen,_Hazratganj,_Lucknow_(2025-08-02).jpg
+dish/ghee-karam-dosa.webp: "Podi Dosa From Coimbatore,TamilNadu.jpg" by Nikhita Prabakaran, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Dosa_From_Coimbatore,TamilNadu.jpg
+dish/ghee-masala-dosa.webp: "Ghee Masala Dosa.jpg" by Vis M, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Masala_Dosa.jpg
+dish/idly-4-pcs.webp: "Idli with chatni.jpg" by Udaykumar236, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_with_chatni.jpg
+dish/karam-dosa.webp: "Podi Dosa.jpg" by Manukrishnan80, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Podi_Dosa.jpg
+dish/karam-onion-dosa.webp: "Spicy onion dosa.jpg" by Dharani 31, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Spicy_onion_dosa.jpg
+dish/masala-dosa.webp: "Masala Dosa (21872).jpg" by စာကလေး SarKaLay, CC0, https://commons.wikimedia.org/wiki/File:Masala_Dosa_(21872).jpg
+dish/mysore-bonda-4-pcs.webp: "Mysore Bonda and Dosa served with two Chutneys in Banana leaves.jpg" by Kavaljeet Singh, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mysore_Bonda_and_Dosa_served_with_two_Chutneys_in_Banana_leaves.jpg
+dish/onion-dosa.webp: "Onion Dosey.jpg" by NinadMysuru, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Onion_Dosey.jpg
+dish/paneer-masala-dosa.webp: "PANEER MASALA DOSA - Mini MADRAS 2026-05-03.jpg" by Andy Li, CC0, https://commons.wikimedia.org/wiki/File:PANEER_MASALA_DOSA_-_Mini_MADRAS_2026-05-03.jpg
+dish/pizza-dosa.webp: "Pizza Dosa India.jpg" by Kasyap, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Pizza_Dosa_India.jpg
+dish/plain-butter-dosa.webp: "Butter plain dose at Mavalli Tiffin Room, Saint Mark's Road, Bangalore (2025-09-22).jpg" by Contrapunctus-1, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Butter_plain_dose_at_Mavalli_Tiffin_Room,_Saint_Mark%27s_Road,_Bangalore_(2025-09-22).jpg
+dish/plain-dosa.webp: "Plain dosa.jpg" by Misaochan2, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Plain_dosa.jpg
+dish/puri-4-pcs.webp: "Puri.jpg" by Daiju Azuma, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Puri.jpg
+dish/sambar-idly.webp: "Sambar-idli.jpg" by Mowglee, CC0, https://commons.wikimedia.org/wiki/File:Sambar-idli.jpg
+dish/sambar-wada.webp: "Sambar Vada.JPG" by TriptaG, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sambar_Vada.JPG
+dish/schezwan-butter-dosa.webp: "Schezwan masala dosa.jpg" by Kaushik AP, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Schezwan_masala_dosa.jpg
+dish/schezwan-butter-paneer-cheese-dosa.webp: "Chessy schezwana masala dosa shimoga district karnataka state.jpg" by Zara hussain khan, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Chessy_schezwana_masala_dosa_shimoga_district_karnataka_state.jpg
+dish/schezwan-butter-paneer-dosa.webp: "Hyderabadi Spring Dosa - Bajrang Dosa - Jamnagar, Gujarat.jpg" by Mon!l1991, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Hyderabadi_Spring_Dosa_-_Bajrang_Dosa_-_Jamnagar,_Gujarat.jpg
+dish/set-dosa.webp: "Set Dosa with Chutney.jpg" by Amol Sinha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Set_Dosa_with_Chutney.jpg
+dish/uttapam.webp: "Uttapam with Coconut Chutney.jpg" by Nsaumya, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Uttapam_with_Coconut_Chutney.jpg
+dish/half-plate-idly-2-pcs.webp: "Idli for breakfast.jpg" by Ramesh lalwani, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_for_breakfast.jpg
+dish/half-plate-mysore-bonda-2-pcs.webp: "Bonda (1).jpg" by fraboof, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Bonda_(1).jpg
+dish/half-plate-puri-2-pcs.webp: "Puri Sabji 2026 01.jpg" by Nizil Shah, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Puri_Sabji_2026_01.jpg
+dish/half-plate-wada-2-pcs.webp: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
+dish/wada-4-pcs.webp: "Medu Vada with chutnies.jpg" by Ravi Talwar, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Medu_Vada_with_chutnies.jpg
+dish/ghee-karam-idly.webp: "Ghee Podi Idli - Murugan Idli Shop, Chennai - TamilNadu - PXL0246.jpg" by Harikrishnan N, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Podi_Idli_-_Murugan_Idli_Shop,_Chennai_-_TamilNadu_-_PXL0246.jpg
+dish/karam-podi-idly.webp: "Podi Idli - Mini Idli dipped in Podi.jpg" by Rohitvalecha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Idli_-_Mini_Idli_dipped_in_Podi.jpg

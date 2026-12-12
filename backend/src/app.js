@@ -16,6 +16,7 @@ import { adminRoutes } from './routes/admin.js';
 import { fileRoutes } from './routes/files.js';
 import { pushRoutes } from './routes/push.js';
 import { trackingRoutes } from './routes/tracking.js';
+import { staticFiles } from './services/staticFiles.js';
 import { applyDeliveryReport } from './services/loginOtp.js';
 
 // admin restaurant routes carry dish photos, restaurant photo and logo (same 8 MB body limit as the restaurant portal's menu)
@@ -36,7 +37,7 @@ export function createApp(db) {
   // referrer: other sites see only our origin (https://pakkalocal.online), never the page path. OpenStreetMap's tile servers
   // refuse map tiles without it ("Access blocked"), so 'no-referrer' must not be used.
   app.use(helmet({ referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: { directives: {
-    defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://checkout.razorpay.com', 'https://*.razorpay.com'], frameSrc: ['https://api.razorpay.com', 'https://checkout.razorpay.com', 'https://*.razorpay.com'], styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+    defaultSrc: ["'self'"], scriptSrc: ["'self'", 'https://checkout.razorpay.com', 'https://*.razorpay.com'], frameSrc: ['https://api.razorpay.com', 'https://checkout.razorpay.com', 'https://*.razorpay.com'], styleSrc: ["'self'", "'unsafe-inline'",], fontSrc: ["'self'"],
     imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', ...tileSrc], mediaSrc: ["'self'"], connectSrc: ["'self'", 'https://*.razorpay.com'], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } } }));
   app.use(cors({ origin: (o, cb) => cb(null, !o || config.allowedOrigins.includes(o)), allowedHeaders: ['Authorization', 'Content-Type'], maxAge: 600 }));
   if (!config.isTest) app.use('/api', ...apiLimiters({ jwtSecret: config.jwtSecret }));      // per person, not per Wi-Fi (see limits.js)
@@ -92,17 +93,18 @@ export function createApp(db) {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../frontend/public');
     if (!config.isTest && !fs.existsSync(path.join(root, 'vendor/leaflet/leaflet.js'))) console.warn('Map library missing: run scripts/vendor-leaflet.sh before deploying. Tracking works, but maps show a notice instead.');
     if (config.isProd && !config.map.tileUrl) console.warn('MAP_TILE_URL is not set: tracking pages will show status without a map.');
-    app.use(express.static(root, { index: false, setHeaders: (res, f) => { if (f.endsWith('sw.js')) res.set('Cache-Control', 'no-cache'); } }));
+    const files = staticFiles(root, { precompress: !config.isTest });      // content-based ETags, small JS/CSS, release header (see the file)
+    app.use(...files.handlers);
     // PhonePe sends the customer back here after paying; the customer app then checks the payment with the server
     app.all('/pay/return/:code', (req, res) => res.redirect(303, /^[A-Z0-9]{6,40}$/.test(req.params.code) ? `/user/#/payreturn/${req.params.code}` : '/user/#/orders'));
     app.get('/', (req, res) => res.redirect(301, '/user/'));      // the customer app is the home page (guests can browse without logging in); permanent, so search engines treat them as one page
     app.use(siteRoutes(db, { googleVerify: config.googleVerify }));      // public contact, policy and restaurant pages, sitemap (no login)
-    // customer app page: a logo splash inside #root while the app loads (customers never see raw text), the readable text in <noscript> and the Search Console meta tag if set
+    // all four pages carry a logo splash inside #root while the app loads (never raw text or a blank screen); the customer page also gets the readable text in <noscript> and the Search Console meta tag if set
     const userHtml = fs.readFileSync(path.join(root, 'user', 'index.html'), 'utf8');
     const gMeta = config.googleVerify && !/\.html$/i.test(config.googleVerify) ? `<meta name="google-site-verification" content="${config.googleVerify.replace(/[^A-Za-z0-9_-]/g, '')}">` : '';
     let seoCache = { at: 0, html: '' };
-    const userPage = () => { if (Date.now() - seoCache.at > 300_000) { let block = ''; try { block = userHomeSeo(db); } catch { block = ''; } seoCache = { at: Date.now(), html: userHtml.replace('<div id="root"></div>', '<div id="root"><div class="pl-splash" aria-label="Pakka Local is loading"><img src="/assets/logo.png" alt="" width="84" height="84"></div></div>').replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript>${block}</noscript>`).replace('</title>', `</title>${gMeta}`) }; } return seoCache.html; };
-    for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : p === 'user' ? res.type('html').send(userPage()) : res.sendFile(path.join(root, p, 'index.html')));
+    const userPage = () => { if (Date.now() - seoCache.at > 300_000) { let block = ''; try { block = userHomeSeo(db); } catch { block = ''; } seoCache = { at: Date.now(), html: userHtml.replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript>${block}</noscript>`).replace('</title>', `</title>${gMeta}`) }; } return seoCache.html; };
+    for (const p of ['user', 'restaurant', 'rider', 'admin']) app.get([`/${p}`, `/${p}/*`], (req, res, next) => /\.\w+$/.test(req.path) ? next() : (files.page(res), p === 'user') ? res.type('html').send(userPage()) : res.sendFile(path.join(root, p, 'index.html'), { cacheControl: false, lastModified: false }));
   }
    
   app.use((err, req, res, next) => {

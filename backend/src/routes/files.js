@@ -14,7 +14,7 @@ export function fileRoutes(db) {
     if (!NAME.test(name)) return res.status(404).end();
     const f = path.join(config.uploadDir, scope, name);
     if (!fs.existsSync(f)) return res.status(404).json({ error: 'File not found.' });
-    res.set({ 'Content-Type': MIME[name.split('.').pop()], 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': scope === 'public' ? 'public, max-age=86400' : 'private, no-store' });
+    res.set({ 'Content-Type': MIME[name.split('.').pop()], 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': scope === 'public' ? 'public, max-age=31536000, immutable' : 'private, no-store' });
     fs.createReadStream(f).pipe(res);
   };
   r.get('/public/:name', (req, res) => sendFile(res, 'public', req.params.name));
