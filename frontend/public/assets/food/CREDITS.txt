@@ -163,5 +163,8 @@ dish/schezwan-butter-paneer-cheese-dosa.jpg: "Chessy schezwana masala dosa shimo
 dish/schezwan-butter-paneer-dosa.jpg: "Hyderabadi Spring Dosa - Bajrang Dosa - Jamnagar, Gujarat.jpg" by Mon!l1991, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Hyderabadi_Spring_Dosa_-_Bajrang_Dosa_-_Jamnagar,_Gujarat.jpg
 dish/set-dosa.jpg: "Set Dosa with Chutney.jpg" by Amol Sinha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Set_Dosa_with_Chutney.jpg
 dish/uttapam.jpg: "Uttapam with Coconut Chutney.jpg" by Nsaumya, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Uttapam_with_Coconut_Chutney.jpg
-dish/wada-4-pcs.jpg: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
-dish/any-single-1-piece.jpg: "Idli and Medu Vada.JPG" by OdetomyLife, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_and_Medu_Vada.JPG
+dish/half-plate-idly-2-pcs.jpg: "Idli for breakfast.jpg" by Ramesh lalwani, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_for_breakfast.jpg
+dish/half-plate-mysore-bonda-2-pcs.jpg: "Bonda (1).jpg" by fraboof, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Bonda_(1).jpg
+dish/half-plate-puri-2-pcs.jpg: "Puri Sabji 2026 01.jpg" by Nizil Shah, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Puri_Sabji_2026_01.jpg
+dish/half-plate-wada-2-pcs.jpg: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
+dish/wada-4-pcs.jpg: "Medu Vada with chutnies.jpg" by Ravi Talwar, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Medu_Vada_with_chutnies.jpg
