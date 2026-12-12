@@ -14,6 +14,7 @@ import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../servic
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
 import { liveBoard, findAll, summary, ordersCsv } from '../services/adminInsights.js';
+import { placeRanking, placeDetail } from '../services/placeReport.js';
 import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
 import { send, parse, wrap, wrapA, money } from './util.js';
 import { importMenu } from '../services/menuImport.js';
@@ -161,6 +162,11 @@ export function adminRoutes(db) {
         restaurant_paid_paise: paid('restaurant'), restaurant_requested_paise: open('restaurant'), restaurant_owed_paise: one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='restaurant'") },
       by_hour: Array.from({ length: 24 }, (_, h) => hours.find((x) => x.h === h)?.n || 0) });
   });
+
+  // which hostels / colleges order the most and which do not order (preset 'all' = all time)
+  r.get('/place-report', (req, res) => { const [from, to] = req.query.preset === 'all' ? [null, null] : range(req.query);
+    res.json(placeRanking(db, { from, to, group: ['hostel', 'college', 'all'].includes(req.query.group) ? req.query.group : 'hostel' })); });
+  r.get('/place-report/one', (req, res) => { const d = placeDetail(db, String(req.query.key || '').slice(0, 200)); if (!d) return res.status(404).json({ error: 'This place is no longer in the report.' }); res.json(d); });
 
   // live order board, one search box for everything, and the orders report for the chosen period
   r.get('/board', (req, res) => res.json({ ...liveBoard(db), riders_online: eligibleRiderCount(db) }));
