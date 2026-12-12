@@ -4,17 +4,13 @@ import { backupDb } from './db/index.js';
 import { purgeLocations } from './services/tracking.js';
 import { pruneRoutes } from './services/liveRoute.js';
 import { purgeRouteCache } from './services/routing.js';
-import { expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch } from './services/core.js';
+import { expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch, reopenDue } from './services/core.js';
 import { dispatchPush, processCampaigns } from './services/push.js';
 import { sendDaily, sendRiderTips } from './services/daily.js';
 import { reconcileDue } from './services/phonepe.js';
 import { reconcileDue as razorpayDue } from './services/razorpay.js';
 // Runs on the server regardless of any browser session.
-export function reopenDueRestaurants(db, now = new Date()) {
-  return db.prepare(`UPDATE restaurant_operating_status SET is_open = 1, reopen_mode = NULL, reopen_at = NULL, updated_at = ?
-    WHERE is_open = 0 AND reopen_mode = 'auto' AND reopen_at IS NOT NULL AND reopen_at <= ?`)
-    .run(now.toISOString(), now.toISOString()).changes;
-}
+export const reopenDueRestaurants = (db, now = new Date()) => reopenDue(db, now.toISOString());
 
 const BACKUP_RE = /^pakka-local-.*\.sqlite$/;
 const backupsIn = (dir) => { try { return fs.readdirSync(dir).filter((f) => BACKUP_RE.test(f)).sort(); } catch { return []; } };

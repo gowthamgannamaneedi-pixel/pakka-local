@@ -326,7 +326,7 @@
   PL.ago = ago;
   // what a notification is about: icon and colour (green orders, red problems, blue support, amber money, purple offers)
   const toneOf = (n) => { const t = `${n.title} ${n.body}`;
-    if (n.kind === 'admin_alert' || /cancel|reject|fail|no delivery partner|not accepted|turned it down|couldn.t|could not/i.test(t)) return ['alert', 'r'];
+    if (n.kind === 'admin_alert' || /switched OFF|cancel|reject|fail|no delivery partner|not accepted|turned it down|couldn.t|could not/i.test(t)) return ['alert', 'r'];
     if (n.kind === 'promo') return ['percent', 'p'];
     if (n.kind !== 'admin_payment' && /refund|cashout|payout|settle|wallet/i.test(t)) return ['wallet', 'y'];
     if (/ticket|support|repl(y|ied)|message/i.test(n.title)) return ['chat', 'b'];
@@ -381,7 +381,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v208';
+  PL.V = 'pl-static-v209';
   // Pages load their scripts from the network first, so a freshly opened page already runs the newest release when the new
   // service worker takes over a moment later: nothing to do, nothing to show. Only a page left open across a release is old.
   // It is never reloaded under the user: it updates once the app is in the background (switched away, screen off), unless

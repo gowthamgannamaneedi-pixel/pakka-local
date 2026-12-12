@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole, audit } from '../auth.js';
-import { restaurantStep, balances, requestCashout, derivedOtp, saveUpload, iso, getSetting, OFFER3_CODE } from '../services/core.js';
+import { restaurantStep, balances, requestCashout, derivedOtp, saveUpload, iso, getSetting, OFFER3_CODE, switchAlert } from '../services/core.js';
 import { send, parse, wrap, money, img } from './util.js';
 import * as Hours from '../services/hours.js';
 import { hasDishPhoto } from '../services/dishPhotos.js';
@@ -63,7 +63,7 @@ export function setStatus(db, req, rid) {
   const p = STATUS.safeParse(req.body ?? {}); if (!p.success) return { error: p.error.issues[0].message, status: 400 }; const d = p.data;
   if (d.open && !db.prepare('SELECT pickup_lat IS NOT NULL AND location_confirmed_at IS NOT NULL FROM restaurants WHERE id=?').pluck().get(rid))
     return { error: 'Add the restaurant’s location before opening, so riders can find it and customers get correct distances.', status: 409, code: 'LOCATION_REQUIRED' };
-  let mode = null, at = null; const open = d.open ? 1 : 0;
+  let mode = null, at = null; const open = d.open ? 1 : 0, was = statusRowOf(db, rid).is_open;
   if (!d.open) {
     mode = d.mode || 'manual';
     if (mode === 'auto') { const mins = (d.days || 0) * 1440 + (d.hours || 0) * 60 + (d.minutes || 0); if (mins < 1) return { error: 'Choose how long to stay closed.', status: 400 }; at = new Date(Date.now() + mins * 60_000).toISOString(); }
@@ -71,6 +71,7 @@ export function setStatus(db, req, rid) {
   db.prepare(`INSERT INTO restaurant_operating_status (restaurant_id,is_open,reopen_mode,reopen_at,updated_at) VALUES (?,?,?,?,?)
     ON CONFLICT(restaurant_id) DO UPDATE SET is_open=excluded.is_open,reopen_mode=excluded.reopen_mode,reopen_at=excluded.reopen_at,updated_at=excluded.updated_at`).run(rid, open, mode, at, iso());
   audit(db, req, open ? 'restaurant.open' : 'restaurant.close', 'restaurant', rid, { mode, at });
+  if (was !== open) switchAlert(db, rid, req.user.role === 'admin' ? `By admin ${db.prepare('SELECT name FROM users WHERE id=?').pluck().get(req.user.id) || ''}`.trim() : 'By the restaurant');
   return { status: statusRowOf(db, rid), availability: Hours.availability(db, rid) };
 }
 export function restaurantRoutes(db) {

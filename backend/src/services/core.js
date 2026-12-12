@@ -156,8 +156,21 @@ export const eligibleRiderCount = (db) => db.prepare(`SELECT COUNT(*) FROM rider
 // he turned down earlier or that are not on his way), and he can take as many at once as he wants. Otherwise orders would wait
 // with nobody to deliver them.
 export const soleRider = (db) => eligibleRiderCount(db) <= 1;
-export const reopenDue = (db) => db.prepare(`UPDATE restaurant_operating_status SET is_open=1, reopen_mode=NULL, reopen_at=NULL, updated_at=?
-  WHERE is_open=0 AND reopen_mode='auto' AND reopen_at IS NOT NULL AND reopen_at <= ?`).run(iso(), iso()).changes;
+// Every admin hears when a restaurant's Open switch goes off or on, and who did it (owner, 12 Dec 2026): the restaurant,
+// another admin, or the automatic reopening. An ordinary notification (bell and phone); it does not ring like an urgent alert.
+const istTime = (t) => { const d = new Date(t), o = { timeZone: 'Asia/Kolkata' }, day = (x) => x.toLocaleDateString('en-IN', { ...o, day: 'numeric', month: 'short' });
+  return `${day(d) === day(new Date()) ? '' : `${day(d)}, `}${d.toLocaleTimeString('en-IN', { ...o, hour: 'numeric', minute: '2-digit' })}`; };
+export function switchAlert(db, rid, by, now = Date.now()) {
+  const r = db.prepare('SELECT r.name, s.is_open, s.reopen_at FROM restaurants r JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.id=?').get(rid); if (!r) return;
+  const a = availability(db, rid, now);
+  const then = !r.is_open ? (r.reopen_at ? `It switches on by itself at ${istTime(r.reopen_at)}.` : 'It stays off until someone switches it on.')
+    : a.open ? 'Customers can order now.' : a.reason === 'hidden' ? 'Customers can’t see this restaurant yet.' : a.next_open_at ? `Customers can order from ${istTime(a.next_open_at)} (opening hours).` : 'Customers can’t order right now.';
+  notifyAdmins(db, `${r.name} switched ${r.is_open ? 'ON' : 'OFF'}`, `${by}. ${then}`, null, `rsw:${rid}:${now}`, 'order_status', '/admin/#/restaurants');
+}
+export const reopenDue = (db, at = iso()) => db.transaction(() => {
+  const due = db.prepare("SELECT restaurant_id FROM restaurant_operating_status WHERE is_open=0 AND reopen_mode='auto' AND reopen_at IS NOT NULL AND reopen_at <= ?").pluck().all(at);
+  for (const id of due) { db.prepare('UPDATE restaurant_operating_status SET is_open=1, reopen_mode=NULL, reopen_at=NULL, updated_at=? WHERE restaurant_id=?').run(at, id); switchAlert(db, id, 'Automatically, the closing time is over'); }
+  return due.length; })();
 
 // ---------- pricing (server is the only authority) ----------
 // Where the order goes: the saved address's map point (customer GPS, or the listed place's point when the customer has none).
