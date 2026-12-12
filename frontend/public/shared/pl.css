@@ -1080,3 +1080,6 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 .a-fb-q{margin:8px 0 4px;color:var(--sub)}.a-fb-act{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:none}
 @media (max-width:640px){.a-fb{flex-direction:column}.a-fb-act{flex-direction:row;flex-wrap:wrap;width:100%}}
 .a-rfc{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--warn-l)}
+/* action buttons at the end of a table row: one line on desktop, two per line on phones (a third or fifth button takes the full width), never cut off */
+.a-acts{gap:6px;flex-wrap:nowrap}.a-acts .a-acts{display:contents}
+@media(max-width:720px){body.p-admin .tbl td.act .row.a-acts{flex-wrap:wrap;gap:8px}body.p-admin .tbl td.act .row.a-acts .btn{flex:1 1 calc(50% - 4px);min-width:0;padding-left:8px;padding-right:8px}}
