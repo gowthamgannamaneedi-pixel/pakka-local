@@ -40,7 +40,7 @@ rider's payout. It is built for students, so addresses are PGs, hostels and coll
 - **No double assignment.** Accepting a delivery is atomic, and database constraints allow one rider per order and one
   payout per delivery.
 - **Privacy by default.** Customers see the rider's name only after pickup, riders' documents are private files, and
-  every admin action is written to the audit log.
+  admin actions are written to an audit log.
 - **Distance-based delivery charges** using road distance from a routing engine, with a fallback when it is unavailable.
 - **Almost no dependencies in the browser.** Plain JavaScript, no framework and no build step; maps load only when needed.
 
