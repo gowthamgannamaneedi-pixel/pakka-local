@@ -164,3 +164,4 @@ dish/schezwan-butter-paneer-dosa.jpg: "Hyderabadi Spring Dosa - Bajrang Dosa - J
 dish/set-dosa.jpg: "Set Dosa with Chutney.jpg" by Amol Sinha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Set_Dosa_with_Chutney.jpg
 dish/uttapam.jpg: "Uttapam with Coconut Chutney.jpg" by Nsaumya, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Uttapam_with_Coconut_Chutney.jpg
 dish/wada-4-pcs.jpg: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Medu_Vadas.JPG
+dish/any-single-1-piece.jpg: "Idli and Medu Vada.JPG" by OdetomyLife, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Idli_and_Medu_Vada.JPG
