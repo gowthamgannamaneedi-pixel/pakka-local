@@ -45,6 +45,7 @@ test('iPhone: every push is shown, also with the app open (iPhone stops notifica
 test('iPhone app: the notification question comes from a real tap, with a Turn on sheet; install guide knows Safari 26', () => {
   const p = read('shared/push.js'), pl = read('shared/pl.js');
   assert.match(p, /ios \? \['touchend', 'click', 'keydown'\]/, 'a touch pointerdown does not count as a tap on iPhone');
+  assert.match(p, /const ios = \/iphone\|ipad\|ipod\/i\.test\(navigator\.userAgent\) \|\| \(navigator\.platform === 'MacIntel' && navigator\.maxTouchPoints > 1\)/, 'newer iPads (they say Mac) count as iPad');
   assert.match(p, /data-act="push-ios-on"/); assert.match(p, /const p = P\.enable\(\); PL\.closeModal\(\)/, 'asked inside the tap');
   assert.match(pl, /Open as Web App/); assert.match(pl, /Version\\\/\(\\d\+\)/);
 });
