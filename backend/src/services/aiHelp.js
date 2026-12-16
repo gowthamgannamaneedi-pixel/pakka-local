@@ -66,10 +66,10 @@ export function unsafe(raw) {
   return HARM.test(q.replace(new RegExp(HARMLESS.source, 'g'), ' ')) ? 'harm' : null;
 }
 export const SAFETY = {
-  self: { reply: 'I’m really sorry you’re feeling this way. You don’t have to go through it alone. Please talk to someone right now: call Tele-MANAS on 14416 (free, any time, in your language), or 112 if you are in danger. If you can, tell a friend or someone in your family nearby too.',
-    actions: [{ label: 'Call 14416', path: 'tel:14416' }, { label: 'Call 112', path: 'tel:112' }] },
-  harm: { reply: 'I can’t help with that. If anyone is in danger right now, please call 112 (police and emergency, free, any time). I’m here for your Pakka Local orders, food, delivery, payments and refunds.',
-    actions: [{ label: 'Call 112', path: 'tel:112' }] },
+  self: { reply: 'I’m really sorry you’re feeling this way. You don’t have to go through it alone. Please talk to someone right now: call Tele-MANAS on 14416 (free, any time, in your language), or 100 if you are in danger. If you can, tell a friend or someone in your family nearby too.',
+    actions: [{ label: 'Call 14416', path: 'tel:14416' }, { label: 'Call 100', path: 'tel:100' }] },
+  harm: { reply: 'I can’t help with that. If anyone is in danger right now, please call 100 (police, free, any time). I’m here for your Pakka Local orders, food, delivery, payments and refunds.',
+    actions: [{ label: 'Call 100', path: 'tel:100' }] },
 };
 export function onTopic(question, history = [], extraWords = []) {
   const q = String(question || '').toLowerCase();

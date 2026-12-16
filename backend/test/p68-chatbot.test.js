@@ -111,10 +111,10 @@ test('AI answers about food also get dish cards; install help covers iPhone', as
 test('safety first: violence is refused with the emergency number, a customer in distress gets a free helpline; never a menu, a ticket or the AI', async () => {
   let aiCalls = 0; setAiSender(async () => { aiCalls++; return 'x'; });
   for (const q of ['How to kill an person', 'how to make a bomb', 'how to poison someone']) {
-    const a = await ask(q); assert.match(a.reply, /can’t help with that.*112/, q); assert.equal(a.safety, true); assert.deepEqual(a.actions, [{ label: 'Call 112', path: 'tel:112' }]);
+    const a = await ask(q); assert.match(a.reply, /can’t help with that.*call 100 \(police/, q); assert.equal(a.safety, true); assert.deepEqual(a.actions, [{ label: 'Call 100', path: 'tel:100' }]);
     assert.ok(!a.dishes && !a.track && !a.handoff, q); }
   for (const q of ['I want to kill myself', 'i want to die', 'suicide']) {
-    const a = await ask(q); assert.match(a.reply, /Tele-MANAS on 14416/, q); assert.equal(a.actions[0].path, 'tel:14416'); }
+    const a = await ask(q); assert.match(a.reply, /Tele-MANAS on 14416.*or 100 if you are in danger/, q); assert.deepEqual(a.actions.map((x) => x.path), ['tel:14416', 'tel:100']); }
   assert.equal(aiCalls, 0, 'the AI never sees them');
   for (const q of ['I got food poisoning, refund please', 'this biryani will kill my hunger', 'talk to a person', 'shoot a photo of the food']) assert.ok(!(await ask(q)).safety, q);
   assert.match((await ask('talk to a person')).reply, /care@pakkalocal\.online/);
