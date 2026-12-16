@@ -3,7 +3,7 @@
 //   the customer tapped Solved / Not solved, for the admin "Chatbot report" and a weekly summary to admins (never who asked);
 // - the customer hears first when an order runs late (push + the chat greeting), off until an admin turns it on;
 // - the support team gets a draft reply for a ticket (AI when it is on, otherwise the built-in answer), to check and edit.
-import { iso, getSetting, notify, notifyAdmins } from './core.js';
+import { getSetting, notify, notifyAdmins } from './core.js';
 import { aiDraft } from './aiHelp.js';
 import { assistant } from './support.js';
 
@@ -22,7 +22,7 @@ export function feedback(db, user, id, solved) {
   const c = db.prepare('UPDATE assistant_log SET solved=? WHERE id=? AND user_id=?').run(solved ? 1 : 0, Number(id) || 0, user.id).changes;
   return c ? { ok: true } : { error: 'Not found.', status: 404 };
 }
-const norm = (q) => q.toLowerCase().replace(/\bpl\d{8}[a-z0-9]{6}\b/g, '').replace(/[^a-z0-9₹ऀ-ൿ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const norm = (q) => q.toLowerCase().replace(/\bpl\d{8}[a-z0-9]{6}\b/g, '').replace(/[^\p{L}\p{N}₹ ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 export function chatReport(db, from, to) {
   const w = from ? 'WHERE created_at>=? AND created_at<?' : '', a = from ? [from, to] : [];
   const rows = db.prepare(`SELECT id, q, kind, solved, created_at FROM assistant_log ${w} ORDER BY id DESC`).all(...a);

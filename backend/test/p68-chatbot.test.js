@@ -46,7 +46,7 @@ test('the customer hears first when an order is late: off until turned on, then 
   assert.equal(lateWatch(W.db), 0, 'off by default'); assert.equal(msgs().length, 0);
   assert.equal((await set('late_notice_on', 'maybe')).status, 400);
   await set('late_notice_on', '1');
-  lateWatch(W.db); let m = msgs(); assert.equal(m.length, 1);
+  lateWatch(W.db); const m = msgs(); assert.equal(m.length, 1);
   assert.equal(m[0].title, 'Sorry, your order is running late'); assert.match(m[0].body, /^Your order from Test Kitchen is late: your delivery partner is on the way, a little slower than expected\. It should reach you in about 10 minutes\. Tap to track it live\.$/);
   assert.equal(m[0].deep_link, `/user/#/orders/${o.order_code}`); assert.equal(m[0].kind, 'order_status');
   lateWatch(W.db); assert.equal(msgs().length, 1, 'not again before 20 minutes late');
