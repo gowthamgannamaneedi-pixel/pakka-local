@@ -39,6 +39,7 @@ import { aiStatus, aiTest } from '../services/aiHelp.js';
 import { deleteCustomerAccount } from '../services/accountDeletion.js';
 import { assetLinkHits } from './site.js';
 import * as Feedback from '../services/feedback.js';
+import * as PayReminder from '../services/payReminder.js';
 
 const IST = 330 * 60_000;
 const dayStart = (offset = 0) => { const t = Date.now() + IST; return new Date(Math.floor(t / 864e5) * 864e5 + offset * 864e5 - IST).toISOString(); };
@@ -174,6 +175,8 @@ export function adminRoutes(db) {
   r.get('/lost-customers', (req, res) => { const [from, to] = period(req); res.json({ ...lostCustomers(db, from, to), reachable: { unpaid: audienceUsers(db, 'unpaid', 30).length, never_ordered: audienceUsers(db, 'never_ordered').length } }); });
   r.get('/restaurant-speed', (req, res) => res.json(restaurantSpeed(db, ...period(req))));
   r.get('/partner-report', (req, res) => res.json(partnerReport(db, ...period(req))));
+  // the payment reminder: setting, the exact text, how many were sent and how many ordered after it
+  r.get('/pay-reminder', (req, res) => { const [from, to] = period(req); res.json(PayReminder.reminderReport(db, from || '0000', to || '9999')); });
   r.get('/searches', (req, res) => res.json(searchReport(db, ...period(req))));
   r.get('/day-summary', (req, res) => res.json({ ...daySummary(db, new Date(Date.now() + IST).toISOString().slice(0, 10)), on: getSetting(db, 'admin_summary_on') !== '0', at: getSetting(db, 'admin_summary_at'), times: SUMMARY_TIMES }));
   // an offer for one hostel: a push message to its customers, with or without a coupon that works only for delivery there
@@ -743,6 +746,8 @@ export function adminRoutes(db) {
       if (k === 'rider_pickup_km_paise' && !(/^\d{1,4}$/.test(String(v)) && +v >= 1 && +v <= 5000)) return res.status(400).json({ error: 'Pickup pay must be more than ₹0 and at most ₹50 per km. To stop it, switch it off.' });
       if (k === 'rider_pickup_max_km' && v !== '' && !(/^\d{1,2}(\.\d{1,2})?$/.test(String(v)) && +v > 0 && +v <= 50)) return res.status(400).json({ error: 'Longest paid distance must be more than 0 and at most 50 km, or empty for no limit.' });
       if (k === 'daily_notify_enabled' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'daily_notify_enabled must be 0 or 1.' });
+      if (k === 'pay_reminder_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'pay_reminder_on must be 0 or 1.' });
+      if (k === 'pay_reminder_min' && !PayReminder.REMIND_MINS.includes(Number(v))) return res.status(400).json({ error: 'Choose one of the listed times.' });
       if (k === 'admin_summary_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'admin_summary_on must be 0 or 1.' });
       if (k === 'admin_summary_at' && !SUMMARY_TIMES.includes(String(v))) return res.status(400).json({ error: 'Choose one of the listed times.' });
       if (k === 'notify_per_day' && !['1', '2', '3'].includes(String(v))) return res.status(400).json({ error: 'notify_per_day must be 1, 2 or 3.' });

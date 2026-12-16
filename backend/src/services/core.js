@@ -36,6 +36,7 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   daily_notify_enabled: '1', notify_per_day: '3', notify_rain: '1', rider_notify_enabled: '1',
   // nightly summary to every admin (bell and phone, no ringing) at this time, India time
   admin_summary_on: '1', admin_summary_at: '22:30',
+  pay_reminder_on: '0', pay_reminder_min: '10',
   // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
   rider_area_required: '0',
   test_orders_everyone: '0',
