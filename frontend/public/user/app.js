@@ -1157,7 +1157,7 @@
   // ---------- Help & support: assistant (answers from the customer's own orders) + tickets with the Pakka Local team ----------
   const ST = { open: ['Waiting for the team', 'o'], answered: ['Team replied', 'g'], closed: ['Closed', ''] };
   const bubble = (from, body, extra = '') => `<div class="u-bub ${from}">${from === 'bot' ? `<span class="who">${I('chat')}</span>` : ''}<div class="b">${e(body).replace(/\n/g, '<br>')}${extra}</div></div>`;
-  const botActs = (acts = []) => acts.length ? `<div class="u-bacts">${acts.map((a) => a.path && a.path.startsWith('mailto:') ? `<a class="btn-link" href="${e(a.path)}">${e(a.label)}</a>` : a.path ? `<button data-act="go" data-path="${e(a.path)}">${e(a.label)}</button>`
+  const botActs = (acts = []) => acts.length ? `<div class="u-bacts">${acts.map((a) => a.path && /^(mailto|tel):/.test(a.path) ? `<a class="btn-link" href="${e(a.path)}">${e(a.label)}</a>` : a.path ? `<button data-act="go" data-path="${e(a.path)}">${e(a.label)}</button>`
     : a.reorder ? `<button class="team" data-act="reorder" data-code="${e(a.reorder)}" data-rid="${e(a.rid)}">${I('refresh')} ${e(a.label)}</button>` : a.install ? `<button data-act="pl-install">${I('plus')} ${e(a.label)}</button>` : a.team ? `<button class="team" data-act="hb-team">${I('chat')} ${e(a.label)}</button>` : `<button data-act="hb-ask" data-q="${e(a.ask)}">${e(a.label)}</button>`).join('')}</div>` : '';
   // a live card for an order in progress: where it is, the expected time, Track
   const hbTrack = (t) => { if (!t) return ''; const k = { PLACED: 0, ACCEPTED: 1, PREPARING: 1, READY: 1, PICKED_UP: 2 }[t.status] ?? 0, st = ['Placed', 'Cooking', 'On the way', 'Delivered'];
@@ -1198,7 +1198,7 @@
   PL.actions['hb-ask'] = (el) => hbAsk(el.dataset.q);
   async function hbAsk(q) { S.hb.push({ from: 'me', body: q }); S.hbBusy = true; PL.rerender();
     try { const history = S.hb.slice(0, -1).filter((m) => m.from === 'me' || m.from === 'bot').slice(-6).map((m) => ({ from: m.from, body: String(m.body || '').slice(0, 500) }));
-      const a = await PL.post('/api/customer/support/assistant', { q, history }); await new Promise((r) => setTimeout(r, 450)); S.hb.push({ from: 'bot', body: a.reply, acts: a.actions, fb: true, ai: !!a.ai, dishes: a.dishes, track: a.track, log: a.log_id }); if (a.handoff) S.hbTopic = a.handoff; }
+      const a = await PL.post('/api/customer/support/assistant', { q, history }); await new Promise((r) => setTimeout(r, 450)); S.hb.push({ from: 'bot', body: a.reply, acts: a.actions, fb: !a.safety, ai: !!a.ai, dishes: a.dishes, track: a.track, log: a.log_id }); if (a.handoff) S.hbTopic = a.handoff; }
     catch (x) { S.hb.push({ from: 'bot', body: 'Sorry, I could not answer just now. Please try again in a moment.', fb: true }); }
     S.hbBusy = false; PL.rerender(); }
   const hbFb = (solved) => { const id = S.hb.at(-1)?.log; if (id) PL.post('/api/customer/support/assistant/feedback', { id, solved }).catch(() => {}); };

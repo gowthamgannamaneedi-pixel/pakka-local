@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { iso, notify, notifyAdmins, serviceArea, saveUpload } from './core.js';
 import { freshness } from './tracking.js';
 import { availability } from './hours.js';
-import { aiAnswer, aiEnabled, onTopic, offTask, OFF_TOPIC } from './aiHelp.js';
+import { aiAnswer, aiEnabled, onTopic, offTask, OFF_TOPIC, unsafe, SAFETY } from './aiHelp.js';
 import { toneOf, withTone } from './tone.js';
 
 // ---------- the assistant comes first ----------
@@ -288,6 +288,7 @@ export function assistant(db, user, raw) {
   if (text === '__start__') { const g = ruleAnswer(db, user, raw);
     if (!/order .* (has been sent|was accepted|is being prepared|is packed|is on the way)/.test(g.reply) && usualOrder(db, user.id)) g.actions = [{ label: 'Order my usual', ask: 'Order my usual' }, { label: 'Suggest something', ask: 'Suggest something to eat' }, ...(g.actions || [])].slice(0, 5);
     return g; }
+  const safe = safetyAnswer(text); if (safe) { const { kind, ...s } = safe; return s; }
   const low = text.toLowerCase();
   const rests = db.prepare('SELECT id, name FROM restaurants WHERE approved=1 AND admin_visible=1').all();
   const vocab = VOCAB.concat(...rests.map((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4)));
@@ -384,7 +385,9 @@ export function assistant(db, user, raw) {
 
 // The built-in answer first; when it has nothing (or the customer is in a conversation it can't follow), the free AI model
 // answers from the facts below. Without AI_API_KEY, or if the service fails, the built-in answer is returned unchanged.
-export async function assistantSmart(db, user, raw, history) { return withTone(db, withTrack(db, user, await smartPlain(db, user, raw, history))); }
+// safety first: never a menu, an order card, a friendly tone or the AI for these (kind 'unsafe' in the chatbot report)
+const safetyAnswer = (raw) => { const u = unsafe(raw); return u ? { ...SAFETY[u], actions: SAFETY[u].actions.map((a) => ({ ...a })), safety: true, kind: 'unsafe' } : null; };
+export async function assistantSmart(db, user, raw, history) { const s = safetyAnswer(raw); if (s) return s; return withTone(db, withTrack(db, user, await smartPlain(db, user, raw, history))); }
 // a reply about an order in progress carries a small live card (step, expected time, Track button)
 function withTrack(db, user, a) {
   if (!a || a.track) return a;
@@ -489,7 +492,7 @@ function ruleAnswer(db, user, raw) {
   if (has(q, ' delivery charge', ' delivery fee', ' charges', ' charge ', ' why so much', ' fee ', ' expensive', ' costly') && !has(q, ' platform', ' packaging', ' packing', ' convenience', ' hidden', ' gst', ' tax')) return { reply: 'Delivery is charged by distance: from the restaurant to your PG, hostel, college or GPS location, so nearer places cost less. Your cart shows the exact charge before you pay, and some restaurants give free delivery above an order amount.', actions: [{ label: 'Open cart', path: '/cart' }] };
   if (has(q, ' address', ' location', ' deliver to', ' wrong place') && !has(q, ' do you deliver', ' deliver to my', ' area', ' serviceable', ' how far', ' near me')) return { reply: 'You choose the delivery place in the cart before paying: pick your PG, hostel or college from the list, or use your phone’s location. After an order is placed its delivery point can’t be changed in the app; message the delivery partner from the order page or ask our team.', actions: [{ label: 'Open cart', path: '/cart' }] };
   if (has(q, ' coupon', ' offer', ' discount', ' promo')) return { reply: 'Available coupons are shown in your cart under “Offers & coupons”. Tap Apply, and the saving appears in the bill before you pay.', actions: [{ label: 'Open cart', path: '/cart' }] };
-  if (has(q, ' email', ' mail ', ' customer care', ' customer support', ' helpline', ' human', ' agent', ' person', ' talk to', ' speak to', ' complain', ' complaint', ' team')) return { reply: `You can email us at ${CARE} — we reply as soon as we can. To chat with our team here, tell me the problem first; if I can’t solve it, tap “Not solved” and I’ll open a ticket for you.`, actions: [{ label: 'Email us', path: `mailto:${CARE}` }] };
+  if (has(q, ' email', ' mail ', ' customer care', ' customer support', ' helpline', ' human', ' agent', ' real person', ' a person', ' talk to', ' speak to', ' complain', ' complaint', ' team')) return { reply: `You can email us at ${CARE} — we reply as soon as we can. To chat with our team here, tell me the problem first; if I can’t solve it, tap “Not solved” and I’ll open a ticket for you.`, actions: [{ label: 'Email us', path: `mailto:${CARE}` }] };
   if (has(q, ' cod', ' cash', ' upi', ' card', ' gpay', ' google pay', ' phonepe', ' paytm', ' payment method', ' how to pay', ' pay ')) return { reply: 'We accept online payment at checkout (UPI and the other options shown there). Cash on delivery is not available.', actions: [{ label: 'Open cart', path: '/cart' }] };
   if (has(q, ' platform fee', ' packaging', ' packing charge', ' gst', ' tax', ' hidden', ' extra charge', ' convenience')) return { reply: 'No platform fee, no packaging charge and no convenience fee. You pay for the food and the delivery charge, and the cart shows every rupee before you pay.', actions: [{ label: 'Open cart', path: '/cart' }] };
   if (has(q, ' area', ' areas', ' serviceable', ' service ', ' deliver in', ' deliver to my', ' do you deliver', ' my hostel', ' my pg', ' my college', ' near me', ' how far', ' km ', ' outside')) { const a = serviceArea(db); return { reply: a ? `We deliver within ${a.km} km of ${a.name}: PGs, hostels, colleges and homes nearby. Pick your place or use your phone’s location in the cart; if it’s outside the area the cart tells you before you pay.` : 'Pick your PG, hostel or college, or use your phone’s location in the cart; the cart tells you before you pay if we can deliver there.', actions: [{ label: 'Open cart', path: '/cart' }] }; }

@@ -9,7 +9,7 @@ import { assistant } from './support.js';
 
 const DAY = 864e5, IST = 5.5 * 3600_000;
 const rs = (p) => `₹${(p / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-export const KINDS = { data: 'From their orders', faq: 'Built-in answer', food: 'Dishes shown', ai: 'AI answer', none: 'No answer', off: 'Not about Pakka Local' };
+export const KINDS = { data: 'From their orders', faq: 'Built-in answer', food: 'Dishes shown', ai: 'AI answer', none: 'No answer', off: 'Not about Pakka Local', unsafe: 'Unsafe, refused (help numbers given)' };
 
 // ---------- question log ----------
 // phone numbers, UPI / bank references, OTPs and e-mail addresses never reach the log

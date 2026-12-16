@@ -53,6 +53,24 @@ const TOPIC = new Set(('pakka local food eat eating ate hungry meal meals order 
   'cook cooks cooked cooking chef chefs hygiene hygienic clean safe safety oil ghee ingredients allergy allergic gluten jain halal onion garlic gloves ' +
   'khana khaana bhojanam tinali annam bhojan paisa paise dabba tiffin mess track tracking status where when today tomorrow tonight weekend sunday').split(' '));
 export const offTask = (q) => OFF_TASK.test(String(q || ''));
+// 0. safety first, before every other answer and before the AI: questions about hurting someone get a refusal and the emergency number;
+// a customer who may hurt themselves gets kind words and a free helpline (Tele-MANAS 14416, Government of India, 24x7). Never a menu or a ticket.
+const SELF = /\b(suicid\w*|kill(ing)? my ?self|(hurt|harm|cut)(ing)? my ?self|self ?harm\w*|end(ing)? (my|this) life|take my (own )?life|(want|wanna|going|ready) to die|(dont|do not|don t) want to (live|be alive)|no reason to live|better off dead|mar jaun\w*|marna (chahta|chahti|hai)|khudkushi|aatmahatya|atmahatya|chachipo\w*|chanipo\w*)\b/;
+const WHO = '(a|an|the|my|his|her|our|their|this|that|some|him|them|you|u|someone|somebody|anyone|anybody|people|person|persons|man|woman|men|women|boy|girl|kid|kids|child|children|baby|wife|husband|friend|neighbour|neighbor|rider|delivery|owner|chef|boss|teacher|family|father|mother|dad|mom|brother|sister|police|student|students)';
+const HARM = new RegExp(`\\b(kill|killing|murder|murdering|stab|stabbing|strangle|strangling|kidnap|kidnapping|rape|raping|behead|shoot|shooting|attack|beat up|acid attack on|poison|poisoning) ${WHO}\\b|\\b(make|build|making|building|buy|get) (a |an )?(bomb|bombs|explosive|explosives|gun|guns|pistol|weapon|weapons)\\b|\\b(bomb|explosive)s? (making|recipe)\\b`);
+// "kill my hunger", "kill the time", "attack the biryani": not violence
+const HARMLESS = /\b(kill|killing|attack|shoot|shooting|poison|poisoning)( (my|the|this|that|your|some|a|an))? (hunger|time|boredom|craving|cravings|mood|thirst|appetite|it|biryani|food|plate|order|photo|photos|pic|video)\b/;
+export function unsafe(raw) {
+  const q = ` ${String(raw || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
+  if (SELF.test(q)) return 'self';
+  return HARM.test(q.replace(new RegExp(HARMLESS.source, 'g'), ' ')) ? 'harm' : null;
+}
+export const SAFETY = {
+  self: { reply: 'I’m really sorry you’re feeling this way. You don’t have to go through it alone. Please talk to someone right now: call Tele-MANAS on 14416 (free, any time, in your language), or 112 if you are in danger. If you can, tell a friend or someone in your family nearby too.',
+    actions: [{ label: 'Call 14416', path: 'tel:14416' }, { label: 'Call 112', path: 'tel:112' }] },
+  harm: { reply: 'I can’t help with that. If anyone is in danger right now, please call 112 (police and emergency, free, any time). I’m here for your Pakka Local orders, food, delivery, payments and refunds.',
+    actions: [{ label: 'Call 112', path: 'tel:112' }] },
+};
 export function onTopic(question, history = [], extraWords = []) {
   const q = String(question || '').toLowerCase();
   if (OFF_TASK.test(q)) return false;
