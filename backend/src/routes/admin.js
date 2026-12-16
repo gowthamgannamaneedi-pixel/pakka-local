@@ -40,6 +40,7 @@ import { deleteCustomerAccount } from '../services/accountDeletion.js';
 import { assetLinkHits } from './site.js';
 import * as Feedback from '../services/feedback.js';
 import * as PayReminder from '../services/payReminder.js';
+import { STUCK_CHOICES } from '../services/stuckOrders.js';
 
 const IST = 330 * 60_000;
 const dayStart = (offset = 0) => { const t = Date.now() + IST; return new Date(Math.floor(t / 864e5) * 864e5 + offset * 864e5 - IST).toISOString(); };
@@ -175,6 +176,9 @@ export function adminRoutes(db) {
   r.get('/lost-customers', (req, res) => { const [from, to] = period(req); res.json({ ...lostCustomers(db, from, to), reachable: { unpaid: audienceUsers(db, 'unpaid', 30).length, never_ordered: audienceUsers(db, 'never_ordered').length } }); });
   r.get('/restaurant-speed', (req, res) => res.json(restaurantSpeed(db, ...period(req))));
   r.get('/partner-report', (req, res) => res.json(partnerReport(db, ...period(req))));
+  // stuck-order alerts: on/off and the minutes
+  r.get('/stuck-alerts', (req, res) => res.json({ on: getSetting(db, 'stuck_alerts_on') !== '0', choices: STUCK_CHOICES, ...Object.fromEntries(Object.keys(STUCK_CHOICES).map((k) => [k, Number(getSetting(db, k))])),
+    sent_today: db.prepare("SELECT COUNT(DISTINCT order_id || substr(event_id, 1, 20)) FROM notifications WHERE kind='admin_alert' AND event_id LIKE 'stuck:%' AND created_at>=?").pluck().get(new Date(Date.now() - 864e5).toISOString()) }));
   // the payment reminder: setting, the exact text, how many were sent and how many ordered after it
   r.get('/pay-reminder', (req, res) => { const [from, to] = period(req); res.json(PayReminder.reminderReport(db, from || '0000', to || '9999')); });
   r.get('/searches', (req, res) => res.json(searchReport(db, ...period(req))));
@@ -746,6 +750,8 @@ export function adminRoutes(db) {
       if (k === 'rider_pickup_km_paise' && !(/^\d{1,4}$/.test(String(v)) && +v >= 1 && +v <= 5000)) return res.status(400).json({ error: 'Pickup pay must be more than ₹0 and at most ₹50 per km. To stop it, switch it off.' });
       if (k === 'rider_pickup_max_km' && v !== '' && !(/^\d{1,2}(\.\d{1,2})?$/.test(String(v)) && +v > 0 && +v <= 50)) return res.status(400).json({ error: 'Longest paid distance must be more than 0 and at most 50 km, or empty for no limit.' });
       if (k === 'daily_notify_enabled' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'daily_notify_enabled must be 0 or 1.' });
+      if (k === 'stuck_alerts_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'stuck_alerts_on must be 0 or 1.' });
+      if (STUCK_CHOICES[k] && !STUCK_CHOICES[k].includes(Number(v))) return res.status(400).json({ error: 'Choose one of the listed times.' });
       if (k === 'pay_reminder_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'pay_reminder_on must be 0 or 1.' });
       if (k === 'pay_reminder_min' && !PayReminder.REMIND_MINS.includes(Number(v))) return res.status(400).json({ error: 'Choose one of the listed times.' });
       if (k === 'admin_summary_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'admin_summary_on must be 0 or 1.' });
