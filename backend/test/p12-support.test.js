@@ -62,7 +62,7 @@ test('while an order is in progress the assistant keeps it (even when late) and 
   let a = await ask('order kab aayega'); assert.match(a.reply, /Expected delivery around .* \(about 2[45] min\)/); assert.ok(!a.actions.some((x) => x.team));
   const g = await ask('__start__'); assert.ok(g.reply.includes(o.order_code), 'greeting shows the live order');
   W.db.prepare('UPDATE orders SET eta_at=? WHERE id=?').run(new Date(Date.now() - 50 * 60_000).toISOString(), o.id);
-  a = await ask('where is my order'); assert.match(a.reply, /within about 10 minutes/); assert.ok(!a.actions.some((x) => x.team), 'late: still no team');
+  a = await ask('where is my order'); assert.match(a.reply, /running late\. It should reach you in about \d+ minutes/); assert.equal(a.track?.late, true, 'live card shows it is late'); assert.ok(!a.actions.some((x) => x.team), 'late: still no team');
   const u = (await W.call('POST', '/api/customer/support/assistant/unresolved', {}, W.cust)).body; assert.equal(u.pass, undefined, 'no team while in progress, even late');
   const anyPass = await (async () => { W.db.prepare("UPDATE orders SET status='DELIVERED' WHERE id=?").run(o.id); const x = (await W.call('POST', '/api/customer/support/assistant/unresolved', {}, W.cust)).body.pass; W.db.prepare("UPDATE orders SET status='PREPARING' WHERE id=?").run(o.id); return x; })();
   const r = await W.call('POST', '/api/customer/support/tickets', { topic: 'Order issue', message: 'about this order', order_code: o.order_code, pass: anyPass }, W.cust);

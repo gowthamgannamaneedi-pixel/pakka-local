@@ -84,9 +84,11 @@ export async function dispatchPush(db, { urgentOnly = false } = {}) {
     try { await withLimit(sender(r, payloadFor(db, r.repeats ? { ...r, title: 'New order waiting', body: `${r.body} is still waiting. Tap to accept.` } : r, r.did))); set('sent', { attempt: true }); sent++; }
     catch (e) {
       const code = e.statusCode || 0;
+      // Apple and Google say why in the body ({"reason":"BadJwtToken"}): kept with the code so the admin page can show it
+      const why = (() => { try { return JSON.parse(e.body).reason || ''; } catch { return String(e.body || '').replace(/\s+/g, ' ').slice(0, 40); } })(), errTxt = code ? `${code}${why ? ' ' + why : ''}` : '';
       if (code === 404 || code === 410) { db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(r.subscription_id); set('gone', { attempt: true, err: String(code) }); }
-      else if (r.attempts + 1 >= 4) set('failed', { attempt: true, err: String(code || e.message).slice(0, 80) });
-      else set('pending', { attempt: true, err: String(code || 'network'), next: new Date(Date.now() + 5000 * 2 ** r.attempts).toISOString() });
+      else if (r.attempts + 1 >= 4) set('failed', { attempt: true, err: String(errTxt || e.message).slice(0, 80) });
+      else set('pending', { attempt: true, err: String(errTxt || 'network').slice(0, 80), next: new Date(Date.now() + 5000 * 2 ** r.attempts).toISOString() });
     }
   };
   // several devices at once; messages to the same device stay in order

@@ -9,6 +9,7 @@ import * as Pricing from '../services/distancePricing.js';
 import { addressPoint } from '../services/core.js';
 import { serviceArea, thirdOrderStatus } from '../services/core.js';
 import * as Addr from '../services/addresses.js';
+import { logQuestion, feedback as chatFeedback } from '../services/chatbot.js';
 import { customerRefund, submitUpi } from '../services/refunds.js';
 import * as Coupons from '../services/coupons.js';
 import * as PhonePe from '../services/phonepe.js';
@@ -96,7 +97,9 @@ export function customerRoutes(db) {
   // ---------- saved delivery addresses (own addresses only; every query is scoped to the signed-in customer) ----------
   const noStore = (req, res, next) => { res.set('Cache-Control', 'no-store, private'); next(); };
   // ---------- help & support: assistant + tickets with the Pakka Local team ----------
-  r.post('/support/assistant', noStore, wrapA(async (req, res) => res.json(await Support.assistantSmart(db, req.user, req.body?.q, req.body?.history))));
+  r.post('/support/assistant', noStore, wrapA(async (req, res) => { const { kind, ...a } = await Support.assistantSmart(db, req.user, req.body?.q, req.body?.history);
+    res.json({ ...a, log_id: logQuestion(db, req.user, req.body?.q, kind) }); }));
+  r.post('/support/assistant/feedback', noStore, wrap((req, res) => send(res, chatFeedback(db, req.user, req.body?.id, !!req.body?.solved))));
   r.post('/support/assistant/unresolved', noStore, wrap((req, res) => res.json(Support.unresolved(db, req.user))));
   r.get('/support/order/:code', noStore, (req, res) => send(res, Support.orderHelp(db, req.user, req.params.code)));
   r.post('/support/issue', noStore, wrap((req, res) => send(res, Support.reportIssue(db, req.user, req.body || {}), 201)));

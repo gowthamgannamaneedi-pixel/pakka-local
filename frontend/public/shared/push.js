@@ -79,7 +79,7 @@
   // the permission question must start inside this tap: enable() asks first, then the sheet closes
   PL.actions['push-ios-on'] = async () => { const p = P.enable(); PL.closeModal(); try { await p; PL.toast(tr('Notifications are on'), 'ok'); } catch (x) { PL.toast(x.message, true); } PL.rerender && PL.rerender(); };
   PL.actions['push-ios-later'] = () => { later = true; PL.closeModal(); };
-  PL.pushAsk = () => setTimeout(iosAsk, 2500);
+  PL.pushAsk = () => setTimeout(iosAsk, 1000);
   PL.pushAsk();
   // already allowed earlier but this device is not registered (new browser data, expired registration): register without asking
   setTimeout(async () => { if (auto() && supported && PL.session() && Notification.permission === 'granted') { await P.refresh(); if (S.push !== 'on') autoOn(); } }, 2500);

@@ -198,7 +198,7 @@ export function orderLine(o) {
   const late = left != null && left < 0;
   const stage = { PLACED: `has been sent to ${o.restaurant}; restaurants usually accept within a few minutes`, ACCEPTED: `was accepted by ${o.restaurant} and is about to be cooked`,
     PREPARING: `is being prepared at ${o.restaurant}`, READY: `is packed at ${o.restaurant} and a delivery partner is picking it up`, PICKED_UP: 'is on the way to you with the delivery partner' }[o.status] || (STATUS[o.status] || '');
-  const time = late ? 'It’s taking a little longer than expected — it should reach you within about 10 minutes.'
+  const time = late ? `Sorry, it’s running late. It should reach you in about ${{ PLACED: 30, ACCEPTED: 25, PREPARING: 20, READY: 15, PICKED_UP: 10 }[o.status] || 15} minutes.`
     : left != null ? `Expected delivery ${when} (about ${Math.max(1, left)} min).` : '';
   return `Your order ${o.order_code} ${stage}. ${time}`.trim();
 }
@@ -242,7 +242,7 @@ const notOf = (q) => [...q.matchAll(/\b(?:not|no|without|except|excluding|other 
 const TASTE = { spicy: ['spicy', 'chilli', 'chili', 'pepper', 'schezwan', 'szechuan', 'mirchi', '65', 'hot', 'kaju', 'ghee'], sweet: ['sweet', 'dessert', 'chocolate', 'brownie', 'cake', 'ice', 'kulfi', 'jamun', 'halwa', 'shake', 'waffle', 'pastry'] };
 function menuSearch(db, q, words) {
   const max = budgetOf(q), diet = dietOf(q), not = notOf(q);
-  const rows = db.prepare(`SELECT f.id, f.name, f.diet, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest
+  const rows = db.prepare(`SELECT f.id, f.name, f.diet, f.image_path AS img, f.no_photo, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest
     FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1`).all();
   let want = words.filter((w) => w.length >= 3 && !STOP.has(w) && !SERVICE.has(w) && !/^\d+$/.test(w) && !not.includes(w) && !TASTE_SKIP.has(w));
   const taste = want.find((w) => TASTE[w]); if (taste) want = want.filter((w) => w !== taste);
@@ -263,16 +263,31 @@ function menuSearch(db, q, words) {
 }
 // most ordered dishes in the last 30 days from kitchens that are open now
 function popular(db) {
-  return db.prepare(`SELECT f.name, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest, SUM(i.qty) AS n
+  return db.prepare(`SELECT f.id, f.name, f.diet, f.image_path AS img, f.no_photo, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest, SUM(i.qty) AS n
     FROM order_items i JOIN orders o ON o.id=i.order_id JOIN food_items f ON f.id=i.food_item_id JOIN restaurants r ON r.id=f.restaurant_id
     WHERE o.status='DELIVERED' AND o.created_at > ? AND f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1 GROUP BY f.id ORDER BY n DESC LIMIT 12`).all(new Date(Date.now() - 30 * 864e5).toISOString())
     .filter((x) => availability(db, x.rid).open).slice(0, 4);
+}
+// dish cards under a reply: photo, veg mark, price, kitchen and an Add button (only dishes on a menu customers can order from)
+export const cards = (db, list) => { const open = new Map(); const op = (rid) => { if (!open.has(rid)) open.set(rid, availability(db, rid).open); return open.get(rid); };
+  return list.slice(0, 6).map((x) => ({ id: x.id, name: x.name, price: x.price, diet: x.diet || null, img: x.img || null, no_photo: !!x.no_photo, rid: x.rid, rest: x.rest, open: !!op(x.rid) })); };
+// "my usual": the set of dishes this customer has had delivered most often (ties: the latest), at today's menu
+export function usualOrder(db, uid) {
+  const list = db.prepare("SELECT o.id, o.order_code, o.restaurant_id AS rid, o.total_paise, r.name AS rest FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.customer_id=? AND o.status='DELIVERED' ORDER BY o.id DESC LIMIT 20").all(uid);
+  if (!list.length) return null;
+  const seen = new Map();
+  for (const o of list) { const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=? ORDER BY name').all(o.id); const k = `${o.rid}|${items.map((i) => `${i.qty}x${i.name}`).join(',')}`;
+    const g = seen.get(k) || { ...o, items, n: 0 }; g.n++; seen.set(k, g); }
+  const best = [...seen.values()].sort((a, b) => b.n - a.n || b.id - a.id)[0];
+  return { ...best, open: availability(db, best.rid) };
 }
 const restActs = (list) => [...new Map(list.map((x) => [x.rid, { label: `Open ${x.rest}`, path: `/r/${x.rid}` }])).values()].slice(0, 3);
 
 export function assistant(db, user, raw) {
   const text = String(raw ?? '').trim();
-  if (text === '__start__') return ruleAnswer(db, user, raw);
+  if (text === '__start__') { const g = ruleAnswer(db, user, raw);
+    if (!/order .* (has been sent|was accepted|is being prepared|is packed|is on the way)/.test(g.reply) && usualOrder(db, user.id)) g.actions = [{ label: 'Order my usual', ask: 'Order my usual' }, { label: 'Suggest something', ask: 'Suggest something to eat' }, ...(g.actions || [])].slice(0, 5);
+    return g; }
   const low = text.toLowerCase();
   const rests = db.prepare('SELECT id, name FROM restaurants WHERE approved=1 AND admin_visible=1').all();
   const vocab = VOCAB.concat(...rests.map((r) => r.name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4)));
@@ -293,6 +308,15 @@ export function assistant(db, user, raw) {
     const u = db.prepare('SELECT name, phone FROM users WHERE id=?').get(user.id) || {}, nm = String(u.name || '').trim(), last4 = String(u.phone || '').replace(/\D/g, '').slice(-4);
     if (/number|mobile|phone/.test(q)) return { reply: last4 ? `Your Pakka Local account uses the mobile number ending in ${last4}. To change it, email ${CARE} from any address with your current number.` : 'I can’t see a mobile number on your account.', actions: [{ label: 'Open account', path: '/me' }] };
     return { reply: nm ? `Your name on Pakka Local is ${nm}. You can change it in Account.` : 'You haven’t added a name yet. Add it in Account so restaurants and delivery partners know who the order is for.', actions: [{ label: 'Open account', path: '/me' }] };
+  }
+  // 1c. "order my usual", "repeat my last order": the dishes go straight into the cart (today's prices, checked again in the cart)
+  if (/\b(my usual|usual order|the usual|order (it |that |the same )?again|repeat (my |the )?(last )?order|reorder|re order|same order|same as last time|last order again)\b/.test(q + low)) {
+    const u = usualOrder(db, user.id);
+    if (!u) return { reply: 'You don’t have a delivered order yet, so there’s no usual to repeat. Tell me what you feel like eating and I’ll find it.', actions: [{ label: 'Suggest something', ask: 'Suggest something to eat' }] };
+    const what = u.items.map((i) => `${i.qty}× ${i.name}`).join(', ');
+    if (!u.open.open) return { reply: `Your usual is ${what} from ${u.rest}. ${u.rest} is ${openTxt(u.open)}, so it can’t be ordered right now.`, actions: [{ label: `Open ${u.rest}`, path: `/r/${u.rid}` }, { label: 'Something else', ask: 'Suggest something to eat' }] };
+    return { reply: `Your usual${u.n > 1 ? ` (ordered ${u.n} times)` : ''}: ${what} from ${u.rest}. Tap below to put it in your cart; the cart shows today’s prices and the delivery charge before you pay.`,
+      actions: [{ label: 'Add my usual to cart', reorder: u.order_code, rid: u.rid }, { label: 'Something else', ask: 'Suggest something to eat' }] };
   }
   // 2. my past orders / spending
   if (/\b(last|previous|past|recent) order|what did i order|order history|my orders\b|how much (did )?i (spent|spend|paid)|total spent/.test(q)) {
@@ -346,11 +370,11 @@ export function assistant(db, user, raw) {
     if (m && (m.want.length || m.cheap || m.max || m.diet || m.taste)) {
       const lines = m.hits.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest} (${openTxt(m.op(x.rid))})`).join('\n');
       const what = [m.diet === 'veg' ? 'veg' : m.diet === 'nonveg' ? 'non-veg' : m.diet === 'egg' ? 'egg' : '', m.taste || '', m.not.length ? `without ${m.not.join(', ')}` : '', m.max ? `up to ${rs(m.max * 100)}` : ''].filter(Boolean).join(', ');
-      return { reply: `${m.total > 5 ? `I found ${m.total} dishes${what ? ` (${what})` : ''}. Here are the best matches:` : `Here’s what I found${what ? ` (${what})` : ''}:`}\n${lines}\nPrices are menu prices; delivery is added in the cart.`, actions: restActs(m.hits) };
+      return { reply: `${m.total > 5 ? `I found ${m.total} dishes${what ? ` (${what})` : ''}. Here are the best matches:` : `Here’s what I found${what ? ` (${what})` : ''}:`}\n${lines}\nPrices are menu prices; delivery is added in the cart.`, actions: restActs(m.hits), dishes: cards(db, m.hits) };
     }
     if (/suggest|recommend|hungry|what (should|can) i eat|best|famous|special/.test(q)) {
       const top = popular(db);
-      if (top.length) return { reply: `Popular right now:\n${top.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest}`).join('\n')}`, actions: restActs(top) };
+      if (top.length) return { reply: `Popular right now:\n${top.map((x) => `• ${x.name} — ${rs(x.price)} at ${x.rest}`).join('\n')}`, actions: restActs(top), dishes: cards(db, top) };
       return { reply: 'Have a look at Home: it shows the kitchens open right now and their best dishes.', actions: [{ label: 'See restaurants', path: '/home' }] };
     }
     if (m === null && (foodAsk ? words.some((w) => w.length >= 3 && !STOP.has(w) && !SERVICE.has(w) && !/^\d+$/.test(w)) : words.some((w) => FOOD.has(w)))) return { reply: 'I couldn’t find that dish on any menu open for orders right now. Try another name (for example “biryani” or “paneer”), or browse the restaurants.', actions: [{ label: 'Search dishes', path: '/search' }] };
@@ -360,25 +384,44 @@ export function assistant(db, user, raw) {
 
 // The built-in answer first; when it has nothing (or the customer is in a conversation it can't follow), the free AI model
 // answers from the facts below. Without AI_API_KEY, or if the service fails, the built-in answer is returned unchanged.
-export async function assistantSmart(db, user, raw, history) { return withTone(db, await smartPlain(db, user, raw, history)); }
+export async function assistantSmart(db, user, raw, history) { return withTone(db, withTrack(db, user, await smartPlain(db, user, raw, history))); }
+// a reply about an order in progress carries a small live card (step, expected time, Track button)
+function withTrack(db, user, a) {
+  if (!a || a.track) return a;
+  const o = db.prepare("SELECT o.order_code, o.status, o.eta_at, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.customer_id=? AND o.status IN ('PLACED','ACCEPTED','PREPARING','READY','PICKED_UP') ORDER BY o.id DESC").all(user.id)
+    .find((x) => a.order === x.order_code || String(a.reply || '').includes(x.order_code));
+  return o ? { ...a, track: { code: o.order_code, status: o.status, eta_at: o.eta_at, restaurant: o.restaurant, late: !!o.eta_at && Date.parse(o.eta_at) < Date.now() } } : a;
+}
+// how a question was answered, for the chatbot report: data (from their orders), faq, food (dish cards), ai, none, off
+const kindOf = (a) => (a.kind ? a.kind : a.dishes?.length ? 'food' : a.fallback ? 'none' : a.faq ? 'faq' : 'data');
 async function smartPlain(db, user, raw, history) {
-  if (offTask(raw)) return { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };      // poems, code, homework, tricks: never
+  const r0 = await smartInner(db, user, raw, history); const { kind, ...r } = r0; return { ...r, kind: kindOf(r0) };
+}
+async function smartInner(db, user, raw, history) {
+  if (offTask(raw)) return { kind: 'off', reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };      // poems, code, homework, tricks: never
   const base = assistant(db, user, raw);
   // a longer question that only matched a general keyword answer ("hostel" in a question about a party order) goes to the AI,
   // with that answer as a hint; short questions and answers from the customer's own orders stay with the built-in answers
   const longFaq = !!base.faq && String(raw ?? '').trim().split(/\s+/).length >= 10;
-  if ((!base.fallback && !longFaq) || !aiEnabled()) { const { fallback, faq, ...r } = base; return r; }
+  if ((!base.fallback && !longFaq) || !aiEnabled()) { const { fallback, faq, ...r } = base; return { ...r, kind: kindOf(base) }; }
   const hist = (Array.isArray(history) ? history : []).filter((h) => h && typeof h.body === 'string' && ['me', 'bot'].includes(h.from)).slice(-6).map((h) => ({ from: h.from, body: h.body.slice(0, 500) }));
   const { fallback, faq, ...r } = base;
   // off-topic questions never reach the AI
   const names = db.prepare("SELECT name FROM restaurants WHERE approved=1 AND admin_visible=1 UNION SELECT name FROM food_items WHERE deleted=0 AND available=1").pluck().all()
     .flatMap((n) => n.toLowerCase().split(/[^a-z0-9]+/)).filter((w) => w.length >= 4);
-  if (!onTopic(raw, hist, names)) return longFaq ? r : { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };
+  if (!onTopic(raw, hist, names)) return longFaq ? { ...r, kind: 'faq' } : { kind: 'off', reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }, { label: 'Refund status', ask: 'Refund status' }, { label: 'What’s on the menu?', ask: 'Suggest something to eat' }] };
   const hint = longFaq ? `
 Built-in help text for a similar question (use it only where it answers what the customer actually asked): ${r.reply}` : '';
   const out = await aiAnswer({ uid: user.id, question: String(raw ?? '').slice(0, 300), history: hist, facts: factsFor(db, user, String(raw ?? '')) + hint, tone: toneOf(db) });
-  if (out?.off) return longFaq ? r : { reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }] };
-  return typeof out === 'string' ? { reply: out, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true } : r;
+  if (out?.off) return longFaq ? { ...r, kind: 'faq' } : { kind: 'off', reply: OFF_TOPIC, actions: [{ label: 'Where is my order?', ask: 'Where is my order?' }] };
+  if (typeof out !== 'string') return { ...r, kind: longFaq ? 'faq' : 'none' };
+  // dishes the AI talks about get Add buttons too: the menu matches for the question, or the dishes named in the answer
+  const q2 = String(raw ?? '').toLowerCase(), m = menuSearch(db, q2, q2.replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean));
+  let picks = m && m.want.length ? m.hits : [];
+  if (!picks.length) { const low = out.toLowerCase(); picks = db.prepare(`SELECT f.id, f.name, f.diet, f.image_path AS img, f.no_photo, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise) AS price, r.id AS rid, r.name AS rest
+      FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.deleted=0 AND f.available=1 AND r.approved=1 AND r.admin_visible=1`).all().filter((x) => x.name.length >= 4 && low.includes(x.name.toLowerCase())); }
+  const u = /usual|again|repeat|same/.test(out.toLowerCase()) ? usualOrder(db, user.id) : null;
+  return { reply: out, actions: [...(u && u.open.open ? [{ label: 'Add my usual to cart', reorder: u.order_code, rid: u.rid }] : []), { label: 'My orders', path: '/orders' }], handoff: 'Other', ai: true, kind: 'ai', ...(picks.length ? { dishes: cards(db, picks) } : {}) };
 }
 // Facts the model may use: this customer's recent orders and refunds, open kitchens, and dishes matching the question.
 // No name, phone number or address.
@@ -397,6 +440,7 @@ function factsFor(db, user, raw) {
   const m = menuSearch(db, q, words), dishes = m && m.want.length ? m.hits : popular(db);
   if (dishes.length) L.push('Dishes (menu price, delivery extra): ' + dishes.map((x) => `${x.name} ${rs(x.price)} at ${x.rest}`).join('; '));
   const a = serviceArea(db); if (a) L.push(`Delivery area: within ${a.km} km of ${a.name}.`);
+  const u = usualOrder(db, user.id); if (u) L.push(`Customer's usual order: ${u.items.map((i) => `${i.qty}x ${i.name}`).join(', ')} from ${u.rest} (${openTxt(u.open)}).`);
   return L.join('\n');
 }
 
@@ -461,7 +505,7 @@ function ruleAnswer(db, user, raw) {
   if (has(q, ' tip')) return { reply: 'Tipping isn’t available in the app yet. Delivery partners are paid for every delivery.', actions: [] };
   if (has(q, ' schedule', ' pre order', ' preorder', ' advance', ' book for')) return { reply: 'Scheduling orders for later isn’t available yet — orders are prepared as soon as the restaurant accepts them.', actions: [] };
   if (has(q, ' feedback', ' review', ' rating', ' rate ', ' suggestion')) return { reply: 'Thank you! You can rate a delivered order on its order page. For suggestions, email us at ' + CARE + ' — we read every one.', actions: [{ label: 'My orders', path: '/orders' }] };
-  if (has(q, ' install', ' download', ' app ', ' home screen')) return { reply: 'Pakka Local works in your browser. To get it as an app, open the browser menu (⋮) and tap “Install app” or “Add to Home screen”.', actions: [] };
+  if (has(q, ' install', ' download', ' app ', ' home screen')) return { reply: 'Pakka Local works as an app from your home screen, with notifications.\n• Android: tap Install (or the browser menu ⋮ → Install app).\n• iPhone: in Safari tap ••• (or Share) → Share → Add to Home Screen → Add, then open Pakka Local from the new icon and tap Turn on for notifications.', actions: [{ label: 'Show me how', install: true }] };
   if (has(q, ' thank', ' thanks', ' thx', ' tnx', ' ok ', ' okay', ' bye', ' super', ' great')) return { reply: 'You’re welcome! Enjoy your food. Anything else, just ask.', actions: [] };
   if (has(q, ' rider', ' delivery partner', ' delivery boy', ' call ', ' contact ')) return { reply: active.length ? 'You can message your delivery partner from the order page once one is assigned.' : 'Once a delivery partner is assigned to your order, you can message them from the order page.', actions: active.length ? [{ label: 'Open my order', path: `/orders/${active[0].order_code}` }] : [] };
   if (has(q, ' missing', ' wrong item', ' wrong order', ' spilled', ' leak', ' cold', ' thanda', ' quality', ' bad food', ' bad taste', ' stale', ' damaged', ' less quantity', ' quantity', ' hair', ' not fresh')) return { reply: `Sorry about that. Tap “Not solved” and I’ll connect you to our team: tell them what went wrong (a photo helps) and they will sort it out with the restaurant. You can also email ${CARE}.`, actions: [], handoff: 'Order issue' };

@@ -1157,7 +1157,18 @@
   // ---------- Help & support: assistant (answers from the customer's own orders) + tickets with the Pakka Local team ----------
   const ST = { open: ['Waiting for the team', 'o'], answered: ['Team replied', 'g'], closed: ['Closed', ''] };
   const bubble = (from, body, extra = '') => `<div class="u-bub ${from}">${from === 'bot' ? `<span class="who">${I('chat')}</span>` : ''}<div class="b">${e(body).replace(/\n/g, '<br>')}${extra}</div></div>`;
-  const botActs = (acts = []) => acts.length ? `<div class="u-bacts">${acts.map((a) => a.path && a.path.startsWith('mailto:') ? `<a class="btn-link" href="${e(a.path)}">${e(a.label)}</a>` : a.path ? `<button data-act="go" data-path="${e(a.path)}">${e(a.label)}</button>` : a.team ? `<button class="team" data-act="hb-team">${I('chat')} ${e(a.label)}</button>` : `<button data-act="hb-ask" data-q="${e(a.ask)}">${e(a.label)}</button>`).join('')}</div>` : '';
+  const botActs = (acts = []) => acts.length ? `<div class="u-bacts">${acts.map((a) => a.path && a.path.startsWith('mailto:') ? `<a class="btn-link" href="${e(a.path)}">${e(a.label)}</a>` : a.path ? `<button data-act="go" data-path="${e(a.path)}">${e(a.label)}</button>`
+    : a.reorder ? `<button class="team" data-act="reorder" data-code="${e(a.reorder)}" data-rid="${e(a.rid)}">${I('refresh')} ${e(a.label)}</button>` : a.install ? `<button data-act="pl-install">${I('plus')} ${e(a.label)}</button>` : a.team ? `<button class="team" data-act="hb-team">${I('chat')} ${e(a.label)}</button>` : `<button data-act="hb-ask" data-q="${e(a.ask)}">${e(a.label)}</button>`).join('')}</div>` : '';
+  // a live card for an order in progress: where it is, the expected time, Track
+  const hbTrack = (t) => { if (!t) return ''; const k = { PLACED: 0, ACCEPTED: 1, PREPARING: 1, READY: 1, PICKED_UP: 2 }[t.status] ?? 0, st = ['Placed', 'Cooking', 'On the way', 'Delivered'];
+    const at = t.eta_at ? new Date(t.eta_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+    return `<button class="u-htrack" data-act="go" data-path="/orders/${e(t.code)}"><span class="tp"><b>${e(t.restaurant)}</b><span class="${t.late ? 'late' : ''}">${t.late ? 'Running late' : at ? `Arrives ~${e(at)}` : ''}</span></span>
+      <span class="st">${st.map((s, i) => `<i class="${i < k ? 'done' : i === k ? 'cur' : ''}"></i>`).join('')}</span><span class="lb">${st.map((s, i) => `<small class="${i === k ? 'cur' : ''}">${s}</small>`).join('')}</span><span class="go">${I('bike')} Track live ${I('chev')}</span></button>`; };
+  // dish cards under an answer: photo, veg mark, kitchen, price and ADD (the same cart as the menus)
+  // a photo is never shown twice in one row: a repeated stand-in photo becomes a plain tile
+  const hbDishes = (list) => { if (!list?.length) return ''; const used = new Set(); return `<div class="u-hdishes">${list.map((d) => { let src = d.img ? pubImg(d.img) : d.no_photo ? '' : dishPic(d.name); if (src && used.has(src)) src = ''; if (src) used.add(src); const i = { id: d.id, name: d.name, price_paise: d.price, diet: d.diet, image_path: d.img }, x = { id: d.rid, name: d.rest };
+    return `<div class="u-hdish"><span class="im">${src ? img(src, '', d.name) : I('chat')}${!d.img && src ? '<i>Representative image</i>' : ''}</span><span class="nm">${dietMark(d.diet)}<b>${e(d.name)}</b></span><small>${e(d.rest)}</small><span class="ft"><b>${rs(d.price)}</b>${d.open ? addCtl(i, x) : '<span class="cl">Closed now</span>'}</span></div>`; }).join('')}</div>`; };
+  const hbCart = () => (cartCount() ? `<button class="u-hcart" data-act="go" data-path="/cart"><span><b>${cartCount()} item${cartCount() > 1 ? 's' : ''} · ${rs(cartTotal())}</b><small>from ${e(S.cart.rname)}</small></span><span>View cart ${I('chev')}</span></button>` : '');
   const feedback = `<div class="u-fb"><span>Did this solve it?</span><button data-act="hb-ok">${I('check')} Solved</button><button data-act="hb-no">Not solved</button></div>`;
   // official Instagram page (link opens Instagram; no tracking parameters)
   const IG_URL = 'https://www.instagram.com/pakkalocalfooddelivery/';
@@ -1173,10 +1184,10 @@
     const helpO = recentO.filter((o) => !['EXPIRED', 'PAYMENT_PENDING'].includes(o.status)).slice(0, 3);
     // first message: the assistant greets with the order in progress (time, track) or the usual questions
     if (!S.hb) { const g = await PL.post('/api/customer/support/assistant', { q: '__start__' }).catch(() => ({ reply: 'Hi! Ask me anything about your orders.', actions: [] }));
-      S.hb = [{ from: 'bot', body: g.reply, acts: g.actions }]; }
+      S.hb = [{ from: 'bot', body: g.reply, acts: g.actions, track: g.track }]; }
     return `<div class="u-pg u-help">${helpO.length ? `<div class="u-sec" style="margin-top:2px"><h2>Get help with an order<small>See where it is, payment, or report a problem</small></h2></div>${helpO.map((o) => `<button class="u-ihopt" data-act="go" data-path="/help/${e(o.order_code)}"><span class="ic">${I('receipt')}</span><span><b>${e(o.restaurant)}</b><small>${rs(o.total_paise)} · ${PL.dt(o.created_at)}</small></span>${I('chev')}</button>`).join('')}` : ''}${mailCard()}
       <div class="u-hbox"><div class="hd"><span class="av">${I('chat')}</span><span><b>Help assistant</b><small>Instant answers from your orders</small></span></div>
-        <div class="log" id="hb-log">${S.hb.map((m, k) => bubble(m.from, m.body, m.from === 'bot' ? (m.ai ? '<small class="u-ai">AI answer · it can make mistakes. Don’t share OTPs or card details.</small>' : '') + botActs(m.acts) + (m.fb && k === S.hb.length - 1 && !S.hbBusy ? feedback : '') : '')).join('')}${S.hbBusy ? `<div class="u-bub bot"><span class="who">${I('chat')}</span><div class="b typing"><i></i><i></i><i></i></div></div>` : ''}</div>
+        <div class="log" id="hb-log">${S.hb.map((m, k) => bubble(m.from, m.body, m.from === 'bot' ? (m.ai ? '<small class="u-ai">AI answer · it can make mistakes. Don’t share OTPs or card details.</small>' : '') + hbTrack(m.track) + botActs(m.acts) + (m.fb && k === S.hb.length - 1 && !S.hbBusy ? feedback : '') : '') + (m.from === 'bot' ? hbDishes(m.dishes) : '')).join('')}${S.hb.some((m) => m.dishes?.length) ? hbCart() : ''}${S.hbBusy ? `<div class="u-bub bot"><span class="who">${I('chat')}</span><div class="b typing"><i></i><i></i><i></i></div></div>` : ''}</div>
         <form data-form="hb-ask" class="u-hform"><input name="q" placeholder="Type your question…" autocomplete="off" maxlength="300" aria-label="Your question"><button class="btn" type="submit" aria-label="Send">${I('chev')}</button></form></div>
       <div class="u-sec"><h2>Your tickets<small>Chats with the Pakka Local team</small></h2></div>
       ${tickets.length ? `<div class="u-tickets">${tickets.map((t) => `<button class="u-tk" data-act="go" data-path="/support/${e(t.code)}"><span class="tkt"><b>${e(t.code)}</b><span class="u-tag ${ST[t.status][1]}">${ST[t.status][0]}</span></span>
@@ -1187,11 +1198,12 @@
   PL.actions['hb-ask'] = (el) => hbAsk(el.dataset.q);
   async function hbAsk(q) { S.hb.push({ from: 'me', body: q }); S.hbBusy = true; PL.rerender();
     try { const history = S.hb.slice(0, -1).filter((m) => m.from === 'me' || m.from === 'bot').slice(-6).map((m) => ({ from: m.from, body: String(m.body || '').slice(0, 500) }));
-      const a = await PL.post('/api/customer/support/assistant', { q, history }); await new Promise((r) => setTimeout(r, 450)); S.hb.push({ from: 'bot', body: a.reply, acts: a.actions, fb: true, ai: !!a.ai }); if (a.handoff) S.hbTopic = a.handoff; }
+      const a = await PL.post('/api/customer/support/assistant', { q, history }); await new Promise((r) => setTimeout(r, 450)); S.hb.push({ from: 'bot', body: a.reply, acts: a.actions, fb: true, ai: !!a.ai, dishes: a.dishes, track: a.track, log: a.log_id }); if (a.handoff) S.hbTopic = a.handoff; }
     catch (x) { S.hb.push({ from: 'bot', body: 'Sorry, I could not answer just now. Please try again in a moment.', fb: true }); }
     S.hbBusy = false; PL.rerender(); }
-  PL.actions['hb-ok'] = () => { S.hb.at(-1).fb = false; S.hb.push({ from: 'bot', body: 'Great! Anything else I can help with?' }); PL.rerender(); };
-  PL.actions['hb-no'] = async () => { S.hb.at(-1).fb = false; S.hb.push({ from: 'me', body: 'That didn’t solve it' }); S.hbBusy = true; PL.rerender();
+  const hbFb = (solved) => { const id = S.hb.at(-1)?.log; if (id) PL.post('/api/customer/support/assistant/feedback', { id, solved }).catch(() => {}); };
+  PL.actions['hb-ok'] = () => { hbFb(true); S.hb.at(-1).fb = false; S.hb.push({ from: 'bot', body: 'Great! Anything else I can help with?' }); PL.rerender(); };
+  PL.actions['hb-no'] = async () => { hbFb(false); S.hb.at(-1).fb = false; S.hb.push({ from: 'me', body: 'That didn’t solve it' }); S.hbBusy = true; PL.rerender();
     try { const a = await PL.post('/api/customer/support/assistant/unresolved', {}); await new Promise((r) => setTimeout(r, 400));
       if (a.pass) { S.hbPass = a.pass; if (a.order_code) S.hbOrder = a.order_code; if (a.topic) S.hbTopic = a.topic; }
       S.hb.push({ from: 'bot', body: a.reply, acts: [...(a.actions || []), ...(a.pass ? [{ label: 'Contact the Pakka Local team', team: true }] : [])] }); }

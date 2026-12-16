@@ -998,5 +998,15 @@ ALTER TABLE rider_assignments ADD COLUMN pickup_shown_at TEXT;`
 CREATE TABLE search_log (day TEXT NOT NULL, q TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, misses INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, q)) WITHOUT ROWID;
 CREATE TABLE rider_online_log (rider_id INTEGER NOT NULL, hour TEXT NOT NULL, seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (rider_id, hour)) WITHOUT ROWID;
 ALTER TABLE coupons ADD COLUMN only_places TEXT;`
+  },
+  {
+    // Help assistant questions for the admin "Chatbot report": the text (phone numbers and e-mails masked), how it was
+    // answered and whether the customer tapped Solved / Not solved. user_id only so a customer can mark their own answer;
+    // the report never shows who asked. Kept 90 days.
+    id: 'p68_001_assistant_log',
+    sql: `
+CREATE TABLE assistant_log (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), q TEXT NOT NULL, kind TEXT NOT NULL,
+  solved INTEGER CHECK (solved IS NULL OR solved IN (0,1)), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE INDEX idx_assistant_log_created ON assistant_log(created_at);`
   }
 ];

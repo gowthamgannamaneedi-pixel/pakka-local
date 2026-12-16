@@ -38,6 +38,7 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   admin_summary_on: '1', admin_summary_at: '22:30',
   pay_reminder_on: '0', pay_reminder_min: '10',
   stuck_alerts_on: '1', stuck_accept_min: '5', stuck_pickup_min: '10', stuck_late_min: '15',
+  late_notice_on: '0', chat_report_on: '1',
   // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
   rider_area_required: '0',
   test_orders_everyone: '0',

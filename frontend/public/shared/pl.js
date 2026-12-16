@@ -406,7 +406,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v217';
+  PL.V = 'pl-static-v218';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.
@@ -494,12 +494,14 @@
     if (!PL.canInstall()) { if (++askTries < 40) setTimeout(installAsk, 4000); return; }      // wait for the browser's install offer: never show steps
     if (document.querySelector('.ov')) { if (++askTries < 40) setTimeout(installAsk, 4000); return; }
     ss.set('pl.install.asked.' + PL.portal, '1');
+    // iPhone/iPad: no install prompt exists there, so the steps (with the arrow at the button) open straight away, no extra tap
+    if (!PL.installEvt && PL.isIOS()) return PL.iosGuide();
     const how = '';
     PL.modal(`<div class="cf pl-install"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="56" height="56" style="border-radius:14px"></span><h3>Install ${APPNAME[PL.portal]}</h3>
       <p class="small mute">Open it in one tap from your home screen, full screen, with alerts.</p>${how}</div>
       <button class="btn block lg mt" data-act="pl-install">${PL.icon('plus')} Install</button>${PL.portal === 'user' ? '' : '<button class="btn ghost block mt2" data-act="close-modal">Not now</button>'}`); };
   // Chrome sends its install event a moment after the page loads: wait a little so the real Install button can be offered
-  PL.installAskSoon = () => setTimeout(installAsk, PL.installEvt ? 800 : 3500);
+  PL.installAskSoon = () => setTimeout(installAsk, PL.installEvt || PL.isIOS() ? 900 : 3500);
   PL.boot = () => {
     // the customer app keeps its own descriptive page title (search results showed "Pakka Local · Pakka Local"); other portals: "Admin · Pakka Local"
     if (cfg.name !== 'Pakka Local') document.title = `${cfg.name} · Pakka Local`; else if (!/[–|]/.test(document.title)) document.title = 'Pakka Local – food delivery to your PG, hostel or college';
