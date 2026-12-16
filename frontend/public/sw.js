@@ -1,7 +1,7 @@
 // Makes the apps open and keep working on weak or no internet.
 // Kept on the phone: the app's own files (one complete set per release), photos, and the public restaurant lists and menus.
 // Never kept: anything personal (orders, addresses, payments, sign-in). Those always come from the server.
-const V = 'pl-static-v216';      // change with every release (same number as PL.V in /shared/pl.js; a test checks it)
+const V = 'pl-static-v217';      // change with every release (same number as PL.V in /shared/pl.js; a test checks it)
 const IMG = 'pl-img-v1', DATA = 'pl-data-v1';      // photos and public data stay across releases, so an update does not download them again
 const SHELL = ['/assets/logo.webp', '/assets/icon-192.png', '/assets/badge-96.png', '/shared/pl.css', '/shared/pl.js', '/shared/foodpics.js'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -77,8 +77,12 @@ self.addEventListener('message', (e) => { const m = e.data || {}; if (m.type !==
       else if (isData(p) && !(await saved(cd, u.href))) { const r = await fetch(u.href); if (r.status === 200) await put(cd, u.href, r); } } catch { /* weak internet: kept next time */ } } })()); });
 // ---------- Web Push (server-triggered; the SW is woken by the browser, never kept alive by us) ----------
 const portalOf = (u) => new URL(u, self.location.origin).pathname.split('/')[1];
+// iPhone/iPad (Safari, any iOS browser) cancels the notifications of a web app that receives a push without showing it
+// (after about 3 such pushes the phone stops getting alerts until permission is asked again), so there every push is shown
+const UA = self.navigator.userAgent || '', SAFARI = /iPhone|iPad|iPod/.test(UA) || (/Safari\//.test(UA) && !/Chrome|Chromium|Edg|OPR|Firefox|Android/.test(UA));
 self.addEventListener('push', (e) => {
-  let d; try { d = e.data.json(); } catch { return; }
+  let d = null; try { d = e.data.json(); } catch {}
+  if (!d || !d.title) { e.waitUntil(self.registration.showNotification('Pakka Local', { body: 'You have a new update. Tap to open.', icon: '/assets/icon-192.png', badge: '/assets/badge-96.png', data: {} })); return; }
   // tell the server this phone received it (measures alert delays; same signed token as clicks; never blocks the alert)
   const seen = d.nid && d.click ? fetch(String(d.click).replace(/\/click$/, '/seen'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nid: d.nid, did: d.did, t: d.t }), keepalive: true }).catch(() => {}) : null;
   e.waitUntil((async () => {
@@ -86,7 +90,7 @@ self.addEventListener('push', (e) => {
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = cs.filter((c) => c.visibilityState === 'visible' && portalOf(c.url) === portalOf(d.url || '/'));
     // riders always get the phone notification too (even with the app open), so an offer or message is never missed
-    if (open.length && d.kind !== 'promo' && d.kind !== 'test' && d.kind !== 'daily' && d.kind !== 'admin_payment' && !['rider', 'user'].includes(portalOf(d.url || '/'))) { open.forEach((c) => c.postMessage({ type: 'push', nid: d.nid })); return; }   // the in-app popup + sound already handle it
+    if (!SAFARI && open.length && d.kind !== 'promo' && d.kind !== 'test' && d.kind !== 'daily' && d.kind !== 'admin_payment' && !['rider', 'user'].includes(portalOf(d.url || '/'))) { open.forEach((c) => c.postMessage({ type: 'push', nid: d.nid })); return; }   // the in-app popup + sound already handle it
     await self.registration.showNotification(d.title, { body: d.body, tag: d.tag, icon: '/assets/icon-192.png', badge: '/assets/badge-96.png', image: d.image, data: d,
       requireInteraction: !!d.urgent, renotify: !!d.urgent, vibrate: d.urgent ? [300, 120, 300, 120, 300] : [120] });
   })());

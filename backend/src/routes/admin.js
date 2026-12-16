@@ -423,7 +423,13 @@ export function adminRoutes(db) {
       .map((n) => ({ ...n, deliveries: db.prepare('SELECT subscription_id,status,sent_at,seen_at,attempts,last_error FROM push_deliveries WHERE notification_id=? ORDER BY id').all(n.id) }));
     const admins = db.prepare("SELECT u.id, u.name, (SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id=u.id) AS devices FROM users u WHERE u.role='admin' AND u.active=1 ORDER BY u.id").all()
       .map((a) => ({ name: a.name, devices: a.devices, me: a.id === req.user.id }));
-    res.json({ push_on: pushEnabled(), devices, recent, admins });
+    // iPhone/iPad devices (Apple's push service) across all accounts, and how the pushes to them went in the last 7 days
+    const since = new Date(Date.now() - 7 * 864e5).toISOString(), apple = "s.endpoint LIKE 'https://web.push.apple.com/%'";
+    const ios = { devices: db.prepare(`SELECT COUNT(*) AS n FROM push_subscriptions s WHERE ${apple}`).get().n,
+      ...db.prepare(`SELECT COUNT(*) FILTER (WHERE d.status='sent') AS sent_7d, COUNT(*) FILTER (WHERE d.status='failed') AS failed_7d,
+        (SELECT d2.last_error FROM push_deliveries d2 JOIN push_subscriptions s ON s.id=d2.subscription_id WHERE ${apple} AND d2.last_error IS NOT NULL ORDER BY d2.id DESC LIMIT 1) AS last_error
+        FROM push_deliveries d JOIN push_subscriptions s ON s.id=d.subscription_id JOIN notifications n ON n.id=d.notification_id WHERE ${apple} AND n.created_at>=?`).get(since) };
+    res.json({ push_on: pushEnabled(), devices, recent, admins, ios });
   });
   r.get('/play/assetlinks-hits', (req, res) => res.json({ hits: assetLinkHits }));      // who fetched the Android app-link file (no IPs)
   r.post('/ai/test', wrapA(async (req, res) => res.json({ ...(await aiTest()), status: aiStatus() })));

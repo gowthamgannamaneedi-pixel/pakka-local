@@ -8,6 +8,11 @@ const env = process.env;
 const isProd = env.NODE_ENV === 'production';
 const num = (v, d, min, max) => { const n = Number(v); return Number.isFinite(n) && v !== '' && v != null ? Math.min(max, Math.max(min, n)) : d; };
 const isTest = env.NODE_ENV === 'test';
+// Web Push "subject": Apple (iPhone/iPad) refuses every push (403 BadJwtToken) when it is not a plain mailto: address or https
+// address on a real domain (e.g. "mailto: <a@b.com>", a .example or localhost address). Anything else falls back to the care address.
+export const vapidSubject = (v) => { const s = String(v || '').trim();
+  const ok = (/^mailto:[^\s<>@]+@[^\s<>@]+\.[a-z]{2,}$/i.test(s) || /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s]*)?$/i.test(s)) && !/localhost|\.(example|invalid|local|test)(\/|$)/i.test(s);
+  return ok ? s : 'mailto:care@pakkalocal.online'; };
 
 // SECRETS_DIR: a private folder (outside the app) where secrets are created on first start and kept, so nobody has to
 // type or paste them anywhere (hosting panels without SSH). Values set in the environment always win.
@@ -88,7 +93,7 @@ export const config = {
   googleVerify: String(env.GOOGLE_SITE_VERIFICATION || '').trim(),      // Search Console: meta-tag token, or the googleXXXX.html file name
   serveFrontend: env.SERVE_FRONTEND === 'true' || (!isProd && !isTest),
   fcmFile: env.FCM_SERVICE_ACCOUNT_FILE || (secretsDir ? path.join(secretsDir, 'fcm-service-account.json') : ''),
-  vapid: { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || 'mailto:admin@pakkalocal.example' },
+  vapid: { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: vapidSubject(env.VAPID_SUBJECT) },
   publicApiUrl: (env.PUBLIC_API_URL || '').replace(/\/$/, ''),
   publicSiteUrl: (env.PUBLIC_SITE_URL || '').replace(/\/$/, ''),
   // PhonePe: credentials from the PhonePe Business Dashboard > Developer Settings (test or live keys). PHONEPE_ENV=sandbox

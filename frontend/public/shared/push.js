@@ -39,12 +39,12 @@
       // customer app: notifications are always on (asked automatically on the first tap); no enable/disable buttons
       if (who === 'user') {
         if (s === 'denied') return `<div class="card flat"><b>Notifications are blocked on this device</b><p class="small mute">Pakka Local needs notifications for order updates. Allow them: tap the lock icon next to the web address (or open phone Settings → Apps → your browser) → Notifications → Allow, then come back.</p></div>`;
-        if (s === 'ios-install') return `<div class="card flat"><b>Order updates on iPhone</b><p class="small mute">On iPhone, notifications work from the installed app (iOS 16.4 or later). In Safari tap Share → “Add to Home Screen”, then open Pakka Local from your home screen.</p></div>`;
+        if (s === 'ios-install') return `<div class="card flat"><b>Order updates on iPhone</b><p class="small mute">On iPhone, notifications work from the app on your home screen (iOS 16.4 or later). Add it in a few taps, then open Pakka Local from your home screen.</p><button class="btn sm mt2" data-act="pl-install">${PL.icon('plus')} Add to home screen</button></div>`;
         return '';
       }
       if (s === 'on') return `<div class="card flat row"><span style="color:var(--ok)">${PL.icon('bell')}</span><div class="grow"><b>${tr('Notifications are on')}</b><div class="small mute">${tr('This device will be alerted.')}</div></div><button class="btn ghost sm" data-act="push-test">${tr('Test')}</button><button class="btn ghost sm" data-act="push-off">${tr('Turn off')}</button></div>`;
       if (s === 'unsupported') return `<div class="card flat small mute">${tr('This browser can’t show background notifications. Keep the app open to get alerts.')}</div>`;
-      if (s === 'ios-install') return `<div class="card flat"><b>${t[0]}</b><p class="small mute">On iPhone, notifications only work from the installed app (iOS 16.4 or later). Open this page in Safari, tap Share, choose “Add to Home Screen”, then open Pakka Local from your home screen and enable notifications.</p></div>`;
+      if (s === 'ios-install') return `<div class="card flat"><b>${t[0]}</b><p class="small mute">${tr('On iPhone, notifications only work from the app on your home screen (iOS 16.4 or later). Add it, open it from your home screen and turn on notifications.')}</p><button class="btn sm mt2" data-act="pl-install">${PL.icon('plus')} ${tr('Add to home screen')}</button></div>`;
       if (s === 'denied') return `<div class="card flat"><b>${tr('Notifications are blocked')}</b><p class="small mute">${tr('Allow notifications for this site in your browser or phone settings, then come back.')}</p></div>`;
       return `<div class="card" style="border-color:var(--brand)"><div class="row"><span style="color:var(--brand)">${PL.icon('bell')}</span><div class="grow"><b>${t[0]}</b><div class="small mute">${t[1]}</div></div></div><button class="btn block mt2" data-act="push-on">${tr('Enable notifications')}</button></div>`;
     }
@@ -63,7 +63,24 @@
     if (Notification.permission === 'granted' && S.push === 'on') return;
     asking = true; try { await P.enable(); PL.rerender && PL.rerender(); } catch {} finally { asking = false; }
   };
-  ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => { if (S.push !== 'on') autoOn(); }, { passive: true }));
+  // iPhone/iPad only allow the question after a real tap (touchend / click; a touch "pointerdown" does not count there)
+  (ios ? ['touchend', 'click', 'keydown'] : ['pointerdown', 'keydown']).forEach((t) => document.addEventListener(t, (ev) => { if (S.push !== 'on' && !later && !ev.target?.closest?.('.pl-pushask')) autoOn(); }, { passive: true }));
+  // iPhone/iPad app on the home screen: a clear "Turn on notifications" sheet once per app open (every portal: customers,
+  // restaurants, delivery partners and admins), because Safari asks only from a tap and never by itself
+  let later = false, shown = false;
+  const IOS_MSG = { user: 'Get order updates on this iPhone, even when the app is closed.', restaurant: 'Get new-order alerts on this iPhone, even when the app is closed.',
+    rider: 'Get delivery offers on this iPhone, even when the app is closed.', admin: 'Get order alerts on this iPhone, even when the app is closed.' };
+  const iosAsk = (tries = 0) => {
+    if (!ios || !standalone || !supported || later || shown || !PL.session() || Notification.permission !== 'default' || S.push === 'on') return;
+    if (document.querySelector('.ov')) { if (tries < 20) setTimeout(() => iosAsk(tries + 1), 3000); return; }
+    shown = true; PL.modal(`<div class="cf pl-pushask"><span class="cf-ic">${PL.icon('bell')}</span><h3>${tr('Turn on notifications')}</h3><p class="small mute">${tr(IOS_MSG[PL.portal] || IOS_MSG.user)}</p></div>
+      <button class="btn block lg mt" data-act="push-ios-on">${PL.icon('bell')} ${tr('Turn on')}</button><button class="btn ghost block mt2" data-act="push-ios-later">${tr('Later')}</button>`, { cls: 'pl-pushask' });
+  };
+  // the permission question must start inside this tap: enable() asks first, then the sheet closes
+  PL.actions['push-ios-on'] = async () => { const p = P.enable(); PL.closeModal(); try { await p; PL.toast(tr('Notifications are on'), 'ok'); } catch (x) { PL.toast(x.message, true); } PL.rerender && PL.rerender(); };
+  PL.actions['push-ios-later'] = () => { later = true; PL.closeModal(); };
+  PL.pushAsk = () => setTimeout(iosAsk, 2500);
+  PL.pushAsk();
   // already allowed earlier but this device is not registered (new browser data, expired registration): register without asking
   setTimeout(async () => { if (auto() && supported && PL.session() && Notification.permission === 'granted') { await P.refresh(); if (S.push !== 'on') autoOn(); } }, 2500);
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => { const m = ev.data || {}; if (m.type === 'goto' && m.path) PL.go(m.path); if (m.type === 'push') PL.rerender && PL.rerender(); });

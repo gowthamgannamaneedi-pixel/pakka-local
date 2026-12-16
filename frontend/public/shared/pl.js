@@ -406,7 +406,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v216';
+  PL.V = 'pl-static-v217';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.
@@ -453,6 +453,7 @@
     if (/FBAN|FBAV|Instagram|Line\/|Snapchat|LinkedInApp|GSA\/|WhatsApp/i.test(u)) return 'inapp';
     return /CriOS/.test(u) ? 'chrome' : /FxiOS/.test(u) ? 'firefox' : /EdgiOS/.test(u) ? 'edge' : /Safari/.test(u) ? 'safari' : 'inapp'; };
   const SHARE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  const MORE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
   const ADD_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
   PL.iosGuide = () => { const b = PL.iosBrowser(), ipad = /ipad/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const name = APPNAME[PL.portal] || 'Pakka Local';
@@ -460,14 +461,22 @@
       PL.modal(`<div class="cf pl-ios"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="60" height="60" style="border-radius:16px"></span><h3>Open in Safari to install</h3>
         <p class="small mute">This app’s built-in browser can’t add apps to your home screen. Copy the link, open <b>Safari</b>, paste it, then tap <b>Install</b> again.</p></div>
         <button class="btn block lg mt" data-act="pl-ios-copy">Copy link</button><button class="btn ghost block mt2" data-act="close-modal">Close</button>`); return; }
+    // Safari 26 (iOS 26, 2025 on) moved Share into the ••• button next to the address bar; its version is in "Version/26"
+    const v26 = b === 'safari' && (Number((navigator.userAgent.match(/Version\/(\d+)/) || [])[1]) || 0) >= 26;
     const where = b === 'safari' ? (ipad ? 'at the top right' : 'in the bar at the bottom of the screen') : b === 'chrome' ? 'at the top right, next to the address bar' : b === 'edge' ? 'in the menu (☰) at the bottom' : 'in the menu (☰)';
     const step = (n, html) => `<li class="pl-iosstep"><span class="n">${n}</span><span>${html}</span></li>`;
+    const steps = v26
+      ? step(1, `Tap <span class="pl-iosico">${MORE_SVG}</span> ${ipad ? 'at the top right' : 'at the bottom right, next to the address bar'} (if you see <span class="pl-iosico">${SHARE_SVG}</span> <b>Share</b> directly, tap that and skip step 2).`)
+        + step(2, `Tap <span class="pl-iosico">${SHARE_SVG}</span> <b>Share</b>.`) + step(3, `Scroll down and tap <span class="pl-iosico">${ADD_SVG}</span> <b>Add to Home Screen</b> (under <b>More</b> if you don’t see it).`)
+        + step(4, 'Keep <b>Open as Web App</b> switched on and tap <b>Add</b>. Done!')
+      : step(1, `Tap <span class="pl-iosico">${SHARE_SVG}</span> <b>Share</b> ${where}.`) + step(2, `Scroll down a little and tap <span class="pl-iosico">${ADD_SVG}</span> <b>Add to Home Screen</b>.`) + step(3, 'Tap <b>Add</b> at the top right. Done!');
+    const bottom = b === 'safari' && !ipad;
     PL.modal(`<div class="cf pl-ios"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="60" height="60" style="border-radius:16px"></span><h3>Add ${name} to your home screen</h3>
-      <p class="small mute">2 quick taps. It then opens like an app, full screen, with order alerts.</p>
-      <ol class="pl-iossteps">${step(1, `Tap <span class="pl-iosico">${SHARE_SVG}</span> <b>Share</b> ${where}.`)}${step(2, `Scroll down a little and tap <span class="pl-iosico">${ADD_SVG}</span> <b>Add to Home Screen</b>${b === 'chrome' ? '' : ''}.`)}${step(3, 'Tap <b>Add</b> at the top right. Done!')}</ol></div>
-      <button class="btn block mt" data-act="close-modal" ${b === 'safari' && !ipad ? 'style="margin-bottom:74px"' : ''}>Got it</button>`);
-    // an arrow pointing at the Share button while the guide is open
-    const arrow = document.createElement('div'); arrow.className = `pl-iosarrow ${b === 'safari' && !ipad ? 'pl-at-bottom' : 'pl-at-top'}`; arrow.innerHTML = SHARE_SVG; document.body.append(arrow);
+      <p class="small mute">Apple lets apps like this be added only from the browser’s menu. ${v26 ? 'A few quick taps' : '2 quick taps'}, then it opens like an app, full screen, with notifications.</p>
+      <ol class="pl-iossteps">${steps}</ol></div>
+      <button class="btn block mt" data-act="close-modal" ${bottom ? 'style="margin-bottom:74px"' : ''}>Got it</button>`);
+    // an arrow pointing at the Share (or •••) button while the guide is open
+    const arrow = document.createElement('div'); arrow.className = `pl-iosarrow ${bottom ? (v26 ? 'pl-at-bottom pl-at-right' : 'pl-at-bottom') : 'pl-at-top'}`; arrow.innerHTML = v26 ? MORE_SVG : SHARE_SVG; document.body.append(arrow);
     const gone = () => { if (!document.querySelector('.ov .pl-ios')) { arrow.remove(); clearInterval(t); } }, t = setInterval(gone, 400); };
   PL.actions['pl-ios-copy'] = async () => { try { await navigator.clipboard.writeText(location.origin + location.pathname); PL.toast('Link copied. Open Safari and paste it.', 'ok'); } catch { PL.toast(location.origin + location.pathname, 'info'); } };
   const APPNAME = { user: 'Pakka Local', restaurant: 'Pakka Local Restaurant', admin: 'Pakka Local Admin' };
@@ -498,7 +507,7 @@
     const guest = PL.isGuest();
     if (!PL.session() && !guest) { clearInterval(pollT); root.innerHTML = ''; return cfg.loginView(root); }
     routes = Object.entries({ ...cfg.routes, ...(PL.extraRoutes || {}) }).map(([p, def]) => ({ ...compile(p), p, def }));
-    PL.installAskSoon();
+    PL.installAskSoon(); PL.pushAsk && PL.pushAsk();
     const s = PL.session(), who = s?.user?.name || '';
     root.innerHTML = `<header class="top" id="top"><button class="back" data-act="back" aria-label="Back">${PL.icon('chev', 'class="flip"')}<span>Back</span></button><div class="title"></div><div class="side"><div class="row" id="side" style="gap:4px">${cfg.right ? cfg.right() : ''}</div>${guest ? '' : PL.inbox.btn()}</div></header>
       <div class="shell"><main id="view"></main></div>
