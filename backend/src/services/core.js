@@ -38,7 +38,8 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   admin_summary_on: '1', admin_summary_at: '22:30',
   pay_reminder_on: '0', pay_reminder_min: '10',
   stuck_alerts_on: '1', stuck_accept_min: '5', stuck_pickup_min: '10', stuck_late_min: '15',
-  late_notice_on: '0', chat_report_on: '1',
+  late_notice_on: '0', chat_report_on: '1',
+  learn_prep_on: '1',
   // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
   rider_area_required: '0',
   test_orders_everyone: '0',
@@ -296,7 +297,7 @@ export function quote(db, input) {
   const deliveryMin = trip ? tripMinutes(db, trip) : loc?.distance_km ? Math.round(loc.distance_km * perKm) + 3 : Number(getSetting(db, 'default_delivery_min'));
   return { restaurant: r, lines, dest, locationId: loc?.id ?? null, feeSource: loc ? 'listed' : 'gps', baseDeliveryFee: fee, pricing,
     distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, deliveryOffer, surge, tax, total, discount, coupon, couponError, offerCode, offerHint: offer.hint, commissionBps: r.commission_bps, commission,
-    restaurantPayout: base - commission, riderPayout, prepMin: prep + r.packing_buffer_min, deliveryMin, trip };
+    restaurantPayout: base - commission, riderPayout, prepMin: realPrep(db, r.id, prep + r.packing_buffer_min), deliveryMin, trip };
 }
 // ---- Anupama 3rd-order offer ----
 // Restaurant, dishes and price can be changed with app_settings keys offer3_restaurant_id / offer3_item_id (one id or a comma
@@ -387,6 +388,23 @@ export function nearActive(db, riderId, o) {
   }
   return { busy: true, near: !!best, ...(best || {}) };
 }
+// ---------- real cooking time ----------
+// How fast the restaurant really cooks: Accept to Ready on its last delivered orders (30 days, at most 15), against the time set on the dishes
+// plus packing. With 3 or more, delivery times use what really happens: the slower side of usual (3 out of 4 orders were ready by then),
+// kept between 0.3x and 2.5x of the set time and never under 5 minutes. Fewer orders, or switched off (learn_prep_on): the set time, as before.
+export function prepFactor(db, rid) {
+  if (getSetting(db, 'learn_prep_on') !== '1') return null;
+  const rows = db.prepare(`SELECT (SELECT e.created_at FROM order_events e WHERE e.order_id=o.id AND e.event_type='RESTAURANT_ACCEPTED' ORDER BY e.id LIMIT 1) AS acc,
+      (SELECT e.created_at FROM order_events e WHERE e.order_id=o.id AND e.event_type='FOOD_READY' ORDER BY e.id LIMIT 1) AS ready,
+      (SELECT MAX(COALESCE(i.prep_time_min, f.prep_time_min)) FROM order_items i LEFT JOIN food_items f ON f.id=i.food_item_id WHERE i.order_id=o.id) + COALESCE(r.packing_buffer_min,0) AS plan
+    FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.restaurant_id=? AND o.status='DELIVERED' AND o.created_at >= ? ORDER BY o.id DESC LIMIT 15`)
+    .all(rid, new Date(Date.now() - 30 * 86_400_000).toISOString());
+  const r = rows.map((x) => { const m = x.acc && x.ready ? (Date.parse(x.ready) - Date.parse(x.acc)) / 60_000 : NaN; return x.plan > 0 && m >= 1 && m <= 180 ? m / x.plan : null; })
+    .filter((x) => x != null).sort((a, b) => a - b);
+  if (r.length < 3) return null;
+  return { factor: Math.round(Math.min(2.5, Math.max(0.3, r[Math.floor((r.length - 1) * 0.75)])) * 100) / 100, orders: r.length };
+}
+export const realPrep = (db, rid, plan, f = prepFactor(db, rid)) => (f && plan > 0 ? Math.max(5, Math.round(plan * f.factor)) : plan);
 const etaFrom = (db, prepMin, deliveryMin, stage) => {
   const rider = Number(getSetting(db, 'rider_to_restaurant_min'));
   const mins = stage === 'PICKED_UP' ? deliveryMin : stage === 'READY' ? rider + deliveryMin : prepMin + rider + deliveryMin;
@@ -438,7 +456,7 @@ const orderMins = (db, o) => {
   const km = o.delivery_location_id ? db.prepare('SELECT distance_km FROM delivery_locations WHERE id=?').pluck().get(o.delivery_location_id) : null;
   const pk = db.prepare('SELECT pickup_lat AS lat, pickup_lng AS lng FROM restaurants WHERE id=?').get(o.restaurant_id);
   const trip = tripInfo(pk, { lat: o.dest_lat, lng: o.dest_lng }, o.delivery_route_source === 'gps_straight' ? undefined : o.delivery_distance_m ?? undefined);
-  return { prep: prep + buf, del: trip ? tripMinutes(db, trip) : km ? Math.round(km * Number(getSetting(db, 'minutes_per_km'))) + 3 : Number(getSetting(db, 'default_delivery_min')) };
+  return { prep: realPrep(db, o.restaurant_id, prep + buf), del: trip ? tripMinutes(db, trip) : km ? Math.round(km * Number(getSetting(db, 'minutes_per_km'))) + 3 : Number(getSetting(db, 'default_delivery_min')) };
 };
 const refreshEta = (db, o, stage) => { const m = orderMins(db, o); db.prepare('UPDATE orders SET eta_at=? WHERE id=?').run(etaFrom(db, m.prep, m.del, stage), o.id); };
 

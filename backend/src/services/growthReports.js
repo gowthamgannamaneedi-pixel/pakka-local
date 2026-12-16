@@ -1,6 +1,6 @@
 // Admin reports that show where business is lost (owner, 12 Dec 2026): customers who did not pay or never ordered, restaurant
 // speed, delivery partners' hours and deliveries, searches with no result, and the nightly summary for the admins.
-import { getSetting, notifyAdmins } from './core.js';
+import { getSetting, notifyAdmins, prepFactor } from './core.js';
 import { summary } from './adminInsights.js';
 import { placeRanking } from './placeReport.js';
 
@@ -40,9 +40,10 @@ export function restaurantSpeed(db, from = null, to = null) {
       EXISTS(SELECT 1 FROM order_events e WHERE e.order_id=o.id AND e.event_type='AUTO_CANCELLED' AND e.metadata LIKE '%restaurant_timeout%') AS ignored
     FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.status IN ${PAID} ${between('o.created_at', from, to)}`).all(...args(from, to));
   const by = new Map(); for (const o of rows) { if (!by.has(o.rid)) by.set(o.rid, []); by.get(o.rid).push(o); }
-  return { range: { from, to }, restaurants: [...by].map(([id, l]) => { const cooks = l.map((o) => ({ m: gap(o.acc, o.ready), plan: o.plan })).filter((x) => x.m != null), accept = num(l.map((o) => gap(o.paid, o.acc)));
+  return { range: { from, to }, learn_on: getSetting(db, 'learn_prep_on') === '1', restaurants: [...by].map(([id, l]) => { const cooks = l.map((o) => ({ m: gap(o.acc, o.ready), plan: o.plan })).filter((x) => x.m != null), accept = num(l.map((o) => gap(o.paid, o.acc)));
     const late = cooks.filter((x) => x.plan && x.m > x.plan);
-    return { id, name: l[0].name, orders: l.length, delivered: l.filter((o) => o.status === 'DELIVERED').length, accept_min: median(accept), slowest_accept_min: accept.length ? Math.round(Math.max(...accept)) : null, cook_min: median(cooks.map((x) => x.m)), plan_min: median(num(cooks.map((x) => x.plan))),
+    const pf = prepFactor(db, id);      // what customers are shown now (core.js realPrep), from the last 30 days, whatever period is picked
+    return { id, name: l[0].name, real: pf ? { factor: pf.factor, orders: pf.orders } : null, orders: l.length, delivered: l.filter((o) => o.status === 'DELIVERED').length, accept_min: median(accept), slowest_accept_min: accept.length ? Math.round(Math.max(...accept)) : null, cook_min: median(cooks.map((x) => x.m)), plan_min: median(num(cooks.map((x) => x.plan))),
       timed: cooks.length, late: late.length, late_by_min: median(late.map((x) => x.m - x.plan)), rejected: l.filter((o) => o.status === 'REJECTED').length, not_answered: l.filter((o) => o.ignored).length }; })
     .sort((a, b) => (b.accept_min ?? -1) + (b.cook_min ?? -1) - (a.accept_min ?? -1) - (a.cook_min ?? -1) || b.orders - a.orders) };
 }

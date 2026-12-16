@@ -7,7 +7,7 @@ import { perKmRate, straightM, quote, createOrder, settlePayment, eligibleRiderC
 import { send, parse, wrap, wrapA } from './util.js';
 import * as Pricing from '../services/distancePricing.js';
 import { addressPoint } from '../services/core.js';
-import { serviceArea, thirdOrderStatus } from '../services/core.js';
+import { serviceArea, thirdOrderStatus, prepFactor, realPrep } from '../services/core.js';
 import * as Addr from '../services/addresses.js';
 import { logQuestion, feedback as chatFeedback } from '../services/chatbot.js';
 import { customerRefund, submitUpi } from '../services/refunds.js';
@@ -64,7 +64,7 @@ export function publicRoutes(db) {
       (SELECT MIN(prep_time_min) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0) AS min_prep, (SELECT CAST(AVG(prep_time_min) AS INTEGER) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS avg_prep, r.rating_count, r.operating_info, r.opens_at, r.closes_at, r.min_order_paise, ROUND(r.pickup_lat, 4) AS lat, ROUND(r.pickup_lng, 4) AS lng, r.free_delivery_above_paise,
       (SELECT substr(group_concat(f.name, ' | '), 1, 4000) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS dish_names,
       (SELECT COUNT(*) > 0 AND SUM(f.diet = 'veg') = COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS veg_only, (SELECT COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1 AND f.diet='veg') AS veg_count FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id
-      WHERE r.approved=1 AND r.admin_visible=1 ORDER BY r.name`).all().map((x) => ({ ...x, ...openInfo(x.id), eta_min: x.avg_prep ? x.avg_prep + x.packing_buffer_min + Number(getSetting(db, 'rider_to_restaurant_min')) + Number(getSetting(db, 'default_delivery_min')) : null })).sort((a, b) => b.is_open - a.is_open) }); });
+      WHERE r.approved=1 AND r.admin_visible=1 ORDER BY r.name`).all().map((x) => ({ ...x, ...openInfo(x.id), eta_min: x.avg_prep ? realPrep(db, x.id, x.avg_prep + x.packing_buffer_min) + Number(getSetting(db, 'rider_to_restaurant_min')) + Number(getSetting(db, 'default_delivery_min')) : null })).sort((a, b) => b.is_open - a.is_open) }); });
   // what was searched and whether anything was found (words only, nothing about the person), for the admin's search report
   r.post('/searched', rateLimit({ windowMs: 60_000, max: config.isTest ? 1000 : 90, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests.' } }), (req, res) => {
     try { if (typeof req.body?.q === 'string') logSearch(db, req.body.q.slice(0, 80), req.body.found === true); } catch { /* counting must never disturb the search */ } res.json({ ok: true }); });
@@ -76,6 +76,7 @@ export function publicRoutes(db) {
     Object.assign(rest, openInfo(rest.id));
     const items = db.prepare('SELECT id,name,description,image_path,base_price_paise,markup_paise,prep_time_min,available,category_id,diet,no_photo FROM food_items WHERE restaurant_id=? AND deleted=0 AND NOT (available=0 AND (image_path IS NULL OR base_price_paise=0)) ORDER BY available DESC, name').all(rest.id)
       .map(i => ({ ...i, price_paise: i.base_price_paise + (i.markup_paise ?? rest.markup_paise), base_price_paise: undefined, markup_paise: undefined }));      // customers see menu prices only (markup is admin-only)
+    const pf = prepFactor(db, rest.id); if (pf) for (const i of items) i.prep_time_min = realPrep(db, rest.id, i.prep_time_min, pf);      // how long it really takes there, not only what was typed
     const categories = db.prepare('SELECT id,name FROM food_categories WHERE restaurant_id=? ORDER BY sort_order, name').all(rest.id);
     res.json({ restaurant: { ...rest, markup_paise: undefined, service_area: undefined }, items, categories });
   });
