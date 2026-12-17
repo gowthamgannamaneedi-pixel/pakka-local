@@ -39,7 +39,7 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   pay_reminder_on: '0', pay_reminder_min: '10',
   stuck_alerts_on: '1', stuck_accept_min: '5', stuck_pickup_min: '10', stuck_late_min: '15',
   late_notice_on: '0', chat_report_on: '1',
-  learn_prep_on: '1',
+  learn_prep_on: '1', admin_feed_on: '1',
   // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
   rider_area_required: '0',
   test_orders_everyone: '0',
@@ -89,11 +89,45 @@ const otpHash = (otp) => hmac(`otp:${otp}`);
 const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 export const mapsLink = (lat, lng, text) => lat != null && lng != null ? `https://www.google.com/maps?q=${lat},${lng}`
   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text || '')}`;
-export const logEvent = (db, orderId, type, actor, meta) => db.prepare('INSERT INTO order_events (order_id,event_type,actor_user_id,actor_role,metadata) VALUES (?,?,?,?,?)')
+export const logEvent = (db, orderId, type, actor, meta) => { const r = logEventRow(db, orderId, type, actor, meta); if (FEED[type]) orderFeed(db, orderId, type, meta); return r; };
+const logEventRow = (db, orderId, type, actor, meta) => db.prepare('INSERT INTO order_events (order_id,event_type,actor_user_id,actor_role,metadata) VALUES (?,?,?,?,?)')
   .run(orderId, type, actor?.id ?? null, actor?.role ?? 'system', meta ? JSON.stringify(meta) : null);
-export const notify = (db, userId, category, title, body, deepLink, orderId, key, kind = 'order_status') =>
-  db.prepare('INSERT OR IGNORE INTO notifications (event_id,user_id,category,title,body,deep_link,order_id,kind) VALUES (?,?,?,?,?,?,?,?)')
+// a new notification is sent to the phones at once (jobs.js sets the hook; it runs right after the current database work, outside it)
+let pushKick = null;
+export const onNotify = (fn) => { pushKick = fn; };
+export const notify = (db, userId, category, title, body, deepLink, orderId, key, kind = 'order_status') => {
+  const r = db.prepare('INSERT OR IGNORE INTO notifications (event_id,user_id,category,title,body,deep_link,order_id,kind) VALUES (?,?,?,?,?,?,?,?)')
     .run(key, userId, category, title, body, deepLink ?? null, orderId ?? null, kind);
+  if (r.changes && pushKick) pushKick();
+  return r; };
+// ---------- everything that happens, to the admins (admin_feed_on, on by default) ----------
+// Every order step after payment, failed payments, refunds, payout requests, new delivery partner applications and new customers.
+// Quiet (no ringing); on the phone one notification per order that updates at each step. Locked screens: names only, never a phone number.
+export const adminNews = (db, key, title, body, link, orderId = null) => {
+  if (getSetting(db, 'admin_feed_on') !== '1') return;
+  notifyAdmins(db, title, body, orderId, `feed:${key}`, 'admin_feed', link);
+};
+const FEED = {
+  RESTAURANT_ACCEPTED: (x) => [`Accepted · ${x.code}`, `${x.rest} accepted it and is cooking (${x.amt}).`],
+  FOOD_READY: (x) => [`Food ready · ${x.code}`, `Ready at ${x.rest}. ${x.rider ? `${x.rider} is picking it up.` : 'Waiting for a delivery partner.'}`],
+  RIDER_ACCEPTED: (x) => [`Partner assigned · ${x.code}`, `${x.rider || 'A delivery partner'} is going to ${x.rest}.`],
+  PICKED_UP: (x) => [`On the way · ${x.code}`, `${x.rider || 'The delivery partner'} picked it up from ${x.rest}${x.place ? ` for ${x.place}` : ''}.`],
+  DELIVERED: (x) => [`Delivered ✓ · ${x.code}`, `${x.rest}${x.place ? ` → ${x.place}` : ''}, ${x.amt}.${x.mins ? ` ${x.mins} min from payment.` : ''}`],
+  AUTO_CANCELLED: (x, m) => [`Cancelled · ${x.code}`, `${m?.reason === 'restaurant_timeout' ? `${x.rest} did not answer` : 'No delivery partner took it'}, so it was cancelled automatically. Refund of ${x.amt} started.`],
+  ADMIN_CANCELLED: (x, m) => [`Cancelled by an admin · ${x.code}`, `${x.rest}, ${x.amt}.${m?.reason ? ` Reason: ${String(m.reason).slice(0, 120)}` : ''}`],
+  PAYMENT_FAILED: (x) => [`Payment failed · ${x.code}`, `${x.amt} at ${x.rest} did not go through.`],
+  REFUND_REQUESTED: (x) => [`Refund started · ${x.code}`, `${x.amt} for the order from ${x.rest}.`],
+};
+function orderFeed(db, orderId, type, meta) {
+  if (getSetting(db, 'admin_feed_on') !== '1') return;
+  const o = db.prepare(`SELECT o.order_code, o.total_paise, o.dest_location_name, o.created_at, r.name AS rest, u.name AS rider,
+      (SELECT e.created_at FROM order_events e WHERE e.order_id=o.id AND e.event_type='PAYMENT_SUCCESS' ORDER BY e.id LIMIT 1) AS paid
+    FROM orders o JOIN restaurants r ON r.id=o.restaurant_id LEFT JOIN users u ON u.id=o.rider_id WHERE o.id=?`).get(orderId); if (!o) return;
+  const x = { code: o.order_code, rest: o.rest, amt: PLrs(o.total_paise), rider: o.rider ? String(o.rider).trim() : '', place: o.dest_location_name || '',
+    mins: o.paid ? Math.max(1, Math.round((Date.now() - Date.parse(o.paid)) / 60_000)) : 0 };
+  const [title, body] = FEED[type](x, meta);
+  adminNews(db, `${orderId}:${type}`, title, body, `/admin/#/search/${o.order_code}`, orderId);
+}
 // kind 'admin_alert' = urgent: rings on the phone, stays on screen and pops up on the open admin page
 export const notifyAdmins = (db, title, body, orderId, key, kind = 'order_status', link = null) => {
   for (const id of db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").pluck().all()) notify(db, id, 'transactional', title, body, link, orderId, `${key}:${id}`, kind);
@@ -779,7 +813,10 @@ export function requestCashout(db, type, accountId, userId, b) {
   if (!getSetting(db, 'payout_methods').split(',').includes(method) || ben.length < 5) return { error: 'Choose a payout method and enter beneficiary details.', status: 400 };
   return db.transaction(() => {
     if (balances(db, type, accountId).available < amount) return { error: 'Amount exceeds your available balance.', status: 400 };
-    try { const id = db.prepare('INSERT INTO cashout_requests (account_type,account_id,requested_by,amount_paise,payout_method,beneficiary) VALUES (?,?,?,?,?,?)').run(type, accountId, userId, amount, method, ben).lastInsertRowid; return { ok: true, id }; }
+    try { const id = db.prepare('INSERT INTO cashout_requests (account_type,account_id,requested_by,amount_paise,payout_method,beneficiary) VALUES (?,?,?,?,?,?)').run(type, accountId, userId, amount, method, ben).lastInsertRowid;
+      const who = type === 'restaurant' ? db.prepare('SELECT name FROM restaurants WHERE id=?').pluck().get(accountId) : db.prepare('SELECT name FROM users WHERE id=?').pluck().get(accountId);
+      adminNews(db, `cash:${id}`, `Payout request · ${PLrs(amount)}`, `${who || (type === 'restaurant' ? 'A restaurant' : 'A delivery partner')} asked for ${PLrs(amount)} by ${method.toUpperCase()}.`, '/admin/#/cashouts');
+      return { ok: true, id }; }
     catch { return { error: 'You already have an open cashout request.', status: 409 }; }
   })();
 }

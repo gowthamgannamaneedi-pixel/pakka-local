@@ -4,7 +4,7 @@ import { backupDb } from './db/index.js';
 import { purgeLocations } from './services/tracking.js';
 import { pruneRoutes } from './services/liveRoute.js';
 import { purgeRouteCache } from './services/routing.js';
-import { expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch, reopenDue } from './services/core.js';
+import { expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch, reopenDue, onNotify } from './services/core.js';
 import { dispatchPush, processCampaigns } from './services/push.js';
 import { sendDaily, sendRiderTips } from './services/daily.js';
 import { sendAdminSummary } from './services/growthReports.js';
@@ -54,6 +54,11 @@ export async function runJobsOnce(db, backupDir, { backupEveryHours = 24, backup
 }
 
 export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
+  // instant delivery: a new notification goes to the phones right after the work that made it (a payment, an order step), not at the
+  // next pass of the loops below; several at once share one send. The loops stay as the backstop (retries, phones that did not answer).
+  let kicked = false, stopped = false;
+  onNotify(() => { if (kicked || stopped) return; kicked = true;
+    setImmediate(() => { kicked = false; dispatchPush(db).catch((e) => console.error('instant push:', e.message)); }); });
   const timers = [
     setInterval(() => { try { reopenDueRestaurants(db); } catch (e) { console.error('reopen job:', e.message); } }, 15_000),
     setInterval(() => { try { endSuspensions(db); } catch (e) { console.error('suspension job:', e.message); } }, 60_000),
@@ -62,7 +67,7 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     setInterval(() => { try { noRiderWatch(db); noCoverageWatch(db); } catch (e) { console.error('no rider watch:', e.message); } }, 10_000),      // every 10 s so the alert is near-instant      // nobody online while orders wait (every 10 min) or restaurants are open (every 30 min): alert admins
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await reconcileDue(db); await razorpayDue(db); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 30_000); })(),
     // a fresh payment is confirmed within seconds even when the customer's page never came back from their UPI app
-    (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await razorpayDue(db, { recentMs: 4 * 60_000 }); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 5000); })(),
+    (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await razorpayDue(db, { recentMs: 4 * 60_000 }); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 2000); })(),
     // urgent alerts every second. Passes may overlap on purpose (each delivery is claimed by one pass), so a slow phone never delays the next alert.
     setInterval(() => { dispatchPush(db, { urgentOnly: true }).catch((e) => console.error('urgent push:', e.message)); }, 1000),
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { processCampaigns(db); await dispatchPush(db); } catch (e) { console.error('push job:', e.message); } finally { busy = false; } }, 2000); })(),
@@ -76,5 +81,5 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     setInterval(() => { try { purgeRouteCache(db); } catch (e) { console.error('route cache cleanup:', e.message); } }, 6 * 3600_000),      // expired road distances
     setInterval(() => backupIfDue(db, backupDir, { everyHours: 6, keep: backupKeep }).catch(e => console.error('backup:', e.message)), 6 * 3600_000)
   ];
-  return () => timers.forEach(clearInterval);
+  return () => { stopped = true; onNotify(null); timers.forEach(clearInterval); };
 }

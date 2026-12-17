@@ -10,6 +10,7 @@ import { signToken, authenticate } from '../auth.js';
 import { requestCode, checkCode, deliveryStatus } from '../services/loginOtp.js';
 import { getEmailProvider } from '../emailProviders.js';
 import { decrypt, verifyTotp } from '../totp.js';
+import { adminNews } from '../services/core.js';
 
 const phoneSchema = z.string().trim().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid mobile number');
 const normPhone = (p) => (p.startsWith('+') ? p : p.length === 10 ? `+91${p}` : `+${p}`);
@@ -115,6 +116,7 @@ export function authRoutes(db) {
         const nm = p.data.name && nameSchema.safeParse(p.data.name).success ? p.data.name.trim() : null;
         const id = db.prepare("INSERT INTO users (role, phone, name) VALUES ('customer', ?, ?)").run(phone, nm || '').lastInsertRowid;
         db.prepare('INSERT INTO customers (user_id) VALUES (?)').run(id);
+        adminNews(db, `cust:${id}`, 'New customer', `${nm || 'Someone'} signed up on Pakka Local.`, '/admin/#/customers');
         u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
       }
       return u;

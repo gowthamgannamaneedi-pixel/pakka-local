@@ -38,7 +38,7 @@ function stale(db, n) {
     || !db.prepare('SELECT 1 FROM restaurant_users ru JOIN orders x ON x.restaurant_id=ru.restaurant_id WHERE ru.user_id=? AND x.id=?').get(n.user_id, n.order_id);
   return false;
 }
-const payloadFor = (db, n, did) => JSON.stringify({ title: n.title, body: n.body, url: n.deep_link || '/', tag: n.event_id, nid: n.id, did, t: clickToken(n.id), kind: n.kind,
+const payloadFor = (db, n, did) => JSON.stringify({ title: n.title, body: n.body, url: n.deep_link || '/', tag: n.kind === 'admin_feed' && n.order_id ? `feed:${n.order_id}` : n.event_id, nid: n.id, did, t: clickToken(n.id), kind: n.kind,
   urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment' || n.kind === 'admin_alert', click: `${config.publicApiUrl}/api/push/click`,
   image: n.campaign_id ? (db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id) ? `${config.publicApiUrl}/api/files/public/${db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id)}` : undefined) : undefined });
 

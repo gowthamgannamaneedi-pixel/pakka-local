@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { iso, saveUpload } from './core.js';
+import { iso, saveUpload, adminNews } from './core.js';
 
 // ---------- payout secrets (bank account number, UPI ID): AES-256-GCM at rest, separate key label from MFA ----------
 const key = () => crypto.createHash('sha256').update(`payout:${config.jwtSecret}`).digest();
@@ -141,6 +141,8 @@ export function submit(db, riderId) {
   const pr = problems(r); if (pr.length) return fail(pr.join(' '), 400, 'NOT_ELIGIBLE');
   db.transaction(() => {
     db.prepare("UPDATE riders SET verification_status='pending', is_online=0, submitted_at=?, correction_fields=NULL WHERE user_id=?").run(iso(), riderId);
+    adminNews(db, `rapp:${riderId}:${Date.now()}`, r.verification_status === 'draft' ? 'New delivery partner application' : 'Delivery partner application sent again',
+      `${db.prepare('SELECT name FROM users WHERE id=?').pluck().get(riderId) || 'A delivery partner'} is waiting for you to check the documents.`, `/admin/#/riders/${riderId}`);
     db.prepare("INSERT INTO rider_verification_history (rider_id,status,action,note) VALUES (?,'pending','submitted',?)").run(riderId, r.verification_status === 'draft' ? 'Application submitted' : 'Application resubmitted');
   })();
   return { ok: true, application: view(db, row(db, riderId)) };

@@ -179,6 +179,9 @@ export function adminRoutes(db) {
   r.get('/partner-report', (req, res) => res.json(partnerReport(db, ...period(req))));
   // help assistant report (never who asked) and the "order is late" message to customers
   r.get('/chatbot-report', (req, res) => res.json(chatReport(db, ...period(req))));
+  r.get('/admin-feed', (req, res) => res.json({ on: getSetting(db, 'admin_feed_on') === '1',
+    today: db.prepare("SELECT COUNT(*) FROM notifications WHERE user_id=? AND kind='admin_feed' AND created_at>=?").pluck().get(req.user.id, new Date(Date.now() - 864e5).toISOString()),
+    devices: db.prepare('SELECT COUNT(*) FROM push_subscriptions WHERE user_id=?').pluck().get(req.user.id) }));
   r.get('/late-notice', (req, res) => res.json(lateReport(db, new Date(Date.now() - 7 * 864e5).toISOString(), new Date(Date.now() + 1000).toISOString())));
   r.post('/support/:id(\\d+)/draft', wrapA(async (req, res) => send(res, await draftReply(db, req.user, Number(req.params.id)))));
   // stuck-order alerts: on/off and the minutes
@@ -761,7 +764,7 @@ export function adminRoutes(db) {
       if (k === 'rider_pickup_km_paise' && !(/^\d{1,4}$/.test(String(v)) && +v >= 1 && +v <= 5000)) return res.status(400).json({ error: 'Pickup pay must be more than ₹0 and at most ₹50 per km. To stop it, switch it off.' });
       if (k === 'rider_pickup_max_km' && v !== '' && !(/^\d{1,2}(\.\d{1,2})?$/.test(String(v)) && +v > 0 && +v <= 50)) return res.status(400).json({ error: 'Longest paid distance must be more than 0 and at most 50 km, or empty for no limit.' });
       if (k === 'daily_notify_enabled' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'daily_notify_enabled must be 0 or 1.' });
-      if (['late_notice_on', 'chat_report_on', 'learn_prep_on'].includes(k) && !['0', '1'].includes(String(v))) return res.status(400).json({ error: `${k} must be 0 or 1.` });
+      if (['late_notice_on', 'chat_report_on', 'learn_prep_on', 'admin_feed_on'].includes(k) && !['0', '1'].includes(String(v))) return res.status(400).json({ error: `${k} must be 0 or 1.` });
       if (k === 'stuck_alerts_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'stuck_alerts_on must be 0 or 1.' });
       if (STUCK_CHOICES[k] && !STUCK_CHOICES[k].includes(Number(v))) return res.status(400).json({ error: 'Choose one of the listed times.' });
       if (k === 'pay_reminder_on' && !['0', '1'].includes(String(v))) return res.status(400).json({ error: 'pay_reminder_on must be 0 or 1.' });
