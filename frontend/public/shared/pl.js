@@ -126,6 +126,18 @@
   // a dish's photo: its own uploaded photo, else the same sample photo customers see (labelled "Sample photo" here)
   PL.dishImg = (it, cls = 'thumb') => { if (it?.image_path) return PL.img(it.image_path, cls); if (it?.no_photo) return `<div class="${cls} pl-nopic" title="Shown without a picture">No picture</div>`; const src = window.PLFood?.small?.(window.PLFood.dishPic(it?.name)) || '';
     return src ? `<span class="pl-sample"><img class="${cls}" loading="lazy" alt="" src="${e(src)}"><em>Sample</em></span>` : PL.img(null, cls); };
+  // one-click section switch on the menu screens (restaurant portal and admin), e.g. "Biryanis out of stock" when the biryani is
+  // finished: every biryani dish (name or category) at once. Back on brings only the dishes this button switched off.
+  PL.groupSwitch = (items, categories, url, word = 'biryani', label = 'biryanis') => {
+    const cat = Object.fromEntries((categories || []).map((c) => [c.id, String(c.name).toLowerCase()]));
+    const m = items.filter((i) => String(i.name).toLowerCase().includes(word) || (cat[i.category_id] || '').includes(word));
+    if (m.length < 2) return '';
+    const paused = m.filter((i) => i.bulk_off && !i.available).length, on = m.filter((i) => i.available).length, Lbl = label[0].toUpperCase() + label.slice(1);
+    return `<div class="grp-sw ${paused ? 'off' : ''}"><div class="grow"><b>All ${PL.esc(label)}</b><div class="small mute">${paused ? `${paused} switched off with this button${on ? ` · ${on} still in stock` : ''}` : `${on} of ${m.length} in stock`}</div></div>
+      <button class="btn sm ${paused ? 'green' : 'danger'}" data-act="grp-sw" data-url="${PL.esc(url)}" data-word="${PL.esc(word)}" data-label="${PL.esc(label)}" data-v="${paused ? 1 : 0}">${paused ? `Turn ${PL.esc(label)} back on` : `${PL.esc(Lbl)} out of stock`}</button></div>`; };
+  PL.actions['grp-sw'] = async (el) => { const on = el.dataset.v === '1', l = el.dataset.label;
+    const r = await PL.run(() => PL.post(el.dataset.url, { word: el.dataset.word, available: on }));
+    if (r) { PL.toast(on ? `${r.changed} ${l} back in stock` : `${r.changed} ${l} marked out of stock`, 'ok'); PL.rerender(); } };
   PL.hasDishPic = (it) => !!it?.image_path || !!window.PLFood?.DPIC?.has?.(window.PLFood.slugOf(it?.name));   // own upload, or our dish photo for that name
   PL.img = (p, cls = 'thumb') => (p ? `<img class="${cls}" loading="lazy" alt="" src="${API}/api/files/public/${e(p)}">` : `<div class="${cls}" style="display:grid;place-items:center;color:#b9b3a8">${PL.icon('shop', 'width="28" height="28"')}</div>`);
   PL.mapsBtn = (url, label) => (url ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${e(url)}">${PL.icon('pin', 'width="18" height="18"')} ${e(label)}</a>` : '');
@@ -410,7 +422,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v227';
+  PL.V = 'pl-static-v228';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.

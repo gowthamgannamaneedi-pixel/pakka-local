@@ -1123,3 +1123,6 @@ body.has-ibar .toasts{bottom:calc(var(--nav-h) + 170px + env(safe-area-inset-bot
 /* restaurant card (admin): Orders on/off and Visible/Hidden switches, one under the other on phones */
 .a-rsw{display:flex;gap:4px 14px;align-items:center;flex:none}
 @media(max-width:720px){.a-rsw{flex-direction:column;align-items:flex-end}}
+/* one-click section switch on the menu screens ("Biryanis out of stock") */
+.grp-sw{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px 14px;border-radius:var(--r-m);background:#fff;border:1px solid var(--line,#e9eaee)}
+.grp-sw b{font-size:.98rem}.grp-sw .btn{flex:none}.grp-sw.off{background:var(--bad-l);border-color:#f5cbc7}

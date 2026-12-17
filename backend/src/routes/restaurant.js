@@ -18,7 +18,7 @@ export function mountMenu(r, db) {
   const NEED_PRICE = 'Set the price of this dish before showing it to customers.';
   r.get('/category-presets', (req, res) => res.json({ presets: CATEGORY_PRESETS }));
   const itemSchema = z.object({ name: z.string().trim().min(1).max(80), description: z.string().max(300).optional(), base_price_paise: money, prep_time_min: z.number().int().min(1).max(180), available: z.boolean().optional(), category_id: z.number().int().positive().nullish(), diet: z.enum(['veg', 'nonveg', 'egg']).nullish(), image: img });
-  r.get('/menu', (req, res) => res.json({ items: db.prepare('SELECT id,name,description,image_path,base_price_paise,prep_time_min,available,category_id,diet,no_photo FROM food_items WHERE restaurant_id=? AND deleted=0 ORDER BY name').all(req.restaurantId), categories: db.prepare('SELECT id,name,sort_order FROM food_categories WHERE restaurant_id=? ORDER BY sort_order,name').all(req.restaurantId) }));
+  r.get('/menu', (req, res) => res.json({ items: db.prepare('SELECT id,name,description,image_path,base_price_paise,prep_time_min,available,category_id,diet,no_photo,bulk_off FROM food_items WHERE restaurant_id=? AND deleted=0 ORDER BY name').all(req.restaurantId), categories: db.prepare('SELECT id,name,sort_order FROM food_categories WHERE restaurant_id=? ORDER BY sort_order,name').all(req.restaurantId) }));
   const ownCat = (req, cid) => cid == null || !!db.prepare('SELECT 1 FROM food_categories WHERE id=? AND restaurant_id=?').get(cid, req.restaurantId);
   r.post('/menu', wrap((req, res) => { const d = parse(itemSchema, req, res); if (!d) return; if (!ownCat(req, d.category_id)) return res.status(400).json({ error: 'Unknown category.' });
     if (d.available !== false && !d.base_price_paise) return res.status(400).json({ error: NEED_PRICE, code: 'PRICE_REQUIRED' });
@@ -34,8 +34,19 @@ export function mountMenu(r, db) {
     if (willShow && !cur.available && !d.image && !cur.image_path && !hasDishPhoto(d.name ?? cur.name)) return res.status(400).json({ error: NEED_PHOTO, code: 'PHOTO_REQUIRED' });
     const im = d.image ? saveUpload(d.image, { scope: 'public' }) : cur.image_path;
     if (d.category_id !== undefined && !ownCat(req, d.category_id)) return res.status(400).json({ error: 'Unknown category.' });
+    if (d.available !== undefined) db.prepare('UPDATE food_items SET bulk_off=0 WHERE id=?').run(cur.id);      // switched by hand: no longer part of a section switch
     db.prepare('UPDATE food_items SET name=?,description=?,image_path=?,base_price_paise=?,prep_time_min=?,available=?,category_id=?,diet=? WHERE id=?').run(d.name, d.description ?? cur.description, im, d.base_price_paise ?? cur.base_price_paise, d.prep_time_min ?? cur.prep_time_min, d.available === undefined ? cur.available : d.available ? 1 : 0, d.category_id === undefined ? cur.category_id : d.category_id, d.diet === undefined ? cur.diet : d.diet, cur.id);
     res.json({ ok: true }); }));
+  // One click for a whole section, e.g. every biryani when the biryani is finished: dishes whose name or category contains the word.
+  // Off: every available one becomes sold out and is marked. On: only the marked ones come back (a dish that was already sold
+  // out by hand stays sold out). The ₹39 3rd-order card hides by itself while its biryani is sold out.
+  r.post('/menu/group-available', wrap((req, res) => { const d = parse(z.object({ word: z.string().trim().min(3).max(30).regex(/^[a-z ]+$/i), available: z.boolean() }).strict(), req, res); if (!d) return;
+    const like = `%${d.word.toLowerCase()}%`;
+    const ids = db.prepare(`SELECT f.id FROM food_items f LEFT JOIN food_categories c ON c.id=f.category_id WHERE f.restaurant_id=? AND f.deleted=0
+      AND (lower(f.name) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ?) AND ${d.available ? 'f.bulk_off=1' : 'f.available=1'}`).pluck().all(req.restaurantId, like, like);
+    const set = db.prepare(d.available ? 'UPDATE food_items SET available=1, bulk_off=0 WHERE id=?' : 'UPDATE food_items SET available=0, bulk_off=1 WHERE id=?');
+    db.transaction(() => ids.forEach((id) => set.run(id)))();
+    res.json({ ok: true, changed: ids.length }); }));
   r.delete('/menu/:id', (req, res) => { const c = db.prepare('UPDATE food_items SET deleted=1 WHERE id=? AND restaurant_id=?').run(req.params.id, req.restaurantId).changes; c ? res.json({ ok: true }) : res.status(404).json({ error: 'Item not found.' }); });
 
 

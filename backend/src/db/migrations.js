@@ -1008,5 +1008,11 @@ ALTER TABLE coupons ADD COLUMN only_places TEXT;`
 CREATE TABLE assistant_log (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), q TEXT NOT NULL, kind TEXT NOT NULL,
   solved INTEGER CHECK (solved IS NULL OR solved IN (0,1)), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
 CREATE INDEX idx_assistant_log_created ON assistant_log(created_at);`
+  },
+  {
+    // One-click section switch (owner, 17 Dec): "All biryanis off" marks the dishes it switched off, so "back on" brings back
+    // only those and never a dish the restaurant had already marked sold out by hand. Switching a dish by hand clears the mark.
+    id: 'p72_001_group_switch',
+    sql: `ALTER TABLE food_items ADD COLUMN bulk_off INTEGER NOT NULL DEFAULT 0 CHECK (bulk_off IN (0,1));`
   }
 ];
