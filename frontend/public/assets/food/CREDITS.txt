@@ -170,3 +170,17 @@ dish/half-plate-wada-2-pcs.webp: "Medu Vadas.JPG" by Mdsmds0, CC BY-SA 4.0, http
 dish/wada-4-pcs.webp: "Medu Vada with chutnies.jpg" by Ravi Talwar, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Medu_Vada_with_chutnies.jpg
 dish/ghee-karam-idly.webp: "Ghee Podi Idli - Murugan Idli Shop, Chennai - TamilNadu - PXL0246.jpg" by Harikrishnan N, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ghee_Podi_Idli_-_Murugan_Idli_Shop,_Chennai_-_TamilNadu_-_PXL0246.jpg
 dish/karam-podi-idly.webp: "Podi Idli - Mini Idli dipped in Podi.jpg" by Rohitvalecha, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Podi_Idli_-_Mini_Idli_dipped_in_Podi.jpg
+
+10x Shawarma (restaurant 12): dish photos uploaded to each dish on 17 Dec 2026 (not built-in, so other restaurants'
+dishes with the same name are not affected). Cropped to 4:3, 960x720, lightly sharpened. Pexels License / Unsplash License
+(free to use, no attribution required; credited here anyway).
+Veg Paneer Shawarma: Pexels 36268502, https://www.pexels.com/photo/delicious-grilled-vegetable-wraps-on-plate-36268502/
+Chicken Shawarma with Salad: Pexels 9980749, https://www.pexels.com/photo/shawarma-with-lettuce-and-cucumber-9980749/
+Chicken Shawarma without Salad: Pexels 18177332, https://www.pexels.com/photo/close-up-of-shawarma-18177332/
+Chicken Peri Peri Shawarma: Pexels 37322775, https://www.pexels.com/photo/delicious-chicken-shawarma-with-fries-37322775/
+Chicken French Fries Shawarma: Unsplash SNLfVYmL8os, https://unsplash.com/photos/beef-shawarma-SNLfVYmL8os
+Chicken Cheese Shawarma: Pexels 15913640, https://www.pexels.com/photo/wrap-with-meat-and-sauce-15913640/
+Special Chicken Shawarma: Unsplash kvs1Queftlk, https://unsplash.com/photos/a-wooden-cutting-board-topped-with-a-cut-in-half-sandwich-kvs1Queftlk
+Chicken Loaded Shawarma: Unsplash B9zoDJelaI4, https://unsplash.com/photos/a-close-up-of-a-person-holding-a-food-item-B9zoDJelaI4
+Chicken Shawarma French Fries Bowl: Unsplash _qgMA9qL150, https://unsplash.com/photos/loaded-fries-with-chicken-coleslaw-and-sauce-_qgMA9qL150
+Chicken Cheese French Fries Bowl: Unsplash I-cgCz5DUi4, https://unsplash.com/photos/a-bowl-of-french-fries-topped-with-cheese-and-sauce-I-cgCz5DUi4
