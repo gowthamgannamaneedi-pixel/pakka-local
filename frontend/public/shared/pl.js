@@ -137,7 +137,9 @@
     const u = img.dataset.authimg; if (!u) return;
     try { if (!blobCache[u]) blobCache[u] = fetch(API + u, { headers: { Authorization: 'Bearer ' + PL.session().token } }).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => URL.createObjectURL(b)); img.src = await blobCache[u]; img.removeAttribute('data-authimg'); img.dataset.authdone = u; } catch { img.src = AVATAR; delete blobCache[u]; }
   });
-  PL.readFile = (file, { max = 1400 } = {}) => new Promise((ok, no) => {
+  // photo: true is for food and cover photos shown in the apps: at most 1000 px, saved as WebP (about 3x lighter than before) so they
+  // load fast on phones; documents, payment proofs and rider papers keep the sharper 1400 px JPG
+  PL.readFile = (file, { max = 1400, photo = false } = {}) => new Promise((ok, no) => {
     if (!file) return no(new Error('Choose a file first.'));
     if (file.size > 6e6) return no(new Error('File is too large (max 6 MB).'));
     const fr = new FileReader();
@@ -145,7 +147,8 @@
     fr.onload = () => {
       if (!file.type.startsWith('image/')) return ok(String(fr.result).split(',')[1]);
       const im = new Image(); im.onerror = () => no(new Error('Not a valid image.'));
-      im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85).split(',')[1]); };
+      im.onload = () => { const k = Math.min(1, (photo ? Math.min(max, 1000) : max) / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        let u = photo ? c.toDataURL('image/webp', 0.8) : ''; if (!u.startsWith('data:image/webp')) u = c.toDataURL('image/jpeg', photo ? 0.8 : 0.85); ok(u.split(',')[1]); };
       im.src = fr.result;
     };
     fr.readAsDataURL(file);
@@ -389,8 +392,9 @@
   PL.actions['inbox-read'] = async (el) => { const r = await PL.run(() => PL.post('/api/push/inbox/read')); if (!r) return; el.remove(); I.list.forEach((n) => { n.read_at = n.read_at || 'now'; }); I.unread = 0; await I.load(); };
   // opening a notification marks it read (dot and counter update at once), then goes to its screen if it has one
   const markRead = (id) => { const n = I.list.find((x) => String(x.id) === String(id)); if (!n || n.read_at) return; n.read_at = 'now'; I.unread = Math.max(0, I.unread - 1);
-    document.querySelectorAll('.nc-n').forEach((b) => { b.textContent = I.unread > 9 ? '9+' : I.unread; b.classList.toggle('hide', !I.unread); });
-    PL.post(`/api/push/inbox/${id}/read`).catch(() => {}); };
+    const badge = () => document.querySelectorAll('.nc-n').forEach((b) => { b.textContent = I.unread > 9 ? '9+' : I.unread; b.classList.toggle('hide', !I.unread); }); badge();
+    // the server's count is the true one (customers: last 7 days only), so the badge follows it
+    PL.post(`/api/push/inbox/${id}/read`).then((r) => { if (typeof r?.unread === 'number') { I.unread = r.unread; badge(); } }).catch(() => {}); };
   PL.markInboxRead = markRead;
   PL.actions['inbox-go'] = async (el) => { el.dataset.id.split(',').forEach(markRead);
     if (!el.dataset.path) { el.classList.remove('new'); el.querySelectorAll('.nc-dot,.nc-act').forEach((x) => x.remove()); return; }
@@ -406,7 +410,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v226';
+  PL.V = 'pl-static-v227';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.

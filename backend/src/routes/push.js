@@ -50,13 +50,18 @@ export function pushRoutes(db) {
     res.status(202).json({ queued: true, devices });
   });
   // In-app notification centre for every portal: the caller's own notifications only (read-only, plus "mark all read").
+  // the bell's number: for customers only messages from the last 7 days count (older unread ones stay in the list, nothing is
+  // deleted or marked read), so a customer is not greeted by "9+" from old updates; staff portals count everything unread
+  const unreadOf = (u) => (u.role === 'customer'
+    ? db.prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL AND created_at>=?').pluck().get(u.id, new Date(Date.now() - 7 * 864e5).toISOString())
+    : db.prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL').pluck().get(u.id));
   r.get('/inbox', auth, (req, res) => res.json({
     // with the order's code and restaurant, so the list can group one order's updates and show the code as a small tag
     notifications: db.prepare('SELECT n.id,n.event_id,n.title,n.body,n.deep_link,n.kind,n.created_at,n.read_at,n.order_id,o.order_code,r.name AS restaurant FROM notifications n LEFT JOIN orders o ON o.id=n.order_id LEFT JOIN restaurants r ON r.id=o.restaurant_id WHERE n.user_id=? ORDER BY n.id DESC LIMIT 40').all(req.user.id),
-    unread: db.prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL').pluck().get(req.user.id) }));
+    unread: unreadOf(req.user) }));
   // one notification, opened from the in-app list: the caller's own only
   r.post('/inbox/:id(\\d+)/read', lim, auth, (req, res) => { const c = db.prepare('UPDATE notifications SET read_at=COALESCE(read_at, ?) WHERE id=? AND user_id=?').run(new Date().toISOString(), Number(req.params.id), req.user.id).changes;
-    c ? res.json({ ok: true, unread: db.prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND read_at IS NULL').pluck().get(req.user.id) }) : res.status(404).json({ error: 'Not found.' }); });
+    c ? res.json({ ok: true, unread: unreadOf(req.user) }) : res.status(404).json({ error: 'Not found.' }); });
   // latest unread offer/announcement for the in-app banner (customers; promotional notifications from the last 7 days)
   // includes the campaign's picture (public file) so the app can show the offer as a full banner
   r.get('/banner', auth, (req, res) => { const b = db.prepare("SELECT n.id,n.title,n.body,n.deep_link,n.created_at,c.image_path FROM notifications n LEFT JOIN campaigns c ON c.id=n.campaign_id WHERE n.user_id=? AND n.kind='promo' AND n.read_at IS NULL AND n.created_at>=? ORDER BY n.id DESC LIMIT 1")

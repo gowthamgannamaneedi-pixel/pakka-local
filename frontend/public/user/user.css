@@ -77,6 +77,9 @@ body.p-user .bottom button.on:before{content:'';position:absolute;top:0;left:30%
 .u-head{position:sticky;top:0;z-index:20;background:#fff;margin:0 -16px;padding:10px 16px 10px;transition:box-shadow .2s}
 .u-head.stuck{box-shadow:0 6px 18px rgba(17,19,24,.07)}
 .u-head .row1{display:flex;align-items:center;gap:10px}
+/* search and the VEG switch share one row, so the delivery place has room for its full name above */
+.u-srow{display:flex;align-items:stretch;gap:8px;margin-top:10px}.u-srow .u-search{flex:1;min-width:0;margin-top:0}
+.u-srow .u-vegsw{justify-content:center;gap:4px;padding:0 10px;border-radius:14px;background:#fff;border:1px solid #e3e4e9;box-shadow:0 2px 10px rgba(17,19,24,.06)}
 .u-loc{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;padding:4px 0;text-align:left;cursor:pointer;color:inherit}
 .u-loc .pin{width:34px;height:34px;border-radius:50%;background:var(--brand-l);color:var(--brand);display:grid;place-items:center;flex:none}
 .u-loc .pin svg{width:19px;height:19px;fill:var(--brand);stroke:#fff;stroke-width:1.4}
@@ -522,7 +525,7 @@ body.p-user input[type=search]::-webkit-search-cancel-button{-webkit-appearance:
 .u-dcard .nm{display:flex;gap:6px;align-items:flex-start;margin-top:9px}.u-dcard .nm .diet{margin-top:2px}
 .u-dcard .nm b{font:800 .9rem/1.25 var(--head);color:var(--u-ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .u-dcard .pr{display:block;margin-top:3px;font:800 .9rem var(--font);color:var(--u-ink)}
-.u-dcard small{display:block;margin-top:1px;font-size:.76rem;color:var(--u-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-dcard small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin-top:1px;font-size:.76rem;line-height:1.3;color:var(--u-mute);overflow:hidden}      /* long kitchen names wrap to 2 lines instead of being cut */
 @media(max-width:999px){.u-fab{right:auto;left:50%;transform:translateX(-50%)}}
 .u-oh{display:block;width:100%;border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit}
 .u-ocard .ft .btn{min-height:38px}
@@ -709,6 +712,7 @@ body.p-user .top{background:rgba(255,255,255,.7);backdrop-filter:blur(18px) satu
   .u-head .nc-btn{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);color:#fff}.u-head .nc-btn svg{color:#fff;stroke:#fff}
   .u-head .u-av{background:#fff;color:var(--brand);box-shadow:0 2px 10px rgba(0,0,0,.18)}
   .u-head .u-search{border:0;height:52px;border-radius:16px;box-shadow:0 8px 22px rgba(80,20,0,.25)}
+  .u-head .u-srow .u-vegsw{border:0;border-radius:16px;box-shadow:0 8px 22px rgba(80,20,0,.25)}
   /* restaurants: big photo cards */
   .u-list{gap:26px}
   .u-rrow{flex-direction:column;gap:0}
@@ -1545,3 +1549,10 @@ em.pct{font-style:normal;font-weight:900;font-size:1.18em;color:var(--brand);let
 .u-st4w{padding:10px 14px 2px}.u-st4w .u-st4{margin:0}.u-st4w .u-st4 i{height:5px}
 .u-st4l{display:flex;justify-content:space-between;margin-top:5px;font:600 .68rem var(--font);color:var(--mute)}.u-st4l span{flex:1}.u-st4l span:nth-child(2),.u-st4l span:nth-child(3){text-align:center}.u-st4l span:last-child{text-align:right}.u-st4l .on{color:var(--u-green-d,#0e7f53);font-weight:800}
 @media(prefers-reduced-motion:reduce){.u-st4 i.c{animation:none}}
+/* food photos: a soft cream placeholder with a gentle shimmer shows until the photo has loaded, then the photo fades in (no white holes
+   while scrolling on slow internet). Photos already on the phone appear at once (class "now", set in app.js). */
+img[src*="/assets/food/"]:not(.ok),img[src*="/api/files/public/"]:not(.u-rlogo):not(.ok){background:linear-gradient(100deg,#f1e2d3 30%,#faf1e8 50%,#f1e2d3 70%) 0 0/300% 100%;animation:u-shim 1.3s linear infinite}
+img.ok:not(.now)[src*="/assets/food/"],img.ok:not(.now)[src*="/api/files/public/"]{animation:u-imgin .35s ease-out both}
+@keyframes u-shim{from{background-position:100% 0}to{background-position:0 0}}
+@keyframes u-imgin{from{opacity:.25}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){img[src*="/assets/food/"],img[src*="/api/files/public/"]{animation:none!important}}
