@@ -52,6 +52,8 @@ test('offer card: guests and customers with 0-2 orders see it; hidden once used 
   setSetting(W.db, 'offer3_restaurant_id', W.rest); setSetting(W.db, 'offer3_item_id', W.item);
   const card = async (t) => (await W.call('GET', t ? '/api/customer/offers/third' : '/api/public/offers/third', null, t)).body.offer;
   const g = await card(); assert.equal(g.show, true); assert.equal(g.guest, true); assert.equal(g.price_paise, 3900);
+  const f = W.db.prepare('SELECT f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise, 0) AS p, f.image_path FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.id=?').get(W.item);
+  assert.equal(g.was_paise, f.p > 3900 ? f.p : null, 'the card shows the usual price struck out'); assert.equal(g.image_path, f.image_path || null);
   const n = await W.customer(W.ph(410), 'N');
   let s = await card(n); assert.equal(s.show, true); assert.equal(s.left, 2); assert.equal(s.ready, false);
   await W.paidOrder({}, n); const cid = custId(); deliverAll(cid);

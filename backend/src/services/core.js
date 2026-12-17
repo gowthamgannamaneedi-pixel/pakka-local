@@ -359,7 +359,11 @@ export function thirdOrderOffer(db, customerId, restaurantId, want) {
 export function thirdOrderStatus(db, customerId) {
   const c = offer3Cfg(db), r = db.prepare('SELECT id, name FROM restaurants WHERE id=? AND approved=1 AND admin_visible=1').get(c.rid);
   if (!c.price || !r || !c.items.length) return { show: false };
-  const base = { show: true, restaurant_id: r.id, restaurant_name: r.name, item_id: c.items[0].id, item_ids: c.items.map((i) => i.id), item_name: c.label, items: c.items, price_paise: c.price };
+  // the card shows the usual price struck out (the dearest of the offer dishes, e.g. Chicken ₹160 / Veg ₹150) and the dish's own photo
+  const px = db.prepare('SELECT f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise, 0) AS p, f.image_path FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.id=?');
+  const info = c.items.map((i) => px.get(i.id)).filter(Boolean), was = Math.max(0, ...info.map((x) => x.p));
+  const base = { show: true, restaurant_id: r.id, restaurant_name: r.name, item_id: c.items[0].id, item_ids: c.items.map((i) => i.id), item_name: c.label, items: c.items, price_paise: c.price,
+    was_paise: was > c.price ? was : null, image_path: info.find((x) => x.image_path)?.image_path || null };
   if (!customerId) return { ...base, done: 0, left: 2, ready: false, guest: true };
   const pr = offer3Progress(db, customerId, c.rid);
   if (pr.used || pr.done > 2) return { show: false };

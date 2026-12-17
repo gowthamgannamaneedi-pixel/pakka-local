@@ -460,13 +460,18 @@
   showIntro();
   // Anupama 3rd-order offer: guests and customers with 0-2 delivered orders see it; it disappears once used or past the 3rd order
   const offer3 = () => PL.api(`/api/${PL.isGuest() || !PL.session() ? 'public' : 'customer'}/offers/third`).then((x) => (x.offer?.show ? x.offer : null)).catch(() => null);
-  // design A (owner's pick): a coupon ticket. Left stub "3RD ORDER ₹39 biryani", right: dish, restaurant, 3-segment progress.
-  const o3Card = (o) => { const done = o.guest ? 0 : o.done;
-    const line = o.ready ? 'Ready now · keep only this biryani in your cart' : o.guest ? 'Order 3 times · the 3rd biryani is ₹39' : `${done} of 2 orders done · ${o.left} more to go`;
-    const bars = [0, 1, 2].map((k) => `<span class="${k < done ? 'on' : k === 2 && o.ready ? 'go' : ''}"></span>`).join('');
-    return `<button class="u-o3 ${o.ready ? 'ready' : ''}" data-act="go" data-path="/r/${o.restaurant_id}" aria-label="3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)} plus delivery fee. ${line}">
-      <span class="stub"><small>3RD ORDER</small><b>${rs(o.price_paise)}</b><small>biryani</small></span>
-      <span class="body"><b>${e(o.item_name)} at ${rs(o.price_paise)}</b><small>${e(o.restaurant_name)} · plus delivery fee</small><span class="bars">${bars}</span><em>${line}</em></span></button>`; };
+  // design B (owner's pick, 17 Dec): dark card, big yellow ₹39 over the struck-out usual price, the dish's own photo from the right,
+  // and the progress (dots + "2 more orders to go") on one line; when ready, a yellow "Order now" button
+  const o3Card = (o) => { const done = o.guest ? 0 : o.done, more = `${o.left} more order${o.left === 1 ? '' : 's'} to go`;
+    const line = o.ready ? 'Ready now · keep only this biryani in your cart' : o.guest ? 'Order 3 times · the 3rd biryani is ₹39' : `${done} of 2 orders done · ${more}`;
+    const pic = o.image_path ? pubImg(o.image_path) : dishPic(o.items?.[0]?.name || o.item_name);
+    const dots = `<span class="dots">${[0, 1].map((k) => `<i class="${k < done ? 'on' : ''}"></i>`).join('')}<i class="gift"></i></span>`;
+    return `<button class="u-o3 ${o.ready ? 'ready' : ''} ${pic ? '' : 'nopic'}" data-act="go" data-path="/r/${o.restaurant_id}" aria-label="3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)}${o.was_paise ? `, usually ${rs(o.was_paise)}` : ''}, plus delivery fee. ${line}">
+      ${pic ? `<span class="pic"><img src="${pic}" alt="" loading="lazy" decoding="async"></span>` : ''}
+      <span class="tx"><span class="tag">${o.ready ? 'UNLOCKED' : 'YOUR 3RD ORDER'}</span>
+        <span class="price">${o.was_paise ? `<s class="was">${rs(o.was_paise)}</s>` : ''}<b class="now">${rs(o.price_paise)}</b><small class="plus">+ delivery</small></span>
+        <span class="what">${e(o.item_name)}</span><span class="fine">${o.ready ? 'Keep only this biryani in your cart' : e(o.restaurant_name)}</span>
+        <span class="foot">${o.ready ? `<span class="cta">Order now${I('chev')}</span>` : `${dots}${o.guest ? `2 orders, then ${rs(o.price_paise)}` : more}`}</span></span></button>`; };
   // extras on Home (weather, offers, dish rows) never hold up the restaurants: on weak internet Home opens without them and
   // they appear with the next refresh, as soon as they have arrived
   const late = {}; const soon = (key, p, none, ms = 2500) => Promise.race([p.then((v) => (late[key] = v)), new Promise((r) => setTimeout(() => r(late[key] || none), ms))]);
