@@ -101,7 +101,7 @@ export const notify = (db, userId, category, title, body, deepLink, orderId, key
   if (r.changes && pushKick) pushKick();
   return r; };
 // ---------- everything that happens, to the admins (admin_feed_on, on by default) ----------
-// Every order step after payment, failed payments, refunds, payout requests, new delivery partner applications and new customers.
+// Every order step after payment, failed payments, refunds, payout requests and new delivery partner applications (not sign-ups or logins).
 // Quiet (no ringing); on the phone one notification per order that updates at each step. Locked screens: names only, never a phone number.
 export const adminNews = (db, key, title, body, link, orderId = null) => {
   if (getSetting(db, 'admin_feed_on') !== '1') return;

@@ -35,11 +35,11 @@ test('admins get every order step, one notification per order on the phone that 
   const r = await W.call('GET', '/api/admin/admin-feed', null, W.admin); assert.equal(r.body.on, true); assert.ok(r.body.today >= 1); assert.equal(r.body.devices, 1);
 });
 
-test('failed payments and new customers reach the admins; switched off, nothing more', async () => {
+test('failed payments reach the admins, new customers and logins do not; switched off, nothing more', async () => {
   const r = await W.call('POST', '/api/customer/orders', W.cart(), W.cust);
   await W.call('POST', `/api/customer/payments/sandbox/${r.body.order_code}/complete`, { outcome: 'failure' }, W.cust);
   assert.ok(feed().some((x) => x.title === `Payment failed · ${r.body.order_code}`));
-  await W.customer(W.ph(701), 'Kiran'); assert.ok(feed().some((x) => x.title === 'New customer' && /Kiran signed up/.test(x.body)));
+  const before = feed().length; await W.customer(W.ph(701), 'Kiran'); assert.equal(feed().length, before, 'no alert when a customer signs up or logs in');
   assert.ok(!feed().some((x) => /\+91|\d{10}/.test(x.body)), 'never a phone number on a locked screen');
   assert.equal((await set('admin_feed_on', '0')).status, 200); const n = feed().length;
   await W.customer(W.ph(702), 'Ravi'); const o = await W.paidOrder(); await W.call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, W.owner);
