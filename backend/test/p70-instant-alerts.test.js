@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld } from './helpers/world.js';
-import { onNotify } from '../src/services/core.js';
+import { onNotify, adminCancel } from '../src/services/core.js';
 import { setPushSender, dispatchPush } from '../src/services/push.js';
 
 const W = await makeWorld('9570');
@@ -21,16 +21,19 @@ test('a new notification starts the sending at once: the payment alert, the rest
   for (const k of ['admin_payment', 'restaurant_new', 'order_status']) assert.ok(kinds.includes(k), k);
 });
 
-test('admins get every order step, one notification per order on the phone that updates in place', async () => {
+test('admins get what needs attention (a cancelled order), not the normal steps (accepted, ready, delivered)', async () => {
   W.db.prepare("INSERT INTO push_subscriptions (user_id, endpoint, keys_json) VALUES (?, 'https://push.example/admin-phone', '{}')").run(adminId);
   const o = await W.paidOrder();
   assert.equal((await W.call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, W.owner)).status, 200);
+  assert.equal(feed().filter((x) => x.order_id === o.id).length, 0, 'accepted: no admin alert');
+  const admin = W.db.prepare('SELECT * FROM users WHERE id=?').get(adminId);
+  assert.ok(!adminCancel(W.db, admin, o.id, 'Kitchen closed early').error);
   const f = feed().filter((x) => x.order_id === o.id);
-  assert.equal(f.length, 1); assert.equal(f[0].title, `Accepted · ${o.order_code}`); assert.match(f[0].body, /Test Kitchen accepted it and is cooking \(₹/);
-  assert.equal(f[0].deep_link, `/admin/#/search/${o.order_code}`);
+  assert.ok(f.some((x) => x.title === `Cancelled by an admin · ${o.order_code}` && /Reason: Kitchen closed early/.test(x.body)), JSON.stringify(f));
+  assert.ok(f.some((x) => x.title === `Refund started · ${o.order_code}`)); assert.equal(f[0].deep_link, `/admin/#/search/${o.order_code}`);
   sent.length = 0; await dispatchPush(W.db);
-  const p = sent.find((x) => x.ep === 'https://push.example/admin-phone' && x.title === `Accepted · ${o.order_code}`);
-  assert.equal(p.tag, `feed:${o.id}`, 'same tag for every step of this order'); assert.equal(p.urgent, false, 'quiet, no ringing');
+  const p = sent.find((x) => x.ep === 'https://push.example/admin-phone' && x.title === `Cancelled by an admin · ${o.order_code}`);
+  assert.equal(p.tag, `feed:${o.id}`, 'one notification per order'); assert.equal(p.urgent, false, 'quiet, no ringing');
   // the admin pages list it
   const r = await W.call('GET', '/api/admin/admin-feed', null, W.admin); assert.equal(r.body.on, true); assert.ok(r.body.today >= 1); assert.equal(r.body.devices, 1);
 });

@@ -101,18 +101,14 @@ export const notify = (db, userId, category, title, body, deepLink, orderId, key
   if (r.changes && pushKick) pushKick();
   return r; };
 // ---------- everything that happens, to the admins (admin_feed_on, on by default) ----------
-// Every order step after payment, failed payments, refunds, payout requests and new delivery partner applications (not sign-ups or logins).
-// Quiet (no ringing); on the phone one notification per order that updates at each step. Locked screens: names only, never a phone number.
+// Cancellations, failed payments, refunds, payout requests and new delivery partner applications; not routine order steps, sign-ups or logins.
+// Quiet (no ringing); on the phone one notification per order that updates. Locked screens: names only, never a phone number.
 export const adminNews = (db, key, title, body, link, orderId = null) => {
   if (getSetting(db, 'admin_feed_on') !== '1') return;
   notifyAdmins(db, title, body, orderId, `feed:${key}`, 'admin_feed', link);
 };
 const FEED = {
-  RESTAURANT_ACCEPTED: (x) => [`Accepted · ${x.code}`, `${x.rest} accepted it and is cooking (${x.amt}).`],
-  FOOD_READY: (x) => [`Food ready · ${x.code}`, `Ready at ${x.rest}. ${x.rider ? `${x.rider} is picking it up.` : 'Waiting for a delivery partner.'}`],
-  RIDER_ACCEPTED: (x) => [`Partner assigned · ${x.code}`, `${x.rider || 'A delivery partner'} is going to ${x.rest}.`],
-  PICKED_UP: (x) => [`On the way · ${x.code}`, `${x.rider || 'The delivery partner'} picked it up from ${x.rest}${x.place ? ` for ${x.place}` : ''}.`],
-  DELIVERED: (x) => [`Delivered ✓ · ${x.code}`, `${x.rest}${x.place ? ` → ${x.place}` : ''}, ${x.amt}.${x.mins ? ` ${x.mins} min from payment.` : ''}`],
+  // only what needs attention (owner, 17 Dec): routine steps (accepted, ready, picked up, delivered) are not sent
   AUTO_CANCELLED: (x, m) => [`Cancelled · ${x.code}`, `${m?.reason === 'restaurant_timeout' ? `${x.rest} did not answer` : 'No delivery partner took it'}, so it was cancelled automatically. Refund of ${x.amt} started.`],
   ADMIN_CANCELLED: (x, m) => [`Cancelled by an admin · ${x.code}`, `${x.rest}, ${x.amt}.${m?.reason ? ` Reason: ${String(m.reason).slice(0, 120)}` : ''}`],
   PAYMENT_FAILED: (x) => [`Payment failed · ${x.code}`, `${x.amt} at ${x.rest} did not go through.`],
