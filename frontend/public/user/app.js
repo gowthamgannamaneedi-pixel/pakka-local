@@ -199,14 +199,18 @@
   // distance from the chosen delivery address to the restaurant's saved location (straight line; shown only when both are known)
   const kmAway = (x) => { const p = S.curPt; if (!p || x.lat == null || x.lng == null) return ''; const r = Math.PI / 180, h = Math.sin((x.lat - p.lat) * r / 2) ** 2 + Math.cos(p.lat * r) * Math.cos(x.lat * r) * Math.sin((x.lng - p.lng) * r / 2) ** 2, km = 12742 * Math.asin(Math.sqrt(h));
     return km < 1 ? `${Math.max(100, Math.round(km * 10) * 100)} m away` : `${km.toFixed(1)} km away`; };
-  const card = (x, i) => { const cats = catsOf(textOf(x)), eta = etaOf(x), km = kmAway(x);
-    return `<button class="u-rrow u-rc ${x.is_open ? '' : 'u-closed'}" style="--i:${Math.min(i, 8)}" data-act="go" data-path="/r/${x.id}" data-s="${e(textOf(x).toLowerCase())}" data-cats="${cats.join(' ')}" data-open="${x.is_open ? 1 : 0}" data-r="${x.rating || 0}" data-eta="${x.eta_min || 999}" data-veg="${x.veg_only ? 1 : 0}" data-vc="${x.veg_count ?? 1}" data-o="${i}">
-      <span class="im">${img(coverOf(x), '', '', true)}
-        ${x.free_delivery_above_paise && x.is_open ? `<span class="rib">FREE DELIVERY<small>above ${rs(x.free_delivery_above_paise)}</small></span>` : ''}
-        ${x.veg_only ? `<span class="vegpill">${dietMark('veg')}Pure veg</span>` : ''}
-        <span class="nm">${logoOf(x)}<h3>${e(x.name)}</h3><small>${e(x.cuisine || 'Local favourites')}</small></span>${rateBadge(x)}
-        ${x.is_open ? '' : `<span class="cl">${x.closed_reason === 'no_location' ? 'Not taking orders yet' : `Closed${x.next_open_at ? ` · ${opensTxt(x.next_open_at)}` : ''}`}</span>`}</span>
-      <span class="tx">${eta && x.is_open ? `<span class="pill">${I('clock')}${eta}</span>` : ''}${km ? `<span class="pill">${I('pin')}${km.replace(' away', '')}</span>` : ''}${hoursOf(x) ? `<span class="pill soft">${hoursOf(x)}</span>` : ''}${x.min_order_paise ? `<span class="pill soft">Min ${rs(x.min_order_paise)}</span>` : ''}</span></button>`; };
+  // a restaurant's own photo: its uploaded cover, else its best-selling dish photo, else a picture of its kind of food
+  const photoOf = (x) => (x.image_path ? pubImg(x.image_path) : x.pics?.[0] ? pubImg(x.pics[0]) : coverOf(x));
+  // Home card (design D, 18 Dec): photo in a white card, then name and rating, food types, distance and hours, time on the right
+  const card = (x, i) => { const cats = catsOf(textOf(x)), eta = etaOf(x), km = kmAway(x), hrs = hoursOf(x), shut = x.closed_reason === 'no_location' ? '' : opensTxt(x.next_open_at);
+    return `<button class="u-rd ${x.is_open ? '' : 'off'}" style="--i:${Math.min(i, 8)}" data-act="go" data-path="/r/${x.id}" data-s="${e(textOf(x).toLowerCase())}" data-cats="${cats.join(' ')}" data-open="${x.is_open ? 1 : 0}" data-r="${x.rating || 0}" data-eta="${x.eta_min || 999}" data-veg="${x.veg_only ? 1 : 0}" data-vc="${x.veg_count ?? 1}" data-o="${i}">
+      <span class="ph">${img(photoOf(x), '', '', true)}
+        ${x.free_delivery_above_paise && x.is_open ? `<span class="tagof">Free delivery above ${rs(x.free_delivery_above_paise)}</span>` : ''}
+        ${x.veg_only ? `<span class="veg">${dietMark('veg')}Pure veg</span>` : ''}
+        ${x.is_open ? '' : `<span class="shut"><b>${x.closed_reason === 'no_location' ? 'Coming soon' : 'Closed now'}</b>${shut ? `<span>${e(shut)}</span>` : ''}</span>`}</span>
+      <span class="r r1"><b class="n">${logoOf(x)}<span>${e(x.name)}</span></b>${rateBadge(x)}</span>
+      <span class="r r2"><span class="c">${e(x.cuisine || 'Local favourites')}</span></span>
+      <span class="r r3"><span class="c">${[km.replace(' away', ''), hrs].filter(Boolean).join(' · ')}</span>${x.is_open ? (eta ? `<span class="t">${eta}</span>` : '') : `<span class="t no">${shut ? e(shut) : x.closed_reason === 'no_location' ? 'Not taking orders yet' : 'Closed'}</span>`}</span></button>`; };
   // menus of open kitchens, cached for 5 minutes (home refreshes every few seconds; menus rarely change)
   const menusFor = async (ids) => { const c = (S.mcache ||= {}), now = Date.now();
     await Promise.all(ids.filter((id) => !c[id] || now - c[id].t > 300000).map((id) => PL.api(`/api/public/restaurants/${id}/menu`).then((m) => { c[id] = { t: now, items: m.items }; }).catch(() => { c[id] = { t: now - 280000, items: c[id]?.items || [] }; })));      // failed: tried again in 20 s
@@ -493,7 +497,7 @@
     const hd = await soon(`hd${!!S.veg}${PL.session()?.user?.id || ''}`, hdp, { budget: [], suggest: [] });
     const mood = moodNow(wxr.weather); applyMood(mood);
     const offer = ob.banner && !S.banDone?.has(ob.banner.id) ? ob.banner : null; S.offerNow = offer;
-    const all = r.restaurants, open = all.filter((x) => x.is_open), active = my.orders.filter((o) => ACTIVE.includes(o.status));
+    const all = r.restaurants; S.allR = all; const open = all.filter((x) => x.is_open), active = my.orders.filter((o) => ACTIVE.includes(o.status));
     if (c.maintenance) return maintPage(c, active);
     const ad = adr.addresses, cur = ad.find((x) => x.id === S.addrId) || ad.find((x) => x.is_default) || ad[0];
     S.curPt = cur && cur.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
@@ -691,11 +695,15 @@
       !r.free_delivery_above_paise && dO.free_above_paise && ['g', 'FREE', 'DELIVERY', `Free delivery above ${rs(dO.free_above_paise)}`, 'On the item total'],
       dO.half_above_paise && (!r.free_delivery_above_paise || r.free_delivery_above_paise > dO.half_above_paise) && ['o', '50%', 'OFF', `Half delivery above ${rs(dO.half_above_paise)}`, 'Half the delivery charge on the item total'],
       r.min_order_paise && ['n', rs(r.min_order_paise), 'MIN ORDER', `Minimum order ${rs(r.min_order_paise)}`, 'Item total needed to order']].filter(Boolean);      // "pay online" is said at checkout; here only real offers
-    const cover = r.image_path ? pubImg(r.image_path) : catPic(catsOf(textOf({ ...r, dish_names: m.items.map((i) => i.name).join(' ') }))[0] || 'thali');
-    return `<div class="u-hero">${img(cover, '', r.name, true, true)}<div class="tb"><button class="u-iconbtn" data-act="back" aria-label="Back">${I('chev', 'class="flip"')}</button><div class="grp"><button class="u-iconbtn" data-act="focus-mq" aria-label="Search the menu">${I('search')}</button></div></div></div>
-      <div class="u-rinfo"><div class="r1">${logoOf(r, 'hd')}<div style="min-width:0;flex:1"><h1>${e(r.name)}</h1><div class="cu">${e(r.cuisine || 'Local favourites')}</div></div><div class="rbox ${rated(r) ? '' : 'new'}"><b>${rated(r) ? star + rated(r).toFixed(1) : 'New'}</b><span>${r.rating_count ? `${kfmt(r.rating_count)} rating${r.rating_count === 1 ? '' : 's'}` : 'No ratings'}</span></div></div>
+    // top of the page (design H, 18 Dec): three of its own dish photos (best sellers) with nothing on them, then name and facts in plain text
+    const fb = r.image_path ? pubImg(r.image_path) : catPic(catsOf(textOf({ ...r, dish_names: m.items.map((i) => i.name).join(' ') }))[0] || 'thali');
+    const pics = (r.pics || []).length >= 3 ? r.pics.slice(0, 3).map(pubImg) : [r.image_path ? fb : r.pics?.[0] ? pubImg(r.pics[0]) : fb];
+    const lr = (S.allR || []).find((x) => x.id === r.id), km = lr ? kmAway(lr).replace(' away', '') : '', hrs = hoursOf(r);
+    return `<div class="u-hero2 ${pics.length > 1 ? 'tri' : ''} ${r.is_open ? '' : 'off'}">${pics.map((p, k) => img(p, '', k ? '' : r.name, true, true)).join('')}<div class="tb"><button class="u-iconbtn" data-act="back" aria-label="Back">${I('chev', 'class="flip"')}</button><div class="grp"><button class="u-iconbtn" data-act="focus-mq" aria-label="Search the menu">${I('search')}</button></div></div></div>
+      <div class="u-rhead"><div class="r1">${logoOf(r, 'hd')}<div style="min-width:0;flex:1"><h1>${e(r.name)}</h1><div class="cu">${e(r.cuisine || 'Local favourites')}</div></div><div class="rbox ${rated(r) ? '' : 'new'}"><b>${rated(r) ? star + rated(r).toFixed(1) : 'New'}</b><span>${r.rating_count ? `${kfmt(r.rating_count)} rating${r.rating_count === 1 ? '' : 's'}` : 'No ratings'}</span></div></div>
         ${r.description ? `<div class="ds">${e(r.description)}</div>` : ''}${r.operating_info ? `<div class="ds">${e(r.operating_info)}</div>` : ''}
-        <div class="facts"><div>${I('clock')}<span class="txt"><b>${prep ? `${prep + (r.packing_buffer_min || 0)} mins` : '–'}</b><small>to prepare</small></span></div><div>${I(r.is_open ? 'check' : 'clock')}<span class="txt"><b>${r.is_open ? 'Open now' : r.closed_reason === 'no_location' ? 'Not taking orders' : 'Closed'}</b><small>${!r.is_open && r.next_open_at ? opensTxt(r.next_open_at) : hoursOf(r) ? `Today ${hoursOf(r)}` : r.is_open ? 'Taking orders' : 'Not taking orders'}</small></span></div></div></div>
+        <div class="meta">${prep ? `<span><b>${prep + (r.packing_buffer_min || 0)} mins</b> to prepare</span>` : ''}${km ? `<span><b>${km}</b> away</span>` : ''}${hrs ? `<span>Today <b>${hrs}</b></span>` : ''}</div>
+        <div class="st ${r.is_open ? 'ok' : 'no'}">${r.is_open ? 'Open now' : r.closed_reason === 'no_location' ? 'Not taking orders yet' : `Closed now${r.next_open_at ? ` · ${opensTxt(r.next_open_at)}` : ''}`}</div></div>
       ${maintNote(c)}${noRiders(c)}${r.is_open ? '' : `<div class="u-note bad">${I('clock')}<span>${r.closed_reason === 'no_location' ? 'This restaurant is not taking orders yet (it is still being set up). You can browse the menu.' : `${whyClosed(r)}${r.next_open_at ? ` · ${opensTxt(r.next_open_at)}` : ''}. You can browse the menu; ordering opens when it reopens.`}</span></div>`}
       ${o3 && o3.restaurant_id === r.id ? o3Card(o3) : ''}
       ${offers.length ? `<div class="u-offers">${offers.map(([c, big, sm, b, s]) => `<div class="u-offer"><span class="stub ${c}"><b>${big}</b><i>${sm}</i></span><span class="txt"><b>${b}</b><small>${s}</small></span></div>`).join('')}</div>` : ''}

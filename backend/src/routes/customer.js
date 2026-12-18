@@ -60,13 +60,24 @@ export function publicRoutes(db) {
       if (!rp || rp.lat == null || lat == null) return l; const m = straightM(rp, { lat, lng });
       return { ...l, est_km: Math.round(m / 100) / 10, est_fee_paise: Math.max(Number(getSetting(db, 'gps_min_fee_paise')) || rate, Math.round(m * rate / 1000 / 100) * 100) }; }) }); });
   // what customers see: open only when the switch is on, it is within today's hours and the location is confirmed
+  // each restaurant's own dish photos (available dishes, best sellers first), for its card on Home and the top of its page; worked out at most once a minute
+  let picsAt = 0, picsMap = new Map();
+  const dishPics = (id) => { if (config.isTest || Date.now() - picsAt > 60_000) { picsMap = new Map(); picsAt = Date.now();
+      const all = new Map();      // best sellers first; one dish per menu section before a second from the same section, so the three photos differ
+      for (const x of db.prepare(`SELECT f.restaurant_id AS rid, f.image_path AS p, f.category_id AS c FROM food_items f LEFT JOIN (SELECT oi.food_item_id AS id, SUM(oi.qty) AS n FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='DELIVERED' GROUP BY oi.food_item_id) s ON s.id=f.id
+        WHERE f.deleted=0 AND f.available=1 AND f.image_path IS NOT NULL AND f.image_path<>'' ORDER BY f.restaurant_id, COALESCE(s.n,0) DESC, f.id`).all()) { if (!all.has(x.rid)) all.set(x.rid, []); all.get(x.rid).push(x); }
+      for (const [rid, l] of all) { const seen = new Set(), out = [];
+        for (const x of l) if (out.length < 3 && !seen.has(x.c) && !out.includes(x.p)) { seen.add(x.c); out.push(x.p); }
+        for (const x of l) if (out.length < 3 && !out.includes(x.p)) out.push(x.p);
+        picsMap.set(rid, out); } }
+    return picsMap.get(id) || []; };
   const openInfo = (id) => { const a = availability(db, id); return { is_open: a.open ? 1 : 0, closed_reason: a.open ? null : a.reason, today_hours: a.today ?? null, next_open_at: a.next_open_at ?? null }; };
   r.get('/restaurants', (req, res) => { reopenDue(db);
     res.json({ restaurants: db.prepare(`SELECT r.id,r.name,r.description,r.cuisine,r.logo_path,r.image_path,r.rating,r.packing_buffer_min, COALESCE(s.is_open,0) AS is_open, s.reopen_at, s.reopen_mode,
       (SELECT MIN(prep_time_min) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0) AS min_prep, (SELECT CAST(AVG(prep_time_min) AS INTEGER) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS avg_prep, r.rating_count, r.operating_info, r.opens_at, r.closes_at, r.min_order_paise, ROUND(r.pickup_lat, 4) AS lat, ROUND(r.pickup_lng, 4) AS lng, r.free_delivery_above_paise,
       (SELECT substr(group_concat(f.name, ' | '), 1, 4000) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS dish_names,
       (SELECT COUNT(*) > 0 AND SUM(f.diet = 'veg') = COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1) AS veg_only, (SELECT COUNT(*) FROM food_items f WHERE f.restaurant_id=r.id AND f.deleted=0 AND f.available=1 AND f.diet='veg') AS veg_count FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id
-      WHERE r.approved=1 AND r.admin_visible=1 ORDER BY r.name`).all().map((x) => ({ ...x, ...openInfo(x.id), eta_min: x.avg_prep ? realPrep(db, x.id, x.avg_prep + x.packing_buffer_min) + Number(getSetting(db, 'rider_to_restaurant_min')) + Number(getSetting(db, 'default_delivery_min')) : null })).sort((a, b) => b.is_open - a.is_open) }); });
+      WHERE r.approved=1 AND r.admin_visible=1 ORDER BY r.name`).all().map((x) => ({ ...x, ...openInfo(x.id), pics: dishPics(x.id), eta_min: x.avg_prep ? realPrep(db, x.id, x.avg_prep + x.packing_buffer_min) + Number(getSetting(db, 'rider_to_restaurant_min')) + Number(getSetting(db, 'default_delivery_min')) : null })).sort((a, b) => b.is_open - a.is_open) }); });
   // what was searched and whether anything was found (words only, nothing about the person), for the admin's search report
   r.post('/searched', rateLimit({ windowMs: 60_000, max: config.isTest ? 1000 : 90, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests.' } }), (req, res) => {
     try { if (typeof req.body?.q === 'string') logSearch(db, req.body.q.slice(0, 80), req.body.found === true); } catch { /* counting must never disturb the search */ } res.json({ ok: true }); });
@@ -75,7 +86,7 @@ export function publicRoutes(db) {
   r.get('/restaurants/:id/menu', (req, res) => {
     const rest = db.prepare('SELECT r.id,r.name,r.description,r.cuisine,r.logo_path,r.image_path,r.markup_paise,r.operating_info,r.opens_at,r.closes_at,r.min_order_paise,r.free_delivery_above_paise,r.rating,r.rating_count,COALESCE(s.is_open,0) AS is_open FROM restaurants r LEFT JOIN restaurant_operating_status s ON s.restaurant_id=r.id WHERE r.id=? AND r.approved=1 AND r.admin_visible=1').get(req.params.id);
     if (!rest) return res.status(404).json({ error: 'Restaurant not found.' });
-    Object.assign(rest, openInfo(rest.id));
+    Object.assign(rest, openInfo(rest.id), { pics: dishPics(rest.id) });
     const items = db.prepare('SELECT id,name,description,image_path,base_price_paise,markup_paise,prep_time_min,available,category_id,diet,no_photo FROM food_items WHERE restaurant_id=? AND deleted=0 AND NOT (available=0 AND (image_path IS NULL OR base_price_paise=0)) ORDER BY available DESC, name').all(rest.id)
       .map(i => ({ ...i, price_paise: i.base_price_paise + (i.markup_paise ?? rest.markup_paise), base_price_paise: undefined, markup_paise: undefined }));      // customers see menu prices only (markup is admin-only)
     const pf = prepFactor(db, rest.id); if (pf) for (const i of items) i.prep_time_min = realPrep(db, rest.id, i.prep_time_min, pf);      // how long it really takes there, not only what was typed

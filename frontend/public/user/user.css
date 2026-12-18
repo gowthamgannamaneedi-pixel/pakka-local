@@ -1622,3 +1622,50 @@ img.ok:not(.now)[src*="/assets/food/"],img.ok:not(.now)[src*="/api/files/public/
 .u-cpn.blast .stub b{display:inline-block;animation:cpnnum .55s var(--spring)}
 @keyframes cpnpop{0%{transform:scale(.92)}55%{transform:scale(1.04)}100%{transform:none}}
 @keyframes cpnnum{0%{transform:scale(.5)}60%{transform:scale(1.25)}100%{transform:none}}
+
+/* Home restaurant card, design D (18 Dec): photo inside a white card, then name + rating, food types, distance and hours, time on the right */
+.u-list .u-rd{display:block;width:100%;border:0;margin:0;text-align:left;cursor:pointer;color:inherit;font:inherit;background:#fff;border-radius:20px;padding:8px 8px 12px;box-shadow:0 1px 10px rgba(17,19,24,.1);transition:transform .2s ease}
+.u-list .u-rd:active{transform:scale(.985)}
+.u-rd .ph{position:relative;display:block;height:200px;border-radius:14px;overflow:hidden;background:var(--u-soft)}
+.u-rd .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s ease}
+@media(hover:hover){.u-rd:hover .ph img{transform:scale(1.04)}}
+.u-rd .tagof{position:absolute;left:0;bottom:12px;z-index:1;background:#256fef;color:#fff;font:700 .76rem var(--font);padding:4px 10px 4px 9px;border-radius:0 6px 6px 0}
+.u-rd .veg{position:absolute;right:8px;top:8px;z-index:1;display:flex;align-items:center;gap:4px;background:#fff;border-radius:6px;padding:3px 7px;font:700 .72rem var(--font);color:var(--u-green-d)}
+.u-rd .r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 4px}
+.u-rd .r1{margin-top:10px}.u-rd .r2,.u-rd .r3{margin-top:3px}
+.u-rd b.n{display:flex;align-items:center;gap:7px;min-width:0;font:700 1.1rem var(--head);letter-spacing:-.015em;color:var(--u-ink)}
+.u-rd b.n span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-rd b.n img.u-rlogo{width:26px;height:26px;border:1px solid var(--u-line);box-shadow:none}
+.u-rd .u-rate{flex:none}
+.u-rd .c{min-width:0;color:var(--u-sub);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-rd .t{flex:none;margin-left:auto;font:600 .84rem var(--font);color:var(--u-ink)}.u-rd .t.no{color:#c0392b}
+.u-rd.off .ph{background:#2b2b2b}.u-rd.off .ph img{filter:grayscale(1);opacity:.6}
+.u-rd .shut{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.u-rd .shut b{font:800 1.05rem var(--head)}.u-rd .shut span{font:600 .84rem var(--font);margin-top:2px}
+.u-rd.off b.n{color:#5d5f66}
+@media(min-width:1000px){.u-rd .ph{height:190px}}
+
+/* Restaurant page top, design H (18 Dec): its own dish photos with nothing on them, then name and facts in plain text */
+.u-hero2{position:relative;height:180px;margin:6px 0 0;border-radius:16px;overflow:hidden;display:grid;gap:3px;background:var(--u-soft)}
+.u-hero2.tri{grid-template-columns:2fr 1fr 1fr}
+.u-hero2 img{width:100%;height:100%;min-height:0;object-fit:cover;display:block}
+.u-hero2.off img{filter:grayscale(.85)}
+.u-hero2 .tb{position:absolute;top:10px;left:10px;right:10px;z-index:2;display:flex;justify-content:space-between}
+.u-hero2 .tb .grp{display:flex;gap:10px}
+.u-hero2 .u-iconbtn{background:rgba(255,255,255,.92);box-shadow:0 1px 6px rgba(0,0,0,.18)}
+.u-hero2 .u-iconbtn .flip{transform:rotate(180deg)}
+.u-rhead{padding:14px 2px 2px}
+.u-rhead .r1{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.u-rhead h1{margin:0;font:800 1.42rem/1.15 var(--head);letter-spacing:-.025em}
+.u-rhead .cu{margin-top:3px;font-size:.9rem;color:var(--u-sub)}
+.u-rhead .ds{margin-top:4px;font-size:.86rem;color:var(--u-sub)}
+.u-rhead .rbox{flex:none;text-align:center;border-radius:10px;overflow:hidden;border:1px solid var(--u-line)}
+.u-rhead .rbox b{display:flex;align-items:center;gap:3px;justify-content:center;padding:4px 9px;background:var(--u-rate);color:#fff;font:800 .88rem var(--head)}
+.u-rhead .rbox b svg{width:12px;height:12px;fill:#fff;stroke:none}
+.u-rhead .rbox span{display:block;padding:3px 8px;font:700 .64rem var(--font);color:var(--u-mute)}
+.u-rhead .rbox.new b{background:#eef0f3;color:var(--u-sub)}
+.u-rhead .u-rlogo.hd{width:48px;height:48px;border:1px solid var(--u-line);box-shadow:none}
+.u-rhead .meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:9px;font-size:.86rem;color:var(--u-sub)}
+.u-rhead .meta b{color:var(--u-ink);font-weight:700}
+.u-rhead .st{margin-top:6px;font:700 .88rem var(--font)}.u-rhead .st.ok{color:var(--u-green-d)}.u-rhead .st.no{color:#c0392b}
+@media(min-width:1000px){.u-hero2{height:280px;border-radius:24px}.u-hero2 .tb [data-act=back]{display:none}.u-hero2 .tb{justify-content:flex-end}}
