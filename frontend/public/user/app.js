@@ -206,7 +206,7 @@
     return `<button class="u-rd ${x.is_open ? '' : 'off'}" style="--i:${Math.min(i, 8)}" data-act="go" data-path="/r/${x.id}" data-s="${e(textOf(x).toLowerCase())}" data-cats="${cats.join(' ')}" data-open="${x.is_open ? 1 : 0}" data-r="${x.rating || 0}" data-eta="${x.eta_min || 999}" data-veg="${x.veg_only ? 1 : 0}" data-vc="${x.veg_count ?? 1}" data-o="${i}">
       <span class="ph">${img(photoOf(x), '', '', true)}
         ${x.free_delivery_above_paise && x.is_open ? `<span class="tagof">Free delivery above ${rs(x.free_delivery_above_paise)}</span>` : ''}
-        ${x.veg_only ? `<span class="veg">${dietMark('veg')}Pure veg</span>` : ''}
+        ${x.veg_only ? `<span class="vegtag">${dietMark('veg')}Pure veg</span>` : ''}
         ${x.is_open ? '' : `<span class="shut"><b>${x.closed_reason === 'no_location' ? 'Coming soon' : 'Closed now'}</b>${shut ? `<span>${e(shut)}</span>` : ''}</span>`}</span>
       <span class="r r1"><b class="n">${logoOf(x)}<span>${e(x.name)}</span></b>${rateBadge(x)}</span>
       <span class="r r2"><span class="c">${e(x.cuisine || 'Local favourites')}</span></span>

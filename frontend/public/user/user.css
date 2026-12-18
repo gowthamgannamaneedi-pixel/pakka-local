@@ -1630,7 +1630,8 @@ img.ok:not(.now)[src*="/assets/food/"],img.ok:not(.now)[src*="/api/files/public/
 .u-rd .ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .4s ease}
 @media(hover:hover){.u-rd:hover .ph img{transform:scale(1.04)}}
 .u-rd .tagof{position:absolute;left:0;bottom:12px;z-index:1;background:#256fef;color:#fff;font:700 .76rem var(--font);padding:4px 10px 4px 9px;border-radius:0 6px 6px 0}
-.u-rd .veg{position:absolute;right:8px;top:8px;z-index:1;display:flex;align-items:center;gap:4px;background:#fff;border-radius:6px;padding:3px 7px;font:700 .72rem var(--font);color:var(--u-green-d)}
+.u-rd .vegtag{position:absolute;right:8px;top:8px;z-index:1;display:flex;align-items:center;gap:5px;background:#fff;border-radius:6px;padding:3px 8px 3px 6px;font:700 .72rem var(--font);color:var(--u-green-d);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.u-rd .vegtag .diet{width:13px;height:13px}.u-rd .vegtag .diet:after{width:6px;height:6px}
 .u-rd .r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 4px}
 .u-rd .r1{margin-top:10px}.u-rd .r2,.u-rd .r3{margin-top:3px}
 .u-rd b.n{display:flex;align-items:center;gap:7px;min-width:0;font:700 1.1rem var(--head);letter-spacing:-.015em;color:var(--u-ink)}
