@@ -78,3 +78,42 @@ export function ordersCsv(db, from, to) {
     done(o, o.commission_paise), done(o, o.restaurant_payout_paise), done(o, o.rider_payout_paise), done(o, o.earned), o.rider, o.payment_ref]);
   return { csv: '﻿' + [head, ...lines].map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n', rows: rows.length };
 }
+
+// All-time money (owner asked, 18 Dec): every rupee since the first order, for working things out. Uses the same rules as the
+// dashboard: a delivered order counts on the day it was delivered; Pakka Local's revenue is its ledger rows (markup, commission,
+// delivery margin, surge, coupons it paid for, payments it kept); net profit = revenue − payment-gateway fee estimate − expenses.
+// Delivered money splits exactly into restaurants' share + partners' share + Pakka Local's revenue (before kept payments) + tax.
+export function allTimeMoney(db) {
+  const one = (sql, ...a) => db.prepare(sql).pluck().get(...a) || 0;
+  const DONE = "status='DELIVERED'", PAID = "status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED')", LIVE = "status IN ('PLACED','ACCEPTED','PREPARING','READY','PICKED_UP')";
+  const d = db.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT customer_id) AS customers, COALESCE(SUM(total_paise),0) AS total, COALESCE(SUM(items_base_paise),0) AS base, COALESCE(SUM(markup_paise),0) AS markup,
+    COALESCE(SUM(delivery_paise),0) AS delivery, COALESCE(SUM(surge_paise),0) AS surge, COALESCE(SUM(tax_paise),0) AS tax, COALESCE(SUM(discount_paise),0) AS discount,
+    COALESCE(SUM(restaurant_payout_paise),0) AS rest, COALESCE(SUM(rider_payout_paise),0) AS rider, COALESCE(SUM(commission_paise),0) AS commission FROM orders WHERE ${DONE}`).get();
+  const grp = (where) => db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS paise FROM orders WHERE ${where}`).get();
+  const plat = (k) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='platform' AND kind=?", k);
+  const rev = { markup_paise: plat('markup'), commission_paise: plat('commission'), delivery_margin_paise: plat('delivery_margin'), surge_paise: plat('surge'), coupons_paise: plat('coupon'), kept_payments_paise: plat('kept_payment') };
+  const revenue = Object.values(rev).reduce((s, v) => s + v, 0);
+  const bps = Number(getSetting(db, 'gateway_fee_bps')) || 0, gateway = Math.round(d.total * bps / 10000), expenses = one('SELECT SUM(amount_paise) FROM operating_expenses');
+  const acct = (t, earnKind) => ({ earned_paise: one('SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type=? AND kind=?', t, earnKind),
+    paid_paise: one("SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type=? AND status='PAID'", t), owed_paise: one('SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type=?', t),
+    requested_paise: one("SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type=? AND status IN ('PENDING','APPROVED')", t) });
+  const mon = (c) => `substr(datetime(${c}, '+330 minutes'), 1, 7)`, by = {};
+  const put = (rows, k) => { for (const x of rows) (by[x.m] ||= { month: x.m, orders: 0, collected_paise: 0, revenue_paise: 0, expenses_paise: 0 })[k] = x.v; };
+  put(db.prepare(`SELECT ${mon('updated_at')} AS m, COUNT(*) AS v FROM orders WHERE ${DONE} GROUP BY m`).all(), 'orders');
+  put(db.prepare(`SELECT ${mon('updated_at')} AS m, SUM(total_paise) AS v FROM orders WHERE ${DONE} GROUP BY m`).all(), 'collected_paise');
+  put(db.prepare(`SELECT ${mon('created_at')} AS m, SUM(amount_paise) AS v FROM platform_transactions WHERE account_type='platform' AND kind IN ${PLATFORM} GROUP BY m`).all(), 'revenue_paise');
+  put(db.prepare("SELECT substr(spent_on,1,7) AS m, SUM(amount_paise) AS v FROM operating_expenses GROUP BY m").all(), 'expenses_paise');
+  const months = Object.values(by).sort((a, b) => (a.month < b.month ? 1 : -1)).map((x) => { const g = Math.round(x.collected_paise * bps / 10000);
+    return { ...x, gateway_fee_paise: g, net_paise: x.revenue_paise - g - x.expenses_paise }; });
+  return { since: db.prepare(`SELECT MIN(created_at) FROM orders WHERE ${PAID}`).pluck().get() || null, gateway_fee_bps: bps,
+    customers_paid: { ...grp(PAID), customers: one(`SELECT COUNT(DISTINCT customer_id) FROM orders WHERE ${PAID}`) },
+    delivered: { orders: d.n, customers: d.customers, collected_paise: d.total, average_paise: d.n ? Math.round(d.total / d.n) : 0,
+      bill: { food_restaurant_price_paise: d.base, markup_paise: d.markup, delivery_fee_paise: d.delivery, surge_paise: d.surge, tax_paise: d.tax, discounts_paise: -d.discount },
+      split: { restaurants_paise: d.rest, partners_paise: d.rider, pakka_local_paise: d.total - d.rest - d.rider - d.tax, tax_paise: d.tax } },
+    in_progress: grp(LIVE), not_delivered: { ...grp("status IN ('REJECTED','CANCELLED')"), refunded_paise: one('SELECT SUM(amount_paise) FROM refunds WHERE coupon_id IS NULL'),
+      refunds: one('SELECT COUNT(*) FROM refunds WHERE coupon_id IS NULL'), refund_coupons: one('SELECT COUNT(*) FROM refunds WHERE coupon_id IS NOT NULL'), kept_paise: rev.kept_payments_paise },
+    revenue: { ...rev, total_paise: revenue },
+    costs: { gateway_fee_estimate_paise: gateway, expenses_paise: expenses, tax_to_pay_paise: plat('tax_liability') },
+    net_profit_paise: revenue - gateway - expenses,
+    restaurants: acct('restaurant', 'restaurant_payout'), partners: acct('rider', 'rider_earning'), months };
+}

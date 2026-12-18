@@ -13,7 +13,7 @@ import { autoStatus } from '../services/daily.js';
 import { cleanupPreview, runCleanup, purgeTestData, freshStart } from '../services/cleanup.js';
 import { backupDb } from '../db/index.js';
 import { config as appConfig } from '../config.js';
-import { liveBoard, findAll, summary, ordersCsv } from '../services/adminInsights.js';
+import { liveBoard, findAll, summary, ordersCsv, allTimeMoney } from '../services/adminInsights.js';
 import { placeRanking, placeDetail, placePeople } from '../services/placeReport.js';
 import { lostCustomers, restaurantSpeed, partnerReport, searchReport, daySummary, SUMMARY_TIMES } from '../services/growthReports.js';
 import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
@@ -212,6 +212,7 @@ export function adminRoutes(db) {
     res.status(201).json({ ok: true, code: out.code, sent_to: c.targeted, skipped: c.capped }); }));
 
   // live order board, one search box for everything, and the orders report for the chosen period
+  r.get('/all-time', (req, res) => res.json(allTimeMoney(db)));      // every rupee since the first order (Money → All-time money)
   r.get('/board', (req, res) => res.json({ ...liveBoard(db), riders_online: eligibleRiderCount(db) }));
   r.get('/find', (req, res) => res.json(findAll(db, req.query.q)));
   r.get('/report', (req, res) => { const [from, to] = range(req.query), out = ordersCsv(db, from, to), day = (t) => new Date(t + IST).toISOString().slice(0, 10);
