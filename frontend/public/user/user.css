@@ -1609,3 +1609,16 @@ img.ok:not(.now)[src*="/assets/food/"],img.ok:not(.now)[src*="/api/files/public/
 .u-paybar.u-p3-bar small{display:block;margin-bottom:7px;font-size:.76rem;color:#8a8e99}
 .u-paybar.u-p3-bar button.go{width:100%;height:50px;border-radius:10px;background:#1a8f5a;box-shadow:none;font:600 1rem var(--font)}
 @media(min-width:1000px){.u-paybar.u-p3-bar{border:1px solid #ececef}}
+/* "Add ₹X more for free delivery", design A (owner's pick, 18 Dec): plain text + thin green bar */
+.u-dnudge{margin:10px 0 8px}
+.u-dnudge .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.85rem;color:var(--u-ink)}
+.u-dnudge .t b{font-weight:600}.u-dnudge .t em.pct{font-style:normal;font-weight:inherit;font-size:inherit;color:inherit;letter-spacing:0}
+.u-dnudge button{flex:none;border:0;background:none;padding:0;color:var(--brand);font:600 .8rem var(--font);cursor:pointer}
+.u-dnudge .bar{height:4px;border-radius:4px;background:#ececef;margin-top:7px;overflow:hidden}
+.u-dnudge .bar i{display:block;height:100%;background:#1a8f5a;border-radius:4px;transition:width .4s}
+/* coupon applied: party blast on the ticket itself (owner asked, 18 Dec) */
+.u-cblast{position:fixed;inset:0;width:100%;height:100%;z-index:96;pointer-events:none}
+.u-cpn.blast{animation:cpnpop .55s var(--spring)}
+.u-cpn.blast .stub b{display:inline-block;animation:cpnnum .55s var(--spring)}
+@keyframes cpnpop{0%{transform:scale(.92)}55%{transform:scale(1.04)}100%{transform:none}}
+@keyframes cpnnum{0%{transform:scale(.5)}60%{transform:scale(1.25)}100%{transform:none}}

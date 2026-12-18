@@ -717,7 +717,8 @@
   // how much more for the next delivery offer (only real offers set by the admin; nothing when delivery is already free)
   const dNudge = (q) => { const d = S.dOff || {}, sub = q.items_paise, off = q.delivery_offer; if (off === 'free' || off === 'restaurant_free' || !q.delivery_fee_before_offers_paise) return '';
     const next = off !== 'half' && d.half_above_paise && sub < d.half_above_paise && (!d.free_above_paise || d.half_above_paise < d.free_above_paise) ? ['<em class="pct">50%</em> off delivery', d.half_above_paise] : d.free_above_paise && sub < d.free_above_paise ? ['free delivery', d.free_above_paise] : null;
-    return next ? `<div class="u-note info small">${I('bike')}<span>Add items worth <b>${rs(next[1] - sub)}</b> more for <b>${next[0]}</b>.</span></div>` : ''; };
+    // design A (owner's pick, 18 Dec): plain line with a thin green bar that fills up as the cart grows
+    return next ? `<div class="u-dnudge"><div class="t"><span>Add <b>${rs(next[1] - sub)}</b> more for <b>${next[0]}</b></span><button type="button" data-act="go" data-path="/r/${S.cart.rid}">Add items</button></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(sub * 100 / next[1])}"><i style="width:${Math.min(100, Math.floor(sub * 100 / next[1]))}%"></i></div></div>` : ''; };
   const noFees = () => `<div class="kv nofee"><span><s>Platform fee</s></span><span class="quip">${quip('platform')}</span></div><div class="kv nofee"><span><s>Packaging charge</s></span><span class="quip">${quip('packing')}</span></div><div class="kv nofee"><span><s>Convenience fee</s></span><span class="quip">${quip('convenience')}</span></div>`;
   const savedNote = () => `<div class="u-saved">${SAVED[(new Date().getDate() + new Date().getHours()) % SAVED.length]}</div>`;
   PL.actions['why-delivery'] = () => PL.modal(`<h3>Why a delivery charge?</h3><p class="mt2">It goes to the delivery partner who rides from the kitchen to your door. Kitchens closer to you cost less to deliver from.</p>
@@ -774,6 +775,7 @@
     if (sel) { try { q = await PL.post('/api/customer/quote', body());
       if (q.coupon_error && S.coupon) { S.couponErr = `${S.coupon}: ${q.coupon_error}`; S.coupon = null; q = await PL.post('/api/customer/quote', body()); }      // the server said no: show why and price without it
     } catch (x) { err = x; } }
+    if (S.blast) { const b = S.blast; S.blast = null; if (q?.coupon_code === b && q.discount_paise > 0) setTimeout(() => couponBlast(q.discount_paise), 60); }   // only when the server put the coupon on the bill
     if (!S.offers || S.offers.rid !== S.cart.rid || Date.now() - S.offers.t > 60000) S.offers = { rid: S.cart.rid, t: Date.now(), list: (await PL.api('/api/customer/coupons?restaurant_id=' + S.cart.rid).catch(() => ({ coupons: [] }))).coupons };
     const items = `<div class="u-box"><div class="u-crest">${img(restPic(S.cart.rname, S.cart.rimg, Object.values(S.cart.items).map((i) => i.name).join(' ')))}<span class="txt"><b>${e(S.cart.rname)}</b><small>${cartCount()} item${cartCount() > 1 ? 's' : ''} · ${rs(cartTotal())}</small></span></div>
       <div class="mt2">${Object.entries(S.cart.items).map(([id, i]) => `<div class="u-cline"><div class="nm"><b>${i.diet ? dietMark(i.diet) : ''}<span>${e(i.name)}</span></b><small>${rs(i.price)} each</small></div><div class="rt"><div class="u-step sm ${String(S.popId) === String(id) ? 'pop' : ''}"><button data-act="dec" data-id="${id}" aria-label="Remove one ${e(i.name)}">−</button><span>${i.qty}</span><button data-act="inc" data-id="${id}" aria-label="Add one ${e(i.name)}">+</button></div><span class="amt">${rs(i.price * i.qty)}</span></div></div>`).join('')}</div>
@@ -827,7 +829,39 @@
   PL.actions['to-deliver'] = () => { const b = document.getElementById('u-deliver'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'start' }); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } };
   PL.actions['addr-done'] = () => { S.addrOpen = false; PL.rerender(); };
   // coupons: the code is only sent; the server decides whether it applies and by how much
-  const tryCoupon = (code) => { code = String(code || '').trim().toUpperCase(); if (!code) return PL.toast('Enter a coupon code.', true); S.coupon = code; S.couponTry = code; S.couponErr = null; PL.rerender(); };
+  const tryCoupon = (code) => { code = String(code || '').trim().toUpperCase(); if (!code) return PL.toast('Enter a coupon code.', true); S.coupon = code; S.couponTry = code; S.couponErr = null; S.blast = code; PL.rerender(); };
+  // coupon applied (owner asked, 18 Dec): a party blast right on the coupon ticket in the cart: the green "SAVED" ticket pops,
+  // its amount counts up and confetti bursts out of it. Only after the server's quote has the coupon on the bill, never for a
+  // code it refused. No popup, nothing to close.
+  const couponBlast = (saved, tries = 0) => {
+    const tk = document.querySelector('.u-coupon .u-cpn.on'); if (!tk) { if (tries < 10) setTimeout(() => couponBlast(saved, tries + 1), 100); return; }
+    tk.classList.remove('blast'); void tk.offsetWidth; tk.classList.add('blast');
+    const amt = tk.querySelector('.stub b'), t0 = performance.now();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const count = (t) => { const k = Math.min(1, (t - t0) / 650); if (amt?.isConnected) amt.textContent = rs(Math.round(saved * (1 - (1 - k) ** 3) / 100) * 100); if (k < 1) requestAnimationFrame(count); };
+    requestAnimationFrame(count);
+    // party-popper confetti like the common web confetti: several bursts mixed (a fast narrow one, wide slow ones), squares and
+    // dots that wobble and flutter, slow down quickly, then drift down and fade over about 3 seconds
+    const r = tk.getBoundingClientRect(), W = innerWidth, H = innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1), k = Math.min(1, H / 900);
+    const cv = document.createElement('canvas'); cv.className = 'u-cblast'; cv.setAttribute('aria-hidden', 'true'); cv.width = W * dpr; cv.height = H * dpr;
+    document.body.append(cv); const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+    const C = ['#26ccff', '#a25afd', '#ff5e7e', '#88ff5a', '#fcff42', '#ffa62d', '#ff36ff', '#e8501c'], P = [], N = 200;
+    const fire = (share, { spread, v = 45, decay = 0.9, size = 1 }) => { for (let i = 0; i < Math.floor(N * share); i++) {
+      const sp = spread * Math.PI / 180, vel = (v * 0.5 + Math.random() * v) * k;
+      P.push({ x: r.left + r.width * (0.25 + Math.random() * 0.5), y: r.top + r.height / 2, a: -Math.PI / 2 + (0.5 * sp - Math.random() * sp), vel, decay, size,
+        wob: Math.random() * 10, ws: Math.min(0.11, Math.random() * 0.1 + 0.05), tilt: (Math.random() * 0.5 + 0.25) * Math.PI, c: C[(Math.random() * C.length) | 0], dot: Math.random() < 0.35, tick: 0, life: 170 + Math.random() * 40 }); } };
+    fire(0.25, { spread: 26, v: 55 }); fire(0.2, { spread: 60 }); fire(0.35, { spread: 100, decay: 0.91, size: 0.8 }); fire(0.1, { spread: 120, v: 25, decay: 0.92, size: 1.2 }); fire(0.1, { spread: 120 });
+    let last = t0;
+    const step = (t) => { const f = Math.min(3, (t - last) / 16.7); last = t; cx.clearRect(0, 0, W, H); let alive = 0;
+      for (const p of P) { if (p.tick >= p.life) continue; alive++;
+        p.x += Math.cos(p.a) * p.vel * f; p.y += (Math.sin(p.a) * p.vel + 3 * k) * f; p.vel *= p.decay ** f; p.wob += p.ws * f; p.tilt += 0.1 * f; p.tick += f;
+        const s = p.size, wx = p.x + 10 * s * Math.cos(p.wob), wy = p.y + 10 * s * Math.sin(p.wob), rnd = Math.random() + 2, tc = Math.cos(p.tilt), ts = Math.sin(p.tilt);
+        cx.globalAlpha = Math.max(0, 1 - p.tick / p.life); cx.fillStyle = p.c; cx.beginPath();
+        if (p.dot) cx.ellipse(p.x, p.y, Math.abs(wx - p.x) * 0.6 + 0.5, Math.abs(wy - p.y) * 0.6 + 0.5, Math.PI / 10 * p.wob, 0, 2 * Math.PI);
+        else { cx.moveTo(Math.floor(p.x), Math.floor(p.y)); cx.lineTo(Math.floor(wx), Math.floor(p.y + rnd * ts)); cx.lineTo(Math.floor(wx + rnd * tc), Math.floor(wy + rnd * ts)); cx.lineTo(Math.floor(p.x + rnd * tc), Math.floor(wy)); }
+        cx.closePath(); cx.fill(); }
+      if (alive && cv.isConnected) requestAnimationFrame(step); else cv.remove(); };
+    requestAnimationFrame(step); };
   PL.forms.coupon = (f) => tryCoupon(PL.form(f).code);
   PL.actions['coupon-use'] = (el) => tryCoupon(el.dataset.code);
   PL.actions['coupon-off'] = () => { S.coupon = null; S.couponTry = ''; S.couponErr = null; PL.rerender(); };
