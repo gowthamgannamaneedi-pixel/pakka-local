@@ -760,11 +760,12 @@
   const body = () => ({ restaurant_id: S.cart.rid, items: Object.entries(S.cart.items).map(([id, i]) => ({ id: Number(id), qty: i.qty })), instructions: S.instr || undefined, address_id: S.addrId || undefined, coupon: S.coupon || undefined });
   async function cart() {
     if (!cartCount()) return `<div class="u-pg">${empty('bag', 'Your cart is empty', slotPick(['Good food is always cooking. Go ahead, pick something tasty.', 'Empty cart, full potential. Let’s fix that.', 'Nothing here yet. Your next favourite meal is one tap away.', 'Your cart is looking lonely. Add something delicious.'], 30), '<button class="btn mt" data-act="go" data-path="/home">Browse restaurants</button>')}</div>`;
-    const [{ addresses: ad, gps_per_km_paise: perKm }, { locations: places }, crest] = await Promise.all([PL.api('/api/customer/addresses'), PL.api(placesUrl()), cartRest(),
+    const [{ addresses: ad, gps_per_km_paise: perKm, place_check_m: pcm }, { locations: places }, crest] = await Promise.all([PL.api('/api/customer/addresses'), PL.api(placesUrl()), cartRest(),
       S.dOff ? null : PL.api('/api/public/config').then((c) => { S.dOff = c.deliveryOffers || {}; }).catch(() => {})]);
     const placeOf = (x) => places.find((l) => l.id === x.delivery_location_id);
     if (!ad.some((x) => x.id === S.addrId)) { S.addrId = (ad.find((x) => x.is_default) || ad[0])?.id || null; save('pl.addr', S.addrId); S.confirmed = false; }
     const sel = ad.find((x) => x.id === S.addrId);
+    S.here = sel?.kind === 'listed' && pcm ? { m: pcm, name: placeOf(sel)?.name || sel.place_name } : null;      // a place from the list: the phone must be there when ordering
     if (!S.method) S.method = sel ? (sel.kind === 'listed' ? 'list' : 'gps') : places.length ? 'list' : 'gps';
     const mine = [...ad].sort((p, q) => q.is_default - p.is_default);
     let q = null, err = null;
@@ -847,8 +848,16 @@
   document.addEventListener('change', (ev) => { const t = ev.target;
     if (t.name === 'addr' && t.closest('.addr-pick')) { S.addrId = Number(t.value); save('pl.addr', S.addrId); S.confirmed = false; S.addrOpen = false; PL.rerender(); }      // picking an address keeps its method
     if (t.id === 'confirm-dest') { S.confirmed = t.checked; PL.rerender(); } });
+  // A place from the list counts only when the customer is there: the phone's location is taken now and the server checks the distance.
+  const farSheet = (msg, name) => PL.modal(`<h3>You’re not at ${e(name)}</h3><p class="mt2">${e(msg)}</p>
+    <button class="btn block mt" data-act="here-new">${I('pin')} Deliver to my current location</button><button class="btn ghost block mt2" data-act="close-modal">Cancel</button>`);
+  PL.actions['here-new'] = () => { PL.closeModal(); S.addrOpen = true; PL.go('/addresses/new?back=cart'); };
   PL.actions.place = async (el) => { if (!inApp()) return PL.actions['install-top'](); if (!S.confirmed) return PL.toast('Confirm the delivery point first.', true); el.disabled = true; el.classList.add('busy');
-    const r = await PL.run(() => PL.post('/api/customer/orders', { ...body(), confirm_destination: true })); if (r) { S.confirmed = false; S.coupon = null; S.couponTry = ''; S.couponErr = null; PL.go('/pay/' + r.order_code, true); } else { el.disabled = false; el.classList.remove('busy'); } };
+    const undo = () => { el.disabled = false; el.classList.remove('busy'); };
+    let here;
+    if (S.here) { try { here = await captureGps(20); } catch (x) { undo(); return PL.modal(`<h3>${e(x.title)}</h3><p class="mt2">${e(x.text)}</p><p class="small mute mt2">To deliver to ${e(S.here.name)}, we check that you are there (within ${S.here.m} m).</p><button class="btn block mt" data-act="close-modal">OK</button>`); } }
+    let r = null; try { r = await PL.post('/api/customer/orders', { ...body(), confirm_destination: true, here }); } catch (x) { undo(); return x.code === 'NOT_AT_PLACE' ? farSheet(x.message, x.data?.place || S.here?.name || 'this place') : PL.toast(x.message, true); }
+    S.confirmed = false; S.coupon = null; S.couponTry = ''; S.couponErr = null; PL.go('/pay/' + r.order_code, true); };
 
   // ---------- delivery addresses (GPS-first) ----------
   // Fresh, high-accuracy reading from this phone. Never reuses an old browser position and never invents one.

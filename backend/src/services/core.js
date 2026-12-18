@@ -32,6 +32,9 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   delivery_half_above_paise: '', delivery_free_above_paise: '',
   // '1' brings back the older fixed prices (each listed place's own charge, a fixed GPS charge). Off: everything by distance.
   fixed_place_fees: '0',
+  // A place from the list is accepted only when the customer's phone is within this many metres of it (when saving the
+  // place with GPS, and again when placing the order). Farther away = a new location (a GPS address). '' or '0' = no check.
+  place_check_m: '100',
   // one personalised notification a day for each customer ('0' switches it off)
   daily_notify_enabled: '1', notify_per_day: '3', notify_rain: '1', rider_notify_enabled: '1',
   // nightly summary to every admin (bell and phone, no ringing) at this time, India time
@@ -215,13 +218,19 @@ export const reopenDue = (db, at = iso()) => db.transaction(() => {
 // ---------- pricing (server is the only authority) ----------
 // Where the order goes: the saved address's map point (customer GPS, or the listed place's point when the customer has none).
 const okPoint = (la, ln) => Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180 && !(la === 0 && ln === 0);
+export const placeCheckM = (db) => { const m = Number(getSetting(db, 'place_check_m')); return Number.isFinite(m) && m > 0 ? m : 0; };
+// metres between a phone reading and a listed place's map point (null when the place has no point)
+export const gapToPlace = (loc, p) => (loc && okPoint(loc.lat, loc.lng) && p && okPoint(p.lat, p.lng) ? Math.round(straightM(loc, p)) : null);
 export function addressPoint(db, a) {
   if (!a) return { error: 'Choose a delivery address before ordering.', status: 400, code: 'ADDRESS_REQUIRED' };
   let loc = null, point = null, coordSource = null;
   if (a.kind === 'listed') {
     loc = db.prepare('SELECT * FROM delivery_locations WHERE id=? AND active=1').get(a.delivery_location_id);
     if (!loc) return { error: 'The place on this address is no longer on Pakka Local’s list. Choose another place or use your GPS location.', status: 409, code: 'LOCATION_UNAVAILABLE' };
-    if (okPoint(a.lat, a.lng)) { point = { lat: a.lat, lng: a.lng }; coordSource = 'customer_gps'; } else if (okPoint(loc.lat, loc.lng)) { point = { lat: loc.lat, lng: loc.lng }; coordSource = 'location'; }
+    // the customer's own GPS is used only when it is at the place (an older saved reading taken far away is ignored: the place's point is used)
+    const lim = placeCheckM(db), gap = gapToPlace(loc, a);
+    const near = okPoint(a.lat, a.lng) && (!lim || gap == null || gap <= lim);
+    if (near) { point = { lat: a.lat, lng: a.lng }; coordSource = 'customer_gps'; } else if (okPoint(loc.lat, loc.lng)) { point = { lat: loc.lat, lng: loc.lng }; coordSource = 'location'; }
     if (!point) return { error: 'This place has no map point yet. Edit the address and capture your GPS location so the delivery partner can find you.', status: 400, code: 'NO_MAP_POINT' };
   } else {
     if (!okPoint(a.lat, a.lng)) return { error: 'Add a delivery address with your GPS location before ordering.', status: 400, code: 'ADDRESS_REQUIRED' };

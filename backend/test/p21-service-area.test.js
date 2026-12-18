@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { makeWorld } from './helpers/world.js';
 
 const W = await makeWorld('9620');
+// these tests are not about the place check (p73): their test addresses use made-up GPS points far from the places
+W.db.prepare("INSERT INTO app_settings (key,value,updated_at) VALUES ('place_check_m','0','t')").run();
 test.after(() => W.close());
 const place = async (name, lat, lng) => (await W.call('POST', '/api/admin/locations', { name, address: name + ' road', lat, lng, active: true }, W.admin)).body.id;
 const area = (s) => W.call('PUT', '/api/admin/settings', { settings: s }, W.admin);

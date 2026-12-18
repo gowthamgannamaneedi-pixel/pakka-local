@@ -1014,5 +1014,12 @@ CREATE INDEX idx_assistant_log_created ON assistant_log(created_at);`
     // only those and never a dish the restaurant had already marked sold out by hand. Switching a dish by hand clears the mark.
     id: 'p72_001_group_switch',
     sql: `ALTER TABLE food_items ADD COLUMN bulk_off INTEGER NOT NULL DEFAULT 0 CHECK (bulk_off IN (0,1));`
+  },
+  {
+    // A place from the list counts only when the customer's phone is near it (admin setting place_check_m, 100 m by default).
+    // The order keeps how far the phone was from the place when it was placed, and how accurate that reading was, for admin.
+    id: 'p73_001_place_check',
+    sql: `ALTER TABLE orders ADD COLUMN dest_here_m REAL;
+ALTER TABLE orders ADD COLUMN dest_here_acc_m REAL;`
   }
 ];

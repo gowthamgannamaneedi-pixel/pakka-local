@@ -6,6 +6,8 @@ import { onlineTracker, partnerReport, logSearch, sendAdminSummary, daySummary }
 import { audienceUsers } from '../src/services/push.js';
 
 const W = await makeWorld('9564');
+// these tests are not about the place check (p73): their test addresses use made-up GPS points far from the places
+W.db.prepare("INSERT INTO app_settings (key,value,updated_at) VALUES ('place_check_m','0','t')").run();
 test.after(() => W.close());
 const get = async (p) => { const r = await W.call('GET', '/api/admin' + p, null, W.admin); assert.equal(r.status, 200, p + JSON.stringify(r.body)); return r.body; };
 const uid = (n) => W.db.prepare('SELECT id FROM users WHERE phone=?').pluck().get(W.ph(n)), ago = (min) => new Date(Date.now() - min * 60_000).toISOString();

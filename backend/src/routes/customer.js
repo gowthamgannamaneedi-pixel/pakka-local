@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { perKmRate, straightM, quote, createOrder, settlePayment, eligibleRiderCount, reopenDue, getSetting, deliveryCodeFor, NO_RIDER_MSG } from '../services/core.js';
 import { send, parse, wrap, wrapA } from './util.js';
 import * as Pricing from '../services/distancePricing.js';
-import { addressPoint } from '../services/core.js';
+import { addressPoint, placeCheckM, gapToPlace } from '../services/core.js';
 import { serviceArea, thirdOrderStatus, prepFactor, realPrep } from '../services/core.js';
 import * as Addr from '../services/addresses.js';
 import { logQuestion, feedback as chatFeedback } from '../services/chatbot.js';
@@ -30,7 +30,9 @@ import * as Feedback from '../services/feedback.js';
 // An order always goes to one of the customer's own saved GPS addresses, and the customer confirms that delivery point.
 const cartSchema = z.object({ restaurant_id: z.number().int(), items: z.array(z.object({ id: z.number().int(), qty: z.number().int() })).max(30),
   address_id: z.number({ required_error: 'Choose a delivery address.', invalid_type_error: 'Choose a delivery address.' }).int().positive(),
-  confirm_destination: z.boolean().optional(), instructions: z.string().max(300).optional(), coupon: z.string().max(30).optional() });   // unknown fields (e.g. a client-sent total) are ignored; prices come from the server
+  confirm_destination: z.boolean().optional(), instructions: z.string().max(300).optional(), coupon: z.string().max(30).optional(),
+  // the phone's location when "Place order" was tapped: checked only for a place from the list (is the customer there?)
+  here: z.object({ lat: z.number().finite().min(-90).max(90), lng: z.number().finite().min(-180).max(180), accuracy_m: z.number().finite().min(0).max(100000), captured_at: z.union([z.string(), z.number()]) }).optional() });   // unknown fields (e.g. a client-sent total) are ignored; prices come from the server
 const qIn = (d, address, route) => ({ restaurantId: d.restaurant_id, items: d.items, address, instructions: d.instructions, route, coupon: d.coupon || null });
 const breakdown = (q) => ({ delivery_type: q.feeSource, delivery_location: q.dest.locationName, delivery_fee_before_offers_paise: q.baseDeliveryFee,
   delivery_pricing: q.pricing, delivery_distance_km: q.distanceM == null ? null : Math.round(q.distanceM / 10) / 100, delivery_fallback: q.pricing === 'distance_fallback', items_paise: q.base + q.markup, delivery_paise: q.delivery, delivery_offer: q.deliveryOffer, surge_paise: q.surge, tax_paise: q.tax, discount_paise: q.discount, coupon_code: q.coupon?.code ?? q.offerCode ?? null, offer: q.offerCode ? { code: q.offerCode, label: '3rd order offer' } : null, offer_hint: q.offerHint ?? null, coupon_error: q.couponError, total_paise: q.total, prep_min: q.prepMin, delivery_min: q.deliveryMin, trip_km: q.trip?.km ?? null, trip_by_road: q.trip?.byRoad ?? null,
@@ -109,11 +111,23 @@ export function customerRoutes(db) {
   r.post('/support/tickets', noStore, wrap((req, res) => send(res, Support.create(db, req.user, req.body || {}), 201)));
   r.get('/support/tickets/:ref', noStore, (req, res) => send(res, Support.getMine(db, req.user, req.params.ref)));
   r.post('/support/tickets/:ref/messages', noStore, wrap((req, res) => send(res, Support.customerSend(db, req.user, req.params.ref, req.body?.body), 201)));
-  r.get('/addresses', noStore, (req, res) => res.json({ addresses: Addr.list(db, req.user.id), policy: Addr.gpsPolicy(db), max: Addr.MAX_ADDRESSES,
+  r.get('/addresses', noStore, (req, res) => res.json({ addresses: Addr.list(db, req.user.id), policy: Addr.gpsPolicy(db), max: Addr.MAX_ADDRESSES, place_check_m: placeCheckM(db),
     gps_fee_paise: Number(getSetting(db, 'gps_delivery_fee_paise')), gps_per_km_paise: perKmRate(db), gps_min_fee_paise: Number(getSetting(db, 'gps_min_fee_paise')) || null }));      // fixed charge for places not on the list (shown before choosing)
   r.post('/addresses', noStore, wrap((req, res) => send(res, Addr.create(db, req.user.id, req.body), 201)));
   r.put('/addresses/:id(\\d+)', noStore, wrap((req, res) => send(res, Addr.update(db, req.user.id, Number(req.params.id), req.body))));
   r.delete('/addresses/:id(\\d+)', noStore, wrap((req, res) => send(res, Addr.remove(db, req.user.id, Number(req.params.id)))));
+  // A place from the list counts only when the phone is there (within place_check_m). Farther away the order is refused and the
+  // customer is offered their current location as a new address. Not checked for GPS addresses or when the admin switched it off.
+  const placeCheck = (d, a) => { const lim = placeCheckM(db); if (a.kind !== 'listed' || !lim) return null;
+    const loc = db.prepare('SELECT * FROM delivery_locations WHERE id=?').get(a.delivery_location_id), h = d.here;
+    if (!loc || gapToPlace(loc, loc) == null) return null;                                  // the place has no map point: nothing to compare with
+    if (!h) return { error: `Allow location so we can check that you are at ${loc.name}.`, status: 400, code: 'HERE_REQUIRED', place: loc.name };
+    const t = typeof h.captured_at === 'number' ? h.captured_at : Date.parse(String(h.captured_at));
+    if (!Number.isFinite(t) || Math.abs(Date.now() - t) > 5 * 60_000) return { error: 'Your location reading is old. Tap Place order again.', status: 400, code: 'HERE_STALE' };
+    const gap = gapToPlace(loc, h); if (gap == null) return { error: 'Your phone returned an invalid location. Try again.', status: 400, code: 'HERE_STALE' };
+    if (gap <= lim) return { ok: true, gap, acc: h.accuracy_m };
+    if (h.accuracy_m > lim) return { error: `Your phone’s location is not accurate enough right now (about ±${Math.round(h.accuracy_m)} m). Turn on GPS, go near a window and try again.`, status: 400, code: 'WEAK_GPS' };
+    return Addr.notAtPlace(db, loc, h); };
   const withAddress = (d, req, res) => { const a = Addr.forOrder(db, req.user.id, d.address_id); if (!a) { res.status(404).json({ error: 'That address was not found. Choose or add a delivery address.', code: 'ADDRESS_REQUIRED' }); return null; } return a; };
   // Road distance (only when distance pricing is on): restaurant pickup point -> the address's map point, looked up here on the server.
   // road distance: for distance pricing, and also for the delivery-time estimate whenever a routing service exists
@@ -130,8 +144,10 @@ export function customerRoutes(db) {
     const d = parse(cartSchema, req, res); if (!d) return;
     if (d.confirm_destination !== true) return res.status(400).json({ error: 'Confirm the delivery point before paying.', code: 'CONFIRM_DESTINATION' });
     const a = withAddress(d, req, res); if (!a) return;
+    const here = placeCheck(d, a); if (here?.error) return send(res, here);
     const c = createOrder(db, { id: req.user.id, name: req.user.name, phone: req.user.phone }, qIn(d, a, await routeFor(d, a)));      // distance re-checked here, never taken from the browser
     if (c.error) return send(res, c);
+    if (here?.ok) db.prepare('UPDATE orders SET dest_here_m=?, dest_here_acc_m=? WHERE order_code=?').run(here.gap, Math.round(here.acc), c.order.order_code);
     res.status(201).json({ order_code: c.order.order_code, total_paise: c.order.total_paise, payment: { provider: config.onlinePayments ? config.paymentProvider : 'sandbox', test: config.onlinePayments ? config.gatewayTest : true, status: 'PENDING' } });
   }));
   // PhonePe: start (or resume) the checkout for an unpaid order; the browser is sent to PhonePe's payment page

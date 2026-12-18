@@ -991,7 +991,7 @@ body.has-ibar:has(#nav.hide):has(.u-cartbar,.u-paybar) .u-ibar{bottom:calc(88px 
 .u-intro .hero img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:20px;filter:saturate(.9) brightness(.85)}
 .u-intro .hero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(29,19,16,.35),rgba(29,19,16,.75) 70%,rgba(29,19,16,.9))}
 .u-intro .brand{position:absolute;z-index:1;left:0;right:0;bottom:34px;display:grid;justify-items:center;gap:6px;color:#fff;text-align:center;padding:0 16px}
-.u-intro .brand .lg{background:#fff;border-radius:18px;padding:6px;box-shadow:0 8px 20px rgba(0,0,0,.25)}.u-intro .brand .lg img{display:block}
+.u-intro .brand .lg{background:#fff;border-radius:18px;padding:6px;box-shadow:0 8px 20px rgba(0,0,0,.25)}.u-intro .brand .lg img{display:block;object-fit:contain}      /* the whole logo, never cropped by the photo rule above */
 .u-intro .brand b{font:800 1.4rem Manrope,var(--font)}.u-intro .brand>span:last-child{font-size:.85rem;opacity:.85}
 .u-intro .sheet{position:relative;margin-top:-22px;background:#fff;border-radius:26px 26px 0 0;padding:24px 20px calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px;animation:zup .45s cubic-bezier(.2,.8,.2,1) both}
 .u-intro .eyebrow{font:800 .72rem var(--font);letter-spacing:.12em;text-transform:uppercase;color:#d4500f}

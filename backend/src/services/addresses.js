@@ -1,7 +1,7 @@
 // Customer delivery addresses (GPS-first). Coordinates come from the customer's own phone (browser Geolocation API) while
 // standing at the delivery point; nothing here looks places up, geocodes or calls any map service.
 import { z } from 'zod';
-import { getSetting, iso } from './core.js';
+import { getSetting, iso, placeCheckM, gapToPlace } from './core.js';
 
 export const LABELS = ['home', 'hostel', 'pg', 'college', 'other'];
 export const MAX_ADDRESSES = 10;
@@ -52,6 +52,13 @@ function checkDetails(d) {
 }
 const own = (db, customerId, id) => db.prepare('SELECT * FROM customer_addresses WHERE id=? AND customer_id=? AND active=1').get(id, customerId);
 const listedPlace = (db, id) => db.prepare('SELECT * FROM delivery_locations WHERE id=? AND active=1').get(id);
+// a place from the list counts only when the phone is near it (admin setting); farther away it is a new location
+const mFmt = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
+export function notAtPlace(db, place, g) {
+  const lim = placeCheckM(db), gap = gapToPlace(place, g); if (!lim || gap == null || gap <= lim) return null;
+  return { error: `You are about ${mFmt(gap)} from ${place.name}. A place from the list can be used only when you are there (within ${lim} m). If you are somewhere else, add it as a new location with “Somewhere else”.`,
+    status: 409, code: 'NOT_AT_PLACE', distance_m: gap, limit_m: lim, place: place.name };
+}
 const gpsKeys = ['lat', 'lng', 'accuracy_m', 'captured_at'];
 export const publicAddress = (a) => a && ({ id: a.id, kind: a.kind, label: a.label, place_name: a.place_name, building: a.building, block: a.block, floor: a.floor, room: a.room, entrance: a.entrance,
   landmark: a.landmark, instructions: a.instructions, delivery_location_id: a.delivery_location_id, lat: a.lat, lng: a.lng, accuracy_m: a.accuracy_m, captured_at: a.captured_at,
@@ -68,7 +75,7 @@ export function create(db, customerId, body) {
     const place = listedPlace(db, d.delivery_location_id); if (!place) return fail('That place is not on the list any more. Choose another or use your GPS location.', 400, 'LOCATION_UNAVAILABLE');
     d.place_name = place.name;                                           // the list name, not free text
     const sent = gpsKeys.filter((k) => d[k] != null);
-    if (sent.length) { if (sent.length !== 4) return fail('Send the full GPS reading (latitude, longitude, accuracy and time).'); if (d.confirm !== true) return fail('Confirm that you are standing at the delivery location.'); g = checkGps(db, d); if (g.error) return g; }
+    if (sent.length) { if (sent.length !== 4) return fail('Send the full GPS reading (latitude, longitude, accuracy and time).'); if (d.confirm !== true) return fail('Confirm that you are standing at the delivery location.'); g = checkGps(db, d); if (g.error) return g; const far = notAtPlace(db, place, g); if (far) return far; }
     if (!(d.room || d.entrance || d.landmark)) return fail('Add your room number, the gate or a nearby landmark.');
   } else { g = checkGps(db, d); if (g.error) return g; const bad = checkDetails(d); if (bad) return bad; d.delivery_location_id = null; }
   if (db.prepare('SELECT COUNT(*) FROM customer_addresses WHERE customer_id=? AND active=1').pluck().get(customerId) >= MAX_ADDRESSES) return fail(`You can save up to ${MAX_ADDRESSES} addresses. Remove one first.`, 409);
@@ -97,6 +104,8 @@ export function update(db, customerId, id, body) {
     if (d.confirm !== true) return fail('Confirm that you are standing at the delivery location.');
     const g = checkGps(db, d); if (g.error) return g; Object.assign(next, g);
   }
+  if (cur.kind === 'listed' && !gpsSent.length && next.delivery_location_id !== cur.delivery_location_id) Object.assign(next, { lat: null, lng: null, accuracy_m: null, captured_at: null, accuracy_acknowledged: 0 });      // another place: the old reading belonged to the old one
+  if (cur.kind === 'listed' && gpsSent.length) { const far = notAtPlace(db, listedPlace(db, next.delivery_location_id), next); if (far) return far; }
   const bad = cur.kind === 'listed' ? (next.room || next.entrance || next.landmark ? null : fail('Add your room number, the gate or a nearby landmark.')) : checkDetails(next); if (bad) return bad;
   db.transaction(() => {
     if (d.make_default) db.prepare('UPDATE customer_addresses SET is_default=0 WHERE customer_id=?').run(customerId);

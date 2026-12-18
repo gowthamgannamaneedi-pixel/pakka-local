@@ -5,6 +5,8 @@ import { makeWorld } from './helpers/world.js';
 import { FIX } from './helpers/address.js';
 
 const W = await makeWorld('9490');
+// these tests are not about the place check (p73): their test addresses use made-up GPS points far from the places
+W.db.prepare("INSERT INTO app_settings (key,value,updated_at) VALUES ('place_check_m','0','t')").run();
 test.after(() => W.close());
 const R = { lat: 17.385, lng: 78.4867 };                                     // the test restaurant's saved location
 const metres = (a, b) => { const r = (x) => (x * Math.PI) / 180, h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); };

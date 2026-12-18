@@ -65,7 +65,7 @@
     if (res.status === 401 && s && !path.startsWith('/api/auth/') && !/^REAUTH/.test(data.code || '')) {   /* a wrong confirmation password is not a lost session */
       if (!(await reallyEnded(s))) { if (!opts.retried401 && PL.session()) return PL.api(path, { ...opts, retried401: true }); throw new Error('Could not load right now. Please try again.'); }
       PL.clearSession(); PL.stopAll(); PL.boot(); throw new Error(data.error || 'Your session has expired. Please sign in again.'); }
-    if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, code: data.code, retryAfterSec: data.retryAfterSec });
+    if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status, code: data.code, retryAfterSec: data.retryAfterSec, data });
     return data;
   };
   PL.post = (p, body) => PL.api(p, { method: 'POST', body: body || {} });
@@ -422,7 +422,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v228';
+  PL.V = 'pl-static-v229';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.
