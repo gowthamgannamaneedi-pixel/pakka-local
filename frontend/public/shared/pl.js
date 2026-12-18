@@ -14,8 +14,9 @@
     card: 'M3 6h18v12H3zM3 10h18M7 15h4', bank: 'M3 9l9-5 9 5M5 10v7M9.7 10v7M14.3 10v7M19 10v7M3 20h18',
     home: 'M3 11l9-8 9 8M5 10v10h14V10', orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6', bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4', clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z', alert: 'M12 3l10 18H2zM12 10v5M12 18h.01',
     cart: 'M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01', menu: 'M4 6h16M4 12h16M4 18h10', wallet: 'M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 7l12-3v3M16 14h2', bike: 'M5 18a3 3 0 100-6 3 3 0 000 6zM19 18a3 3 0 100-6 3 3 0 000 6zM12 18l-2-6h6l3 6M8 8h3',
+    ticket: 'M3 9a3 3 0 010 6v3a1 1 0 001 1h16a1 1 0 001-1v-3a3 3 0 010-6V6a1 1 0 00-1-1H4a1 1 0 00-1 1zM14 5v2M14 11v2M14 17v2', tag: 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01',
     search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5', globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', shop: 'M4 9l1-5h14l1 5M4 9v11h16V9M4 9a3 3 0 006 0 3 3 0 006 0 3 3 0 004 0', pin: 'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2 2 0 100-4 2 2 0 000 4z',
-    chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', check: 'M5 12l5 5 9-10', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-4l-.4 3a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.4 3h4l.4-3a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
+    chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', check: 'M5 12l5 5 9-10', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', mobile: 'M7 2.5h10a1.5 1.5 0 011.5 1.5v16a1.5 1.5 0 01-1.5 1.5H7A1.5 1.5 0 015.5 20V4A1.5 1.5 0 017 2.5zM10.5 18.5h3', lock: 'M5 11h14v10H5zM8 11V7a4 4 0 018 0v4', gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L14.5 3h-4l-.4 3a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.4 3h4l.4-3a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z',
     sound: 'M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 010 8', mute: 'M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 9l-4 6', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', chev: 'M9 5l7 7-7 7', logout: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h11', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
     users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 010 7.5M18 15c2.4.6 4 2.4 4 6', map: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14', trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
     receipt: 'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3', info: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v5M12 8h.01', filter: 'M3 5h18M6 12h12M10 19h4', nav: 'M3 11l18-8-8 18-2-8z',
@@ -422,7 +423,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v229';
+  PL.V = 'pl-static-v232';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.
