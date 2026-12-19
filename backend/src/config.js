@@ -88,8 +88,9 @@ export const config = {
   map: { tileUrl: env.MAP_TILE_URL === 'none' ? '' : env.MAP_TILE_URL || (isProd ? '' : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'), attribution: env.MAP_TILE_ATTRIBUTION || '&copy; OpenStreetMap contributors' },
   // Road distance for distance-based delivery charges: a self-hosted OSRM engine (see docs/DISTANCE-PRICING.md). Empty = not set up.
   // OSRM_API_KEY: sent as X-Routing-Key when the engine sits behind a reverse proxy on another server (OSRM itself has no login).
-  routing: { osrmUrl: (env.OSRM_URL || '').trim(), profile: env.OSRM_PROFILE || 'driving', timeoutMs: Number(env.OSRM_TIMEOUT_MS || 3000), apiKey: (env.OSRM_API_KEY || '').trim(),
-    orsKey: (env.ORS_API_KEY || '').trim(), orsProfile: env.ORS_PROFILE || 'driving-car', orsDailyLimit: Number(env.ORS_DAILY_LIMIT || 1800) },
+  // ownRoads: our own road map of the delivery area (src/services/roads.js) for the tracking line; ROAD_MAP=off disables it. Never used for delivery charges.
+  routing: { ownRoads: env.ROAD_MAP ? env.ROAD_MAP !== 'off' : !isTest, osrmUrl: (env.OSRM_URL || '').trim(), profile: env.OSRM_PROFILE || 'driving', timeoutMs: Number(env.OSRM_TIMEOUT_MS || 3000), apiKey: (env.OSRM_API_KEY || '').trim(),
+    orsKey: (env.ORS_API_KEY || '').trim(), orsUrl: (env.ORS_URL || 'https://api.heigit.org/openrouteservice/v2').trim().replace(/\/$/, ''), orsProfile: env.ORS_PROFILE || 'driving-car', orsDailyLimit: Number(env.ORS_DAILY_LIMIT || 1800) },
   googleVerify: String(env.GOOGLE_SITE_VERIFICATION || '').trim(),      // Search Console: meta-tag token, or the googleXXXX.html file name
   serveFrontend: env.SERVE_FRONTEND === 'true' || (!isProd && !isTest),
   fcmFile: env.FCM_SERVICE_ACCOUNT_FILE || (secretsDir ? path.join(secretsDir, 'fcm-service-account.json') : ''),

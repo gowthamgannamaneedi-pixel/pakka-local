@@ -49,7 +49,7 @@ test('order events: rider assigned, picked up (customer + restaurant), arriving 
   const d = W.db.prepare('SELECT dest_lat,dest_lng FROM orders WHERE id=?').get(o.id);
   const far = recordLocation(W.db, W.riderId, { lat: d.dest_lat + 0.02, lng: d.dest_lng, accuracy: 10 }, Date.now());
   assert.ok(far.ok); assert.equal(W.notes(W.custId, 'Your order is arriving').length, 0);
-  recordLocation(W.db, W.riderId, { lat: d.dest_lat + 0.001, lng: d.dest_lng, accuracy: 10 }, Date.now() + 5000);
-  recordLocation(W.db, W.riderId, { lat: d.dest_lat, lng: d.dest_lng, accuracy: 10 }, Date.now() + 10000);
+  recordLocation(W.db, W.riderId, { lat: d.dest_lat + 0.001, lng: d.dest_lng, accuracy: 10 }, Date.now() + 90_000);
+  recordLocation(W.db, W.riderId, { lat: d.dest_lat, lng: d.dest_lng, accuracy: 10 }, Date.now() + 100_000);
   assert.equal(W.notes(W.custId, 'Your order is arriving').length, 1, 'arriving is sent once');
 });

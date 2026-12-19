@@ -249,7 +249,8 @@
       try {
         const html = guestBlock ? cfg.guest.prompt(path) : await r.def.render(params);
         if (sig !== PL.state.sig) return;
-        if (html !== lastHtml || first) { const keepY = window.scrollY; if (first || r.def.after || !morphView(html)) view.innerHTML = html; lastHtml = html; PL.hydrate(view); r.def.after && r.def.after(view, params); if (!first) window.scrollTo(0, keepY);
+        if (html !== lastHtml || first) { const keepY = window.scrollY; if (first || r.def.after || !morphView(html)) { const live = first ? [] : [...view.querySelectorAll('[data-live]')]; view.innerHTML = html;
+          for (const x of live) view.querySelector(`[data-live="${CSS.escape(x.dataset.live)}"]`)?.replaceWith(x); }      /* a live map is kept, not built again, when the words around it change */ lastHtml = html; PL.hydrate(view); r.def.after && r.def.after(view, params); if (!first) window.scrollTo(0, keepY);
           if (first && !soft) { view.classList.remove('pg-in'); void view.offsetWidth; view.classList.add('pg-in'); } }
       } catch (err) { if (first) view.innerHTML = `<div class="state-err">${PL.icon('alert')}<b>Couldn’t load this screen</b><span>${e(err.message)}</span><button class="btn mt" data-act="reload">Try again</button></div>`; }
       finally { if (PL.state.busy === sig) PL.state.busy = 0; }
@@ -423,7 +424,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v237';
+  PL.V = 'pl-static-v238';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.

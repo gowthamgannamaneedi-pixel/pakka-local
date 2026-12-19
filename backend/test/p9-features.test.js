@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { makeWorld, PW } from './helpers/world.js';
 import { recordLocation, liveEta } from '../src/services/tracking.js';
 import { setRouteFetcher } from '../src/services/liveRoute.js';
+import { config } from '../src/config.js';
+config.routing.osrmUrl = '';      // no routing service here, also when this computer has one running (backend/.env)
 
 const W = await makeWorld('9440');
 test.after(() => W.close());
@@ -118,7 +120,7 @@ test('live ETA: recalculated from the rider position, shown on tracking, never f
   const v = (await W.call('GET', `/api/tracking/orders/${o.order_code}`, null, W.cust)).body;
   assert.ok(v.eta.minutes >= 10 && v.eta.minutes <= 25, `minutes ${v.eta.minutes}`); assert.ok(v.eta.straight_m > 3000 && v.eta.straight_m < 3700);
   assert.equal((await W.call('GET', `/api/customer/orders/${o.order_code}`, null, W.cust)).body.eta_live, true);
-  recordLocation(W.db, W.riderId, { lat: d.dest_lat + 0.005, lng: d.dest_lng, accuracy: 10 }, t0 + 5000);
+  recordLocation(W.db, W.riderId, { lat: d.dest_lat + 0.005, lng: d.dest_lng, accuracy: 10 }, t0 + 90_000);
   const near = Date.parse(W.db.prepare('SELECT eta_at FROM orders WHERE id=?').pluck().get(o.id)) - (t0 + 5000);
   assert.ok(near < far, 'closer rider -> earlier arrival');
   assert.equal(liveEta(W.db, { lat: 17.4, lng: 78.5 }, { lat: 17.4005, lng: 78.5 }).minutes, 1, 'under 150 m is arriving now');
@@ -152,7 +154,7 @@ test('road route: drawn from a routing service, used for the time, looked up spa
   assert.equal(v.eta.by_road, true); assert.ok(v.eta.minutes > liveEta(W.db, start, { lat: d.dest_lat, lng: d.dest_lng }).minutes, 'longer road -> later than the straight-line guess');
   await W.call('GET', `/api/tracking/orders/${o.order_code}`, null, W.cust); await W.call('GET', `/api/tracking/orders/${o.order_code}`, null, W.admin);
   assert.equal(calls, 1, 'repeat views reuse the stored route');
-  recordLocation(W.db, W.riderId, { lat: start.lat, lng: start.lng + 0.01, accuracy: 10 }, t0 + 5000);       // moved along the road
+  recordLocation(W.db, W.riderId, { lat: start.lat, lng: start.lng + 0.01, accuracy: 10 }, t0 + 90_000);       // moved along the road
   const v2 = (await W.call('GET', `/api/tracking/orders/${o.order_code}`, null, W.cust)).body;
   assert.equal(calls, 1, 'still on the route: no new lookup'); assert.ok(v2.route.distance_m < v.route.distance_m - 900, 'route trimmed to what is left');
   const a = (await W.call('GET', '/api/tracking/admin/active', null, W.admin)).body.deliveries.find((x) => x.id === o.id);

@@ -190,7 +190,10 @@
   const STEP4 = { PLACED: 0, ACCEPTED: 1, PREPARING: 1, READY: 2, PICKED_UP: 3 }, STEP4L = ['Placed', 'Cooking', 'Packed', 'On the way'];
   const steps4 = (st, labels) => { const k = STEP4[st] ?? 0; return `<span class="u-st4" aria-label="Step ${k + 1} of 4: ${STEP4L[k]}">${STEP4L.map((_, i) => `<i class="${i < k ? 'd' : i === k ? 'c' : ''}"></i>`).join('')}</span>${labels ? `<span class="u-st4l" aria-hidden="true">${STEP4L.map((l, i) => `<span class="${i === k ? 'on' : ''}">${l}</span>`).join('')}</span>` : ''}`; };
   const minsTo = (t) => { const m = Math.round((new Date(t) - Date.now()) / 60000); return m; };
-  const etaText = (o) => { if (!o.eta_at) return ''; const m = minsTo(o.eta_at); return m > 1 ? `Arriving in ~${m} min` : 'Arriving soon'; };
+  const mapEta = (o) => { const t = PL.track?.eta; return t && t.code === o.order_code && o.status === 'PICKED_UP' && Date.now() - t.at < 30000 ? t.minutes : null; };      // the live map's own time, so the page never says two different things
+  // "close" is only said from the delivery partner's live position, never because the planned time has passed
+  const isClose = (o) => o.status === 'PICKED_UP' && (mapEta(o) != null || !!o.eta_live);
+  const etaText = (o) => { if (!o.eta_at) return ''; const m = mapEta(o) ?? minsTo(o.eta_at); return m > 1 ? `Arriving in ~${m} min` : isClose(o) ? 'Arriving soon' : o.status === 'PICKED_UP' ? 'On the way' : 'Taking a little longer'; };
 
   // ---------- home ----------
   const LBL = { home: 'Home', hostel: 'Hostel', pg: 'PG', college: 'College', other: 'Other' };
@@ -244,16 +247,18 @@
     const path = linkPath(o.deep_link);
     PL.modal(`<div class="u-offerpop">${o.image ? `<img src="${e(o.image)}" alt="">` : `<span class="ic">${I('percent')}</span>`}<h3>${e(o.title)}</h3><p>${e(o.body)}</p></div>
       <div class="row mt"><button class="btn ghost grow" data-act="close-modal">Close</button>${path ? `<button class="btn grow" data-act="ban-open" data-id="${o.id}" data-path="${e(path)}">Order now</button>` : `<button class="btn grow" data-act="ban-open" data-id="${o.id}" data-path="">Got it</button>`}</div>`, { cls: 'u-offer-ov' }); };
-  // ₹39 3rd-order offer popup: once per phone when the customer first sees the offer, and once more when it is ready (2 orders done)
-  const o3Pop = (o) => { const k = 'pl.o3pop.' + (o.ready ? 'ready' : 'intro'); try { if (localStorage.getItem(k)) return; } catch {} if (document.querySelector('.ov')) return;
-    try { localStorage.setItem(k, '1'); } catch {}
-    const pic = dishPic(o.items?.[0]?.name || o.item_name), done = o.guest ? 0 : o.done;
-    const steps = [1, 2, 3].map((n) => `<li class="${n <= done ? 'on' : n === 3 ? 'gift' : ''}"><i>${n <= done ? I('check') : n === 3 ? '₹39' : n}</i><span>${n === 3 ? `${o.ready ? 'Now: ' : ''}${e(o.item_name)} for ${rs(o.price_paise)}` : `Order ${n}${n <= done ? ' done' : ''}`}</span></li>`).join('');
+  // 3rd-order offer popup (₹39 biryani, ₹69 shawarma): once per phone and offer when the customer first sees it, and once more when it is
+  // ready (2 orders done); only one popup each time the app is opened. Anupama keeps its first key so nobody sees that popup again.
+  const o3Key = (o) => `pl.o3pop.${!o.code || o.code === 'ANUPAMA39' ? '' : `${o.code}.`}${o.ready ? 'ready' : 'intro'}`;
+  const o3Pop = (list) => { if (S.o3popped || document.querySelector('.ov')) return; let o; try { o = list.find((x) => !localStorage.getItem(o3Key(x))); } catch {} if (!o) return;
+    S.o3popped = true; try { localStorage.setItem(o3Key(o), '1'); } catch {}
+    const pic = o.image_path ? pubImg(o.image_path) : dishPic(o.items?.[0]?.name || o.item_name), word = o.word || 'dish', done = o.guest ? 0 : o.done;
+    const steps = [1, 2, 3].map((n) => `<li class="${n <= done ? 'on' : n === 3 ? 'gift' : ''}"><i>${n <= done ? I('check') : n === 3 ? rs(o.price_paise) : n}</i><span>${n === 3 ? `${o.ready ? 'Now: ' : ''}${e(o.item_name)} for ${rs(o.price_paise)}` : `Order ${n}${n <= done ? ' done' : ''}`}</span></li>`).join('');
     PL.modal(`<div class="u-offerpop u-o3pop">${pic ? `<img src="${e(pic)}" alt="${e(o.item_name)}">` : `<span class="ic">${I('percent')}</span>`}
-      <h3>${o.ready ? 'Your ₹39 biryani is ready!' : `3rd order: biryani for ${rs(o.price_paise)}`}</h3>
-      <p>${o.ready ? `Your 3rd order from ${e(o.restaurant_name)}: 1 ${e(o.item_name)} for just ${rs(o.price_paise)} + delivery fee. Keep only this biryani in your cart.` : `Order from ${e(o.restaurant_name)} and your 3rd order is 1 ${e(o.item_name)} for just ${rs(o.price_paise)} + delivery fee.`}</p>
+      <h3>${o.ready ? `Your ${rs(o.price_paise)} ${word} is ready!` : `3rd order: ${word} for ${rs(o.price_paise)}`}</h3>
+      <p>${o.ready ? `Your 3rd order from ${e(o.restaurant_name)}: 1 ${e(o.item_name)} for just ${rs(o.price_paise)} + delivery fee. Keep only this ${word} in your cart.` : `Order from ${e(o.restaurant_name)} and your 3rd order is 1 ${e(o.item_name)} for just ${rs(o.price_paise)} + delivery fee.`}</p>
       <ol class="o3steps">${steps}</ol><small class="o3fine">Once per customer · only 1 ${e(o.item_name)} in the cart, nothing else</small></div>
-      <div class="row mt"><button class="btn ghost grow" data-act="close-modal">Later</button><button class="btn grow" data-act="o3-go" data-path="/r/${o.restaurant_id}">${o.ready ? 'Get it for ₹39' : 'Order now'}</button></div>`, { cls: 'u-offerpop-m' }); };
+      <div class="row mt"><button class="btn ghost grow" data-act="close-modal">Later</button><button class="btn grow" data-act="o3-go" data-path="/r/${o.restaurant_id}">${o.ready ? `Get it for ${rs(o.price_paise)}` : 'Order now'}</button></div>`, { cls: 'u-offerpop-m' }); };
   PL.actions['o3-go'] = async (el) => { if (document.querySelector('.ov .u-o3pop')) await PL.closeModalAsync(); PL.go(el.dataset.path); };
   // the "zero extra fees" promise at the top of Home (everyone sees it, logged in or not). Honest: the bill is the menu price
   // + a delivery charge by distance; anything else (e.g. a bad-weather surge, if admin turns one on) is shown in the bill before paying.
@@ -472,25 +477,28 @@
     document.body.append(el); setTimeout(() => el.querySelector('.go')?.focus(), 300); };
   PL.actions['intro-go'] = () => { try { localStorage.setItem(INTRO_KEY, String(Date.now())); } catch {} const el = document.getElementById('u-intro'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 480); };
   showIntro();
-  // Anupama 3rd-order offer: guests and customers with 0-2 delivered orders see it; it disappears once used or past the 3rd order
-  const offer3 = () => PL.api(`/api/${PL.isGuest() || !PL.session() ? 'public' : 'customer'}/offers/third`).then((x) => (x.offer?.show ? x.offer : null)).catch(() => null);
+  // 3rd-order offers (Anupama biryani ₹39, 10x shawarma ₹69): guests and customers with 0-2 delivered orders from that restaurant see
+  // them; each disappears once used or past the 3rd order. Always a list
+  const offer3 = () => PL.api(`/api/${PL.isGuest() || !PL.session() ? 'public' : 'customer'}/offers/third`).then((x) => x.offers || (x.offer?.show ? [x.offer] : [])).catch(() => []);
   // design B (owner's pick, 17 Dec): dark card, big yellow ₹39 over the struck-out usual price, the dish's own photo from the right,
   // and the progress (dots + "2 more orders to go") on one line; when ready, a yellow "Order now" button
-  const o3Card = (o) => { const done = o.guest ? 0 : o.done, more = `${o.left} more order${o.left === 1 ? '' : 's'} to go`;
-    const line = o.ready ? 'Ready now · keep only this biryani in your cart' : o.guest ? 'Order 3 times · the 3rd biryani is ₹39' : `${done} of 2 orders done · ${more}`;
+  const o3Card = (o) => { const word = o.word || 'dish', done = o.guest ? 0 : o.done, more = `${o.left} more order${o.left === 1 ? '' : 's'} to go`;
+    const line = o.ready ? `Ready now · keep only this ${word} in your cart` : o.guest ? `Order 3 times · the 3rd ${word} is ${rs(o.price_paise)}` : `${done} of 2 orders done · ${more}`;
     const pic = o.image_path ? pubImg(o.image_path) : dishPic(o.items?.[0]?.name || o.item_name);
     const dots = `<span class="dots">${[0, 1].map((k) => `<i class="${k < done ? 'on' : ''}"></i>`).join('')}<i class="gift"></i></span>`;
     return `<button class="u-o3 ${o.ready ? 'ready' : ''} ${pic ? '' : 'nopic'}" data-act="go" data-path="/r/${o.restaurant_id}" aria-label="3rd order offer: ${e(o.item_name)} for ${rs(o.price_paise)}${o.was_paise ? `, usually ${rs(o.was_paise)}` : ''}, plus delivery fee. ${line}">
       ${pic ? `<span class="pic"><img src="${pic}" alt="" loading="lazy" decoding="async"></span>` : ''}
       <span class="tx"><span class="tag">${o.ready ? 'UNLOCKED' : 'YOUR 3RD ORDER'}</span>
         <span class="price">${o.was_paise ? `<s class="was">${rs(o.was_paise)}</s>` : ''}<b class="now">${rs(o.price_paise)}</b><small class="plus">+ delivery</small></span>
-        <span class="what">${e(o.item_name)}</span><span class="fine">${o.ready ? 'Keep only this biryani in your cart' : e(o.restaurant_name)}</span>
+        <span class="what">${e(o.item_name)}</span><span class="fine">${o.ready ? `Keep only this ${word} in your cart` : e(o.restaurant_name)}</span>
         <span class="foot">${o.ready ? `<span class="cta">Order now${I('chev')}</span>` : `${dots}${o.guest ? `2 orders, then ${rs(o.price_paise)}` : more}`}</span></span></button>`; };
+  // two offers: a row to swipe sideways with dots under it (side by side on wide screens); one offer: just the card
+  const o3Row = (list) => (list.length < 2 ? list.map(o3Card).join('') : `<div class="u-o3s" id="u-o3s">${list.map(o3Card).join('')}</div><div class="u-bdots o3d" id="u-o3d">${list.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>`);
   // extras on Home (weather, offers, dish rows) never hold up the restaurants: on weak internet Home opens without them and
   // they appear with the next refresh, as soon as they have arrived
   const late = {}; const soon = (key, p, none, ms = 2500) => Promise.race([p.then((v) => (late[key] = v)), new Promise((r) => setTimeout(() => r(late[key] || none), ms))]);
   async function home() {
-    const o3p = soon(`o3${PL.session()?.user?.id || ''}`, offer3(), null), hdp = PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
+    const o3p = soon(`o3${PL.session()?.user?.id || ''}`, offer3(), []), hdp = PL.api(`/api/${PL.isGuest() ? 'public' : 'customer'}/home-dishes${S.veg ? '?veg=1' : ''}`).catch(() => ({ budget: [], suggest: [] }));
     const [c, r, my, me, adr, ob, wxr] = await Promise.all([PL.api('/api/public/config'), PL.api('/api/public/restaurants'), ...(PL.session() ? [PL.api('/api/customer/orders').catch(() => ({ orders: [] })), PL.api('/api/customer/me').catch(() => ({ user: {} })), PL.api('/api/customer/addresses').catch(() => ({ addresses: [] })), PL.api('/api/push/banner').catch(() => ({ banner: null }))]
       : [{ orders: [] }, { user: {} }, { addresses: [] }, { banner: null }]), soon('wx', PL.api('/api/public/weather').catch(() => ({ weather: null })), { weather: null })]);
     // signed-in customers get suggestions from their own orders; guests get popular and well-rated dishes
@@ -550,7 +558,7 @@
         ${S.veg ? `<div class="u-vegnote">${dietMark('veg')}<span><b>Veg mode is on.</b> Showing only veg dishes and kitchens that serve them.</span></div>` : ''}</div>
       ${(() => { try { return moodCard(mood, all); } catch (x) { console.warn('mood card skipped', x); return ''; } })()}
       ${liveStrip(all)}
-      ${notes}${((S.o3 = await o3p)) ? o3Card(S.o3) : ''}
+      ${notes}${o3Row(S.o3 = (await o3p) || [])}
       ${offer ? offerCard(offer) : ''}
       ${bans.length ? `<div class="u-bans" id="u-bans">${bans.join('')}</div><div class="u-bdots" id="u-bdots">${bans.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       ${cats.length ? `<div class="u-sec"><h2>${name ? `What are you in the mood for, ${e(name)}?` : 'What are you in the mood for?'}</h2>${arrows('u-cats')}</div><div class="u-cats ${cats.length < 7 ? 'one' : ''}" id="u-cats">${cats.map(([k, l]) => `<button class="u-cat ${S.cat === k ? 'on' : ''}" data-act="cat" data-k="${k}" aria-pressed="${S.cat === k}"><span class="im"><img src="${small(catPic(k))}" alt=""></span>${e(l)}</button>`).join('')}</div>` : ''}
@@ -632,12 +640,12 @@
       sp = sp.filter((p) => p.a > 0);
       if (!rainStill) requestAnimationFrame(frame); };
     requestAnimationFrame(frame); });
-  const homeAfter = () => { filterHome(); showBand(); startRain(); startTick(); if (S.offerNow) setTimeout(() => S.offerNow && offerPop(S.offerNow), 600); else if (S.o3) setTimeout(() => S.o3 && o3Pop(S.o3), 700);
+  const homeAfter = () => { filterHome(); showBand(); startRain(); startTick(); if (S.offerNow) setTimeout(() => S.offerNow && offerPop(S.offerNow), 600); else if (S.o3?.length) setTimeout(() => o3Pop(S.o3), 700);
     const w = PL.$('#u-word'), words = S.words?.length ? S.words : ['your favourite food']; let wi = 0;
     if (w && words.length > 1 && !reduce()) { const iv = setInterval(() => { if (!w.isConnected) return clearInterval(iv); wi = (wi + 1) % words.length; w.textContent = `‘${words[wi]}’`; w.style.animation = 'none'; void w.offsetWidth; w.style.animation = ''; }, 2600); }
-    const b = PL.$('#u-bans'), dots = PL.$('#u-bdots'); if (b && dots) { let touched = false; const sync = () => { const i = Math.round(b.scrollLeft / (b.firstElementChild?.offsetWidth + 12 || 1)); [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); };
+    for (const [row, dt] of [['#u-o3s', '#u-o3d'], ['#u-bans', '#u-bdots']]) { const b = PL.$(row), dots = PL.$(dt); if (!b || !dots) continue; let touched = false; const sync = () => { const i = Math.round(b.scrollLeft / (b.firstElementChild?.offsetWidth + 12 || 1)); [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); };
       b.addEventListener('scroll', sync, { passive: true }); b.addEventListener('pointerdown', () => { touched = true; }, { passive: true });
-      if (!reduce()) { const iv = setInterval(() => { if (!b.isConnected) return clearInterval(iv); if (touched || document.hidden || b.scrollWidth <= b.clientWidth + 4) return; const step = b.firstElementChild.offsetWidth + 12, next = b.scrollLeft + step >= b.scrollWidth - b.clientWidth + 4 ? 0 : b.scrollLeft + step; b.scrollTo({ left: next, behavior: 'smooth' }); }, 4200); } }
+      if (!reduce()) { const iv = setInterval(() => { if (!b.isConnected) return clearInterval(iv); if (touched || document.hidden || b.scrollWidth <= b.clientWidth + 4) return; const step = b.firstElementChild.offsetWidth + 12, next = b.scrollLeft >= b.scrollWidth - b.clientWidth - 4 ? 0 : b.scrollLeft + step; b.scrollTo({ left: next, behavior: 'smooth' }); }, 4200); } }
     const h = PL.$('#u-head'); if (h) { document.documentElement.style.setProperty('--u-headh', h.offsetHeight + 'px'); } };
   addEventListener('scroll', () => { const h = PL.$('#u-head'); if (h) h.classList.toggle('stuck', scrollY > 8); }, { passive: true });
 
@@ -705,7 +713,7 @@
         <div class="meta">${prep ? `<span><b>${prep + (r.packing_buffer_min || 0)} mins</b> to prepare</span>` : ''}${km ? `<span><b>${km}</b> away</span>` : ''}${hrs ? `<span>Today <b>${hrs}</b></span>` : ''}</div>
         <div class="st ${r.is_open ? 'ok' : 'no'}">${r.is_open ? 'Open now' : r.closed_reason === 'no_location' ? 'Not taking orders yet' : `Closed now${r.next_open_at ? ` · ${opensTxt(r.next_open_at)}` : ''}`}</div></div>
       ${maintNote(c)}${noRiders(c)}${r.is_open ? '' : `<div class="u-note bad">${I('clock')}<span>${r.closed_reason === 'no_location' ? 'This restaurant is not taking orders yet (it is still being set up). You can browse the menu.' : `${whyClosed(r)}${r.next_open_at ? ` · ${opensTxt(r.next_open_at)}` : ''}. You can browse the menu; ordering opens when it reopens.`}</span></div>`}
-      ${o3 && o3.restaurant_id === r.id ? o3Card(o3) : ''}
+      ${o3.filter((x) => x.restaurant_id === r.id).map(o3Card).join('')}
       ${offers.length ? `<div class="u-offers">${offers.map(([c, big, sm, b, s]) => `<div class="u-offer"><span class="stub ${c}"><b>${big}</b><i>${sm}</i></span><span class="txt"><b>${b}</b><small>${s}</small></span></div>`).join('')}</div>` : ''}
       ${m.items.length ? `<div class="u-mbar"><label class="u-search">${I('search')}<input id="m-q" type="search" value="${e(S.mq || '')}" placeholder="Search for dishes" autocomplete="off" aria-label="Search dishes"></label>${hasDiet ? `<button class="u-veg ${S.veg ? 'on' : ''}" data-act="veg" aria-pressed="${!!S.veg}">${dietMark('veg')}<span>Veg</span><span class="tg"></span></button>` : ''}</div>` : ''}
       ${groups.map(([n, list], gi) => `<section class="u-msec ${col[gi] ? 'shut' : ''}" id="cat-${gi}"><button data-act="col" data-i="${gi}" data-r="${r.id}" aria-expanded="${!col[gi]}"><h2>${e(n)}<small>${list.length}</small></h2>${I('chev')}</button><div class="u-dishes" data-g="${gi}">${list.map((i, k) => dish(i, gi === 0 && k < 4)).join('')}</div></section>`).join('') || empty('bowl', 'Menu coming soon', 'This kitchen hasn’t added dishes yet.')}
@@ -722,8 +730,9 @@
   };
   const quip = (k) => { const d = new Date(), i = (d.getDate() * 3 + d.getHours() + (k === 'packing' ? 2 : k === 'convenience' ? 5 : 0)) % QUIPS[k].length; return QUIPS[k][i]; };
   const SAVED = ['No hidden fees. Just good food.', 'No platform, packaging or convenience fee.', 'What you see is what you pay.', 'Local food at fair prices.'];
-  // how much more for the next delivery offer (only real offers set by the admin; nothing when delivery is already free)
-  const dNudge = (q) => { const d = S.dOff || {}, sub = q.items_paise, off = q.delivery_offer; if (off === 'free' || off === 'restaurant_free' || !q.delivery_fee_before_offers_paise) return '';
+  // how much more for the next delivery offer (only real offers set by the admin; nothing when delivery is already free,
+  // or with a 3rd-order offer on: that needs just one dish in the cart)
+  const dNudge = (q) => { const d = S.dOff || {}, sub = q.items_paise, off = q.delivery_offer; if (q.offer || off === 'free' || off === 'restaurant_free' || !q.delivery_fee_before_offers_paise) return '';
     const next = off !== 'half' && d.half_above_paise && sub < d.half_above_paise && (!d.free_above_paise || d.half_above_paise < d.free_above_paise) ? ['<em class="pct">50%</em> off delivery', d.half_above_paise] : d.free_above_paise && sub < d.free_above_paise ? ['free delivery', d.free_above_paise] : null;
     // design A (owner's pick, 18 Dec): plain line with a thin green bar that fills up as the cart grows
     return next ? `<div class="u-dnudge"><div class="t"><span>Add <b>${rs(next[1] - sub)}</b> more for <b>${next[0]}</b></span><button type="button" data-act="go" data-path="/r/${S.cart.rid}">Add items</button></div><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(sub * 100 / next[1])}"><i style="width:${Math.min(100, Math.floor(sub * 100 / next[1]))}%"></i></div></div>` : ''; };
@@ -806,9 +815,9 @@
       let d = c.discount_type === 'percent' ? Math.round(itemsNow * c.value / 10000 / 100) * 100 : c.value; if (c.max_discount_paise) d = Math.min(d, c.max_discount_paise); return { save: Math.min(d, itemsNow) }; };
     const stubOf = (c) => (c.discount_type === 'percent' ? `${c.value / 100}%` : rs(c.value));
     const ticket = (cls, big, small, body, btn) => `<div class="u-cpn ${cls}"><span class="stub"><b>${big}</b><i>${small}</i></span><span class="bd">${body}</span>${btn}</div>`;
-    const coupon = `<div class="u-box u-coupon"><h3>${I('ticket')} Offers & coupons</h3>${q?.offer ? ticket('on', rs(q.discount_paise), 'SAVED', `<span class="c">3rd order offer applied ✓</span><small>Your biryani for ${rs(q.items_paise - q.discount_paise)} + delivery fee</small>`, '')
+    const coupon = `<div class="u-box u-coupon"><h3>${I('ticket')} Offers & coupons</h3>${q?.offer ? ticket('on', rs(q.discount_paise), 'SAVED', `<span class="c">3rd order offer applied ✓</span><small>Your ${e(q.offer.word || 'dish')} for ${rs(q.items_paise - q.discount_paise)} + delivery fee</small>`, '')
       : q?.coupon_code ? ticket('on', rs(q.discount_paise), 'SAVED', `<span class="c">${e(q.coupon_code)} applied ✓</span><small>You save ${rs(q.discount_paise)} on this order</small>`, '<button class="go" data-act="coupon-off">Remove</button>')
-      : `${q?.offer_hint ? ticket('', '₹39', '3RD ORDER', `<span class="c">3rd order offer</span><small>${e(q.offer_hint)}</small>`, '') : ''}
+      : `${q?.offer_hint ? ticket('', rs(q.offer_hint_price_paise || 3900), '3RD ORDER', `<span class="c">3rd order offer</span><small>${e(q.offer_hint)}</small>`, '') : ''}
         ${(S.offers?.list || []).slice(0, 4).map((c) => { const g = guess(c); return ticket(g.more ? 'dim' : '', stubOf(c), 'OFF', `<span class="c">${e(c.code)}</span><small>${e(c.description || offTxt(c))}</small>${g.more ? `<span class="more">Add ${rs(g.more)} more to use it</span>` : g.save ? `<span class="save">Save ${rs(g.save)} on this order</span>` : ''}`,
           `<button class="go" data-act="coupon-use" data-code="${e(c.code)}">Apply</button>`); }).join('')}
         <form class="u-cin" data-form="coupon">${I('tag')}<input name="code" data-bind="couponTry" placeholder="Have a code? Type it here" autocomplete="off" autocapitalize="characters" maxlength="24" aria-label="Coupon code" value="${e(S.couponTry || '')}"><button type="submit">Apply</button></form>
@@ -1022,7 +1031,7 @@
     // "PAY BY" list, the bill summary open below it, one solid button. No gradients, no big tiles.
     const rz = c.gateway?.provider === 'razorpay', total = rs(o.total_paise);
     const bill = `<div class="u-p3-lbl">BILL SUMMARY</div><div class="u-p3-box u-p3-bill">${o.items.map((i) => `<div class="kv"><span>${e(i.name)} × ${i.qty}</span><span>${rs(i.price_paise * i.qty)}</span></div>`).join('')}
-        <div class="kv"><span>Delivery</span><span>${rs(o.delivery_paise)}</span></div>${o.surge_paise ? `<div class="kv"><span>Surge</span><span>${rs(o.surge_paise)}</span></div>` : ''}${o.tax_paise ? `<div class="kv"><span>Taxes</span><span>${rs(o.tax_paise)}</span></div>` : ''}${o.discount_paise ? `<div class="kv save"><span>${o.coupon_code === 'ANUPAMA39' ? '3rd order offer' : `Coupon ${e(o.coupon_code || '')}`}</span><span>− ${rs(o.discount_paise)}</span></div>` : ''}
+        <div class="kv"><span>Delivery</span><span>${rs(o.delivery_paise)}</span></div>${o.surge_paise ? `<div class="kv"><span>Surge</span><span>${rs(o.surge_paise)}</span></div>` : ''}${o.tax_paise ? `<div class="kv"><span>Taxes</span><span>${rs(o.tax_paise)}</span></div>` : ''}${o.discount_paise ? `<div class="kv save"><span>${['ANUPAMA39', 'SHAWARMA69'].includes(o.coupon_code) ? '3rd order offer' : `Coupon ${e(o.coupon_code || '')}`}</span><span>− ${rs(o.discount_paise)}</span></div>` : ''}
         <div class="kv"><span>Platform &amp; packaging fee</span><span class="free">₹0</span></div><div class="kv tot"><span>To pay</span><span>${total}</span></div></div>`;
     return `<div class="u-pg u-pay3"><div class="u-p3-head"><span class="t"><b>${e(rname)}</b><small>${nItems} item${nItems > 1 ? 's' : ''} · To pay ${total}</small></span>
         ${o.pay_left_sec != null ? `<span class="u-p3-tm" id="pay-timer" data-code="${e(code)}" data-end="${Date.now() + o.pay_left_sec * 1000}" role="timer" aria-label="Time left to pay">${I('clock')}<b>${mmss(o.pay_left_sec)}</b></span>` : ''}</div>
@@ -1154,8 +1163,8 @@
     const say = SAY[o.status] || [o.status, ''], prev = S.seen[code], changed = prev && prev !== o.status; S.seen[code] = o.status;
     if (changed) { PL.inbox.load(); if (o.status === 'DELIVERED') setTimeout(() => PL.celebrate({ title: 'Order delivered', sub: 'Enjoy your meal! Tap the stars below to rate it.', ms: 2400 }), 50); }
     const live = o.status === 'PICKED_UP';
-    const hero = `<div class="u-thero ${o.status === 'DELIVERED' ? 'ok' : dead && o.status !== 'PAYMENT_PENDING' ? 'bad' : ''} ${changed ? 'just' : ''}">${LOT[o.status] ? `<div class="u-lot ${LOT[o.status]}" data-a="${LOT[o.status]}">${scene(o.status)}</div>` : scene(o.status)}<div class="st"><h1>${e(say[0])}</h1><p>${e(say[1])}</p></div>${NEXT[o.status] ? `<div class="u-next">${I('chev')}<span>${NEXT[o.status]}</span></div>` : ''}${o.eta_at && !dead && o.status !== 'DELIVERED' ? `<div class="u-eta">${I('clock')}<span class="txt"><b>${etaText(o)}</b><small>${minsTo(o.eta_at) > 1 ? `by ${PL.time(o.eta_at)}` : 'Your delivery partner is close'}${o.eta_live ? ' · <span class="u-livetag">live</span> from your delivery partner’s location' : ''}</small></span></div>` : ''}</div>`;
-    const map = live ? `<div class="u-map"><div id="trkmap" data-code="${e(o.order_code)}"></div><div class="lbl"><span class="chip" id="trkst">Checking…</span></div><div class="u-meta" id="trketa" aria-live="polite"></div><div class="note" id="trknote"></div></div>` : '';
+    const hero = `<div class="u-thero ${o.status === 'DELIVERED' ? 'ok' : dead && o.status !== 'PAYMENT_PENDING' ? 'bad' : ''} ${changed ? 'just' : ''}">${LOT[o.status] ? `<div class="u-lot ${LOT[o.status]}" data-a="${LOT[o.status]}">${scene(o.status)}</div>` : scene(o.status)}<div class="st"><h1>${e(say[0])}</h1><p>${e(say[1])}</p></div>${NEXT[o.status] ? `<div class="u-next">${I('chev')}<span>${NEXT[o.status]}</span></div>` : ''}${o.eta_at && !dead && o.status !== 'DELIVERED' ? `<div class="u-eta">${I('clock')}<span class="txt"><b data-eta-live>${etaText(o)}</b><small>${(mapEta(o) ?? minsTo(o.eta_at)) > 1 ? `<span data-eta-by>by ${PL.time(mapEta(o) != null ? new Date(PL.track.eta.at + mapEta(o) * 60000).toISOString() : o.eta_at)}</span>` : isClose(o) ? 'Your delivery partner is close' : o.status === 'PICKED_UP' ? 'Waiting for your delivery partner’s location' : 'Your order is still being made. Sorry for the wait.'}${o.eta_live && (mapEta(o) ?? minsTo(o.eta_at)) > 1 ? ' · <span class="u-livetag">live</span> from your delivery partner’s location' : ''}</small></span></div>` : ''}</div>`;
+    const map = live ? `<div class="u-map" data-live="trk-${e(o.order_code)}"><div id="trkmap" data-code="${e(o.order_code)}"></div><div class="lbl"><span class="chip" id="trkst">Checking…</span></div><div class="u-meta" id="trketa" aria-live="polite"></div><div class="note" id="trknote"></div></div>` : '';
     const nItems = o.items.reduce((a, i) => a + i.qty, 0);
     const rcard = `<div class="u-box u-crest">${img(restPic(o.restaurant, o.restaurant_image, o.items.map((i) => i.name).join(' ')))}<span class="txt"><b>${e(o.restaurant)}</b><small>${nItems} item${nItems > 1 ? 's' : ''} · ${rs(o.total_paise)} · ${e(o.order_code)}</small></span></div>`;
     const chat = o.chat && (o.chat.open || o.chat.any) ? `<button class="u-box u-chatbtn" data-act="chat-open" data-code="${e(o.order_code)}"><span class="ic">${I('chat')}${o.chat.unread ? `<i class="dot">${o.chat.unread}</i>` : ''}</span><span class="txt"><b>${o.chat.unread ? `${o.chat.unread} new message${o.chat.unread > 1 ? 's' : ''}` : 'Message your delivery partner'}</b><small>${o.chat.open ? 'Gate number, landmark or where to meet' : 'Chat history for this order'}</small></span>${I('chev')}</button>` : '';

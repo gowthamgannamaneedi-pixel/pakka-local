@@ -27,7 +27,7 @@ import { audienceUsers, campaignStats, processCampaigns, pushEnabled } from '../
 import { saveUpload } from '../services/core.js';
 import { USERNAME_RE } from './auth.js';
 import { mountMenu, ADDR, saveAddress, putHours, setStatus } from './restaurant.js';
-import { restaurantStep, deliveryCodeFor, derivedOtp } from '../services/core.js';
+import { restaurantStep, deliveryCodeFor, derivedOtp, OFFERS3, offer3Cfg } from '../services/core.js';
 // Delivery and pickup codes for admins (owner, 10 Dec 2026): shown on every paid order so an admin can help a rider or
 // customer at the door. Not for unpaid / failed orders (no code is in use there).
 const UNPAID = ['PAYMENT_PENDING', 'PAYMENT_FAILED', 'EXPIRED'];
@@ -355,6 +355,20 @@ export function adminRoutes(db) {
     if (!out.ok) return res.status(out.status).json({ error: out.error, errors: out.errors });
     if (!d.check) audit(db, req, 'menu.import', 'restaurant', rid, { added: out.added, skipped: out.skipped, new_categories: out.new_categories.length });
     res.json(out); }));
+  // 3rd-order offers (Anupama biryani ₹39, 10x shawarma ₹69): on/off, price and which dishes; every change is audited
+  const offer3Row = (o) => { const c = offer3Cfg(db, o), rest = db.prepare('SELECT id, name, markup_paise FROM restaurants WHERE id=?').get(c.rid);
+    const menu = rest ? db.prepare('SELECT id, name, diet, available, base_price_paise + COALESCE(markup_paise, ?) AS price_paise FROM food_items WHERE restaurant_id=? AND deleted=0 AND base_price_paise>0 ORDER BY name').all(rest.markup_paise || 0, rest.id) : [];
+    const u = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(discount_paise),0) AS given FROM orders WHERE coupon_code=? AND status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED','REJECTED','CANCELLED')`).get(c.code);
+    return { code: c.code, name: c.name, restaurant_id: c.rid, restaurant: rest?.name || null, on: c.on, live: c.live, price_paise: c.price, item_ids: c.ids, label: c.label, menu, used: u.n, given_paise: u.given }; };
+  r.get('/third-offers', (req, res) => res.json({ offers: OFFERS3.map(offer3Row) }));
+  r.put('/third-offers/:code', wrap((req, res) => { const o = OFFERS3.find((x) => x.code === req.params.code); if (!o) return res.status(404).json({ error: 'Offer not found.' });
+    const v = z.object({ on: z.boolean(), price_paise: z.number().int().min(100).max(100000), item_ids: z.array(z.number().int().positive()).min(1).max(6) }).safeParse(req.body || {});
+    if (!v.success) return res.status(400).json({ error: 'Enter a price of ₹1 to ₹1,000 and tick 1 to 6 dishes.' });
+    const { on, price_paise: price } = v.data, ids = [...new Set(v.data.item_ids)], row = offer3Row(o), picked = ids.map((id) => row.menu.find((m) => m.id === id));
+    if (picked.some((m) => !m)) return res.status(400).json({ error: `Pick dishes from ${row.restaurant || 'this restaurant'}’s menu.` });
+    const cheap = picked.find((m) => m.price_paise <= price); if (cheap) return res.status(400).json({ error: `${cheap.name} already costs ₹${cheap.price_paise / 100}. The offer price must be lower.` });
+    db.transaction(() => { setSetting(db, `${o.key}_off`, on ? '0' : '1'); setSetting(db, `${o.key}_price_paise`, price); setSetting(db, `${o.key}_item_id`, ids.join(',')); })();
+    audit(db, req, 'offer3.update', 'offer', o.code, { on, price_paise: price, item_ids: ids }); res.json({ ok: true, offer: offer3Row(o) }); }));
   // Coupons (Super Admin). Discount is paid by Pakka Local; payouts unaffected.
   r.get('/coupons', (req, res) => res.json({ coupons: Coupons.adminList(db), restaurants: db.prepare('SELECT id,name FROM restaurants ORDER BY name').all(), places: db.prepare('SELECT id,name,area FROM delivery_locations WHERE active=1 ORDER BY name').all() }));
   r.post('/coupons', wrap((req, res) => { const out = Coupons.save(db, req.user, req.body || {}); if (out.ok) audit(db, req, 'coupon.create', 'coupon', out.id, { code: req.body?.code }); send(res, out, 201); }));

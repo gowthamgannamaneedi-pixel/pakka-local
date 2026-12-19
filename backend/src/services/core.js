@@ -41,7 +41,8 @@ const DEFAULTS = { tax_bps: '0', gps_delivery_fee_paise: '4000', rider_payout_pa
   admin_summary_on: '1', admin_summary_at: '22:30',
   pay_reminder_on: '0', pay_reminder_min: '10',
   stuck_alerts_on: '1', stuck_accept_min: '5', stuck_pickup_min: '10', stuck_late_min: '15',
-  late_notice_on: '0', chat_report_on: '1',
+  late_notice_on: '0', chat_report_on: '1',
+
   learn_prep_on: '1', admin_feed_on: '1',
   // 1 = delivery partners must be inside the service area to go online / get offers; 0 (on hold) = partners work from anywhere
   rider_area_required: '0',
@@ -322,11 +323,11 @@ export function quote(db, input) {
     const ev = Coupons.evaluate(db, input.coupon, { customerId: input.customerId, restaurantId: r.id, subtotal: base + markup, dest: { id: loc?.id ?? null, lat: point.lat, lng: point.lng } });
     if (ev.error) couponError = ev.error; else { coupon = ev.coupon; discount = ev.discount; total -= discount; }
   }
-  // Anupama 3rd-order offer (Pakka Local pays, like a coupon): the customer's 3rd Anupama order, when the cart is just one
-  // Chicken Biryani Single: the biryani costs ₹39, plus the normal delivery fee. Once per customer; replaces any coupon.
+  // 3rd-order offers (Pakka Local pays, like a coupon): the customer's 3rd order from that restaurant, when the cart is just one
+  // offer dish: it costs the offer price (Anupama biryani ₹39, 10x shawarma ₹69), plus the normal delivery fee. Once per customer; replaces any coupon.
   const offer = thirdOrderOffer(db, input.customerId, r.id, want);
   let offerCode = null;
-  if (offer.eligible && base + markup > offer.price) { total += discount; discount = base + markup - offer.price; total -= discount; coupon = null; couponError = null; offerCode = OFFER3_CODE;
+  if (offer.eligible && base + markup > offer.price) { total += discount; discount = base + markup - offer.price; total -= discount; coupon = null; couponError = null; offerCode = offer.code;
     commission = base; }      // owner's rule: the offer order's money goes to Pakka Local; the restaurant is paid ₹0 for it
   const perKm = Number(getSetting(db, 'minutes_per_km'));
   // estimate from the restaurant's saved location to this delivery point (road distance when routing measured it)
@@ -335,49 +336,59 @@ export function quote(db, input) {
   const trip = tripInfo(r.pickup_lat != null ? { lat: r.pickup_lat, lng: r.pickup_lng } : null, point, roadM);
   const deliveryMin = trip ? tripMinutes(db, trip) : loc?.distance_km ? Math.round(loc.distance_km * perKm) + 3 : Number(getSetting(db, 'default_delivery_min'));
   return { restaurant: r, lines, dest, locationId: loc?.id ?? null, feeSource: loc ? 'listed' : 'gps', baseDeliveryFee: fee, pricing,
-    distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, deliveryOffer, surge, tax, total, discount, coupon, couponError, offerCode, offerHint: offer.hint, commissionBps: r.commission_bps, commission,
+    distanceM: priced?.distance_m ?? null, band: priced?.band ?? null, routeSource: priced ? (priced.pricing === 'distance' || priced.pricing === 'gps_per_km' ? priced.source : `none:${priced.reason}`) : null, base, markup, delivery, deliveryOffer, surge, tax, total, discount, coupon, couponError, offerCode, offer3: offerCode ? offer : null, offerHint: offer.hint, offerHintPrice: offer.hintPrice ?? null, commissionBps: r.commission_bps, commission,
     restaurantPayout: base - commission, riderPayout, prepMin: realPrep(db, r.id, prep + r.packing_buffer_min), deliveryMin, trip };
 }
-// ---- Anupama 3rd-order offer ----
-// Restaurant, dishes and price can be changed with app_settings keys offer3_restaurant_id / offer3_item_id (one id or a comma
-// list: the customer picks any ONE of them, e.g. chicken or veg) / offer3_price_paise.
-export const OFFER3_CODE = 'ANUPAMA39';
+// ---- 3rd-order offers ----
+// The customer's 3rd order from that restaurant, with only one of the offer dishes in the cart, costs the offer price plus the normal
+// delivery fee; once per customer per offer. Each offer counts only its own restaurant's orders. Admin changes them on the Coupons page;
+// they are kept as app_settings: <key>_restaurant_id, <key>_item_id (one id or a comma list: the customer picks any ONE of them, e.g.
+// chicken or veg), <key>_price_paise and <key>_off ('1' = switched off). The code is saved on the order like a coupon code.
+export const OFFERS3 = [
+  { code: 'ANUPAMA39', key: 'offer3', rid: 1, price: 3900, items: '5,17', name: 'Anupama 3rd-order offer' },
+  { code: 'SHAWARMA69', key: 'offer3b', rid: 12, price: 6900, items: '369,368', name: '10x Shawarma 3rd-order offer' }];      // owner, 19 Dec: chicken with salad, or veg paneer
+export const isOffer3 = (code) => OFFERS3.some((o) => o.code === code);
 const OFFER3_LIVE = ['PLACED', 'RESTAURANT_ACCEPTED', 'ACCEPTED', 'PREPARING', 'READY', 'RIDER_ASSIGNED', 'RIDER_ACCEPTED', 'PICKED_UP', 'DELIVERED', 'ADMIN_INTERVENTION'];
-const offer3Cfg = (db) => {
-  const rid = Number(getSetting(db, 'offer3_restaurant_id') ?? 1), price = Number(getSetting(db, 'offer3_price_paise') ?? 3900);
-  const ids = String(getSetting(db, 'offer3_item_id') ?? '5,17').split(',').map((x) => Number(x.trim())).filter(Number.isInteger);
-  const items = ids.map((id) => db.prepare('SELECT id, name FROM food_items WHERE id=? AND restaurant_id=? AND deleted=0 AND available=1').get(id, rid)).filter(Boolean);
-  return { rid, price, items, label: offer3Label(items.map((i) => i.name)) };
+export const offer3Cfg = (db, o) => {
+  const rid = Number(getSetting(db, `${o.key}_restaurant_id`) ?? o.rid), price = Number(getSetting(db, `${o.key}_price_paise`) ?? o.price), on = getSetting(db, `${o.key}_off`) !== '1';
+  const ids = String(getSetting(db, `${o.key}_item_id`) ?? o.items).split(',').map((x) => Number(x.trim())).filter(Number.isInteger);
+  const items = ids.map((id) => db.prepare(`SELECT f.id, f.name, f.diet, f.image_path, f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise, 0) AS price_paise
+    FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.id=? AND f.restaurant_id=? AND f.deleted=0 AND f.available=1`).get(id, rid)).filter(Boolean);
+  const word = ['biryani', 'shawarma'].find((w) => items.length && items.every((i) => i.name.toLowerCase().includes(w))) || 'dish';      // "your 3rd shawarma"
+  return { code: o.code, name: o.name, rid, price, on, ids, items, word, live: on && price > 0 && items.length > 0, label: offer3Label(items.map((i) => i.name)) };
 };
 // "Chicken Biryani Single" + "Veg Biryani Single" -> "Chicken or Veg Biryani Single"
 const offer3Label = (names) => { if (names.length < 2) return names[0] || '';
   const rest = names.map((n) => n.split(' ').slice(1).join(' '));
   return rest.every((x) => x && x === rest[0]) ? `${names.map((n) => n.split(' ')[0]).join(' or ')} ${rest[0]}` : names.join(' or '); };
-const offer3Progress = (db, customerId, rid) => ({
-  done: db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, rid, OFFER3_CODE),
-  used: !!db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, OFFER3_CODE, ...OFFER3_LIVE) });
+const offer3Progress = (db, customerId, c) => ({
+  done: db.prepare("SELECT COUNT(*) FROM orders WHERE customer_id=? AND restaurant_id=? AND status='DELIVERED' AND COALESCE(coupon_code,'')<>?").pluck().get(customerId, c.rid, c.code),
+  used: !!db.prepare(`SELECT 1 FROM orders WHERE customer_id=? AND coupon_code=? AND status IN (${OFFER3_LIVE.map(() => '?').join(',')})`).get(customerId, c.code, ...OFFER3_LIVE) });
 export function thirdOrderOffer(db, customerId, restaurantId, want) {
-  const c = offer3Cfg(db);
-  if (!customerId || restaurantId !== c.rid || !c.price || !c.items.length) return { eligible: false };
-  const pr = offer3Progress(db, customerId, c.rid); if (pr.done !== 2 || pr.used) return { eligible: false };
+  const c = customerId && OFFERS3.map((o) => offer3Cfg(db, o)).find((x) => x.live && x.rid === restaurantId);
+  if (!c) return { eligible: false };
+  const pr = offer3Progress(db, customerId, c); if (pr.done !== 2 || pr.used) return { eligible: false };
   const one = want && want.size === 1 && [...want.values()][0] === 1 && c.items.some((i) => want.has(i.id));
-  return one ? { eligible: true, price: c.price } : { eligible: false, hint: `Your 3rd order offer: 1 ${c.label} for ₹${c.price / 100} + delivery fee. Keep only 1 ${c.label} in your cart to get it.` };
+  return one ? { eligible: true, price: c.price, code: c.code, name: c.name, word: c.word, label: c.label }
+    : { eligible: false, hintPrice: c.price, hint: `Your 3rd order offer: 1 ${c.label} for ₹${c.price / 100} + delivery fee. Keep only that in your cart to get it.` };
 }
-// What a customer (or a guest, customerId null) is told about the offer: shown to guests and to customers with 0, 1 or 2
+// What a customer (or a guest, customerId null) is told about one offer: shown to guests and to customers with 0, 1 or 2
 // delivered orders from the restaurant; hidden once the offer order is placed (paid) or they are past their 3rd order.
-export function thirdOrderStatus(db, customerId) {
-  const c = offer3Cfg(db), r = db.prepare('SELECT id, name FROM restaurants WHERE id=? AND approved=1 AND admin_visible=1').get(c.rid);
-  if (!c.price || !r || !c.items.length) return { show: false };
+export function thirdOrderStatus(db, customerId, o = OFFERS3[0]) {
+  const c = offer3Cfg(db, o), r = db.prepare('SELECT id, name FROM restaurants WHERE id=? AND approved=1 AND admin_visible=1').get(c.rid);
+  if (!c.live || !r) return { show: false };
   // the card shows the usual price struck out (the dearest of the offer dishes, e.g. Chicken ₹160 / Veg ₹150) and the dish's own photo
-  const px = db.prepare('SELECT f.base_price_paise + COALESCE(f.markup_paise, r.markup_paise, 0) AS p, f.image_path FROM food_items f JOIN restaurants r ON r.id=f.restaurant_id WHERE f.id=?');
-  const info = c.items.map((i) => px.get(i.id)).filter(Boolean), was = Math.max(0, ...info.map((x) => x.p));
-  const base = { show: true, restaurant_id: r.id, restaurant_name: r.name, item_id: c.items[0].id, item_ids: c.items.map((i) => i.id), item_name: c.label, items: c.items, price_paise: c.price,
-    was_paise: was > c.price ? was : null, image_path: info.find((x) => x.image_path)?.image_path || null };
+  const was = Math.max(0, ...c.items.map((x) => x.price_paise));
+  const base = { show: true, code: c.code, word: c.word, restaurant_id: r.id, restaurant_name: r.name, item_id: c.items[0].id, item_ids: c.items.map((i) => i.id), item_name: c.label, items: c.items, price_paise: c.price,
+    was_paise: was > c.price ? was : null, image_path: c.items.find((x) => x.image_path)?.image_path || null };
   if (!customerId) return { ...base, done: 0, left: 2, ready: false, guest: true };
-  const pr = offer3Progress(db, customerId, c.rid);
+  const pr = offer3Progress(db, customerId, c);
   if (pr.used || pr.done > 2) return { show: false };
   return { ...base, done: pr.done, left: 2 - pr.done, ready: pr.done === 2 };
 }
+// every offer this customer can see, the ones ready to use first; 'offer' (the first one only) is for apps opened before the update
+export const thirdOrderOffers = (db, customerId) => { const all = OFFERS3.map((o) => thirdOrderStatus(db, customerId, o));
+  return { offer: all[0], offers: all.filter((x) => x.show).sort((a, b) => b.ready - a.ready) }; };
 // What the rider earns for one delivery: distance from the restaurant to the customer (road when measured, else the straight GPS
 // distance) x the rider rate per km, rounded off to the nearest rupee; never below the optional minimum. Without a rate: fixed pay.
 export const perKmRate = (db) => Number(getSetting(db, 'gps_per_km_paise')) || 1000;      // delivery charge per km (default ₹10)
@@ -530,8 +541,8 @@ export function createOrder(db, customer, input) {
       q.dest.coordSource === 'customer_gps' ? a.accuracy_m : null, q.dest.coordSource === 'customer_gps' ? a.captured_at : null, iso(),
       q.dest.kind, q.dest.locationName, q.dest.coordSource, q.pricing, q.distanceM, q.band, q.routeSource, q.discount, q.coupon?.code ?? q.offerCode ?? null,
       // a copy of the coupon as it was when ordered (kept even if the coupon is later edited or deleted)
-      q.coupon?.id ?? null, q.coupon ? q.coupon.description || null : q.offerCode ? 'Anupama 3rd-order offer' : null,
-      q.coupon ? Coupons.ruleOf(q.coupon) : q.offerCode ? 'Chicken Biryani Single for ₹39 on the 3rd Anupama order' : null,
+      q.coupon?.id ?? null, q.coupon ? q.coupon.description || null : q.offer3 ? q.offer3.name : null,
+      q.coupon ? Coupons.ruleOf(q.coupon) : q.offer3 ? `${q.offer3.label} for ₹${q.offer3.price / 100} on the 3rd ${q.restaurant.name} order` : null,
       q.coupon ? Coupons.scopeOf(db, q.coupon) : q.offerCode ? q.restaurant.name : null).lastInsertRowid;
     if (q.coupon) Coupons.reserve(db, q.coupon.id, id, customer.id, q.discount);
     for (const l of q.lines) db.prepare('INSERT INTO order_items (order_id,food_item_id,name,qty,base_price_paise,customer_price_paise,prep_time_min) VALUES (?,?,?,?,?,?,?)').run(id, l.food_item_id, l.name, l.qty, l.base, l.price, l.prep);

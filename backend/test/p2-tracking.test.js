@@ -68,10 +68,10 @@ test('validation: coordinates, timestamps, ownership and frequency', async () =>
   assert.equal(rec({ ...HYD, recorded_at: 'yesterday-ish' }, t0).code, 'BAD_TIME');
   assert.equal(rec({ ...HYD, recorded_at: t0 - 300_000 }, t0).code, 'OLD_FIX');                     // queued while offline: too old
   assert.equal(rec({ ...HYD, order_id: 999999 }, t0).code, 'NOT_YOUR_ORDER');
-  assert.equal(rec({ lat: 17.39, lng: 78.49, recorded_at: t0 }, t0).ok, true);
+  assert.equal(rec({ lat: 17.387, lng: 78.488, recorded_at: t0 }, t0).ok, true);
   assert.equal(rec({ lat: 17.50, lng: 78.60, recorded_at: t0 - 5000 }, t0 + 4000).ignored, true);   // older than the stored fix: ignored
-  assert.equal(db.prepare('SELECT lat FROM rider_locations WHERE rider_id=?').pluck().get(S.rdId1), 17.39);
-  assert.equal(rec({ lat: 17.391, lng: 78.491 }, t0 + 5000).ok, true);
+  assert.equal(db.prepare('SELECT lat FROM rider_locations WHERE rider_id=?').pluck().get(S.rdId1), 17.387);
+  assert.equal(rec({ lat: 17.3875, lng: 78.4885 }, t0 + 5000).ok, true);
   assert.equal(db.prepare('SELECT COUNT(*) FROM rider_locations').pluck().get(), 1);                // latest only, never a history
   db.prepare("UPDATE riders SET verification_status='suspended' WHERE user_id=?").run(S.rdId1);
   assert.equal(rec(HYD, t0 + 20_000).code, 'NOT_ALLOWED');

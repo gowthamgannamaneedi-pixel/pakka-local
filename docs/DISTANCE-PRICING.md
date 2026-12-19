@@ -50,7 +50,7 @@ Example values used in tests (0–1 ₹10, 1–2 ₹15, 2–3 ₹20, 3–4 ₹25
 | Option | Verdict |
 | --- | --- |
 | Public OSRM demo server | Not used: best-effort, heavy use forbidden, access may be withdrawn ([policy](https://github.com/Project-OSRM/osrm-backend/wiki/API%20Usage%20Policy)). |
-| OpenRouteService free key | Not used: the free plan states commercial use is not allowed ([plans](https://openrouteservice.org/plans/)). |
+| OpenRouteService free key | Not used for prices. Business use is allowed on the free plan ([FAQ](https://account.heigit.org/info/faq-and-contact), read 19 Dec 2026), but sending personal data is not ([terms](https://account.heigit.org/info/tos)). Optional for the tracking line only: see ROUTE-LINE.md. |
 | Google Routes API | Not used (needs billing account; would need your approval). ~10,000 free route-matrix elements/month, then about $5 per 1,000 ([pricing](https://developers.google.com/maps/billing-and-pricing/pricing)). |
 | **Self-hosted OSRM (chosen)** | ₹0 per request. Needs a small Linux VPS; Hostinger shared/Business web hosting runs Node.js apps on demand and stops them when idle ([docs](https://docs.hostinger.com/node.js/overview)), and cannot run a routing engine. |
 

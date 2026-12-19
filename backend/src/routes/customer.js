@@ -7,7 +7,7 @@ import { perKmRate, straightM, quote, createOrder, settlePayment, eligibleRiderC
 import { send, parse, wrap, wrapA } from './util.js';
 import * as Pricing from '../services/distancePricing.js';
 import { addressPoint, placeCheckM, gapToPlace } from '../services/core.js';
-import { serviceArea, thirdOrderStatus, prepFactor, realPrep } from '../services/core.js';
+import { serviceArea, thirdOrderOffers, prepFactor, realPrep } from '../services/core.js';
 import * as Addr from '../services/addresses.js';
 import { logQuestion, feedback as chatFeedback } from '../services/chatbot.js';
 import { customerRefund, submitUpi } from '../services/refunds.js';
@@ -20,7 +20,7 @@ import { providerName } from '../services/routing.js';
 import { availability } from '../services/hours.js';
 import * as Support from '../services/support.js';
 import { deletionBlockers, deleteCustomerAccount } from '../services/accountDeletion.js';
-import { freshness } from '../services/tracking.js';
+import { freshness, WEAK_M } from '../services/tracking.js';
 import { BUSINESS } from './site.js';
 import { currentWeather } from '../services/weather.js';
 import { homeDishes } from '../services/homeDishes.js';
@@ -35,7 +35,7 @@ const cartSchema = z.object({ restaurant_id: z.number().int(), items: z.array(z.
   here: z.object({ lat: z.number().finite().min(-90).max(90), lng: z.number().finite().min(-180).max(180), accuracy_m: z.number().finite().min(0).max(100000), captured_at: z.union([z.string(), z.number()]) }).optional() });   // unknown fields (e.g. a client-sent total) are ignored; prices come from the server
 const qIn = (d, address, route) => ({ restaurantId: d.restaurant_id, items: d.items, address, instructions: d.instructions, route, coupon: d.coupon || null });
 const breakdown = (q) => ({ delivery_type: q.feeSource, delivery_location: q.dest.locationName, delivery_fee_before_offers_paise: q.baseDeliveryFee,
-  delivery_pricing: q.pricing, delivery_distance_km: q.distanceM == null ? null : Math.round(q.distanceM / 10) / 100, delivery_fallback: q.pricing === 'distance_fallback', items_paise: q.base + q.markup, delivery_paise: q.delivery, delivery_offer: q.deliveryOffer, surge_paise: q.surge, tax_paise: q.tax, discount_paise: q.discount, coupon_code: q.coupon?.code ?? q.offerCode ?? null, offer: q.offerCode ? { code: q.offerCode, label: '3rd order offer' } : null, offer_hint: q.offerHint ?? null, coupon_error: q.couponError, total_paise: q.total, prep_min: q.prepMin, delivery_min: q.deliveryMin, trip_km: q.trip?.km ?? null, trip_by_road: q.trip?.byRoad ?? null,
+  delivery_pricing: q.pricing, delivery_distance_km: q.distanceM == null ? null : Math.round(q.distanceM / 10) / 100, delivery_fallback: q.pricing === 'distance_fallback', items_paise: q.base + q.markup, delivery_paise: q.delivery, delivery_offer: q.deliveryOffer, surge_paise: q.surge, tax_paise: q.tax, discount_paise: q.discount, coupon_code: q.coupon?.code ?? q.offerCode ?? null, offer: q.offerCode ? { code: q.offerCode, label: '3rd order offer', word: q.offer3.word } : null, offer_hint: q.offerHint ?? null, offer_hint_price_paise: q.offerHintPrice, coupon_error: q.couponError, total_paise: q.total, prep_min: q.prepMin, delivery_min: q.deliveryMin, trip_km: q.trip?.km ?? null, trip_by_road: q.trip?.byRoad ?? null,
   lines: q.lines.map(l => ({ name: l.name, qty: l.qty, price_paise: l.price })) });
 
 // maintenance mode (admin setting): customers cannot quote or place new orders; tracking, support and the other portals keep working
@@ -45,7 +45,7 @@ export function publicRoutes(db) {
   const r = Router();
   // connection check: answers after s seconds (max 25), to see whether the hosting keeps long requests open
   r.get('/wait', async (req, res) => { const s = Math.min(Math.max(Number(req.query.s) || 0, 0), 25); await new Promise((ok) => setTimeout(ok, s * 1000)); res.json({ waited: s }); });
-  r.get('/offers/third', (req, res) => res.json({ offer: thirdOrderStatus(db, null) }));      // guests: the Anupama 3rd-order offer
+  r.get('/offers/third', (req, res) => res.json(thirdOrderOffers(db, null)));      // guests: the 3rd-order offers (Anupama ₹39, 10x Shawarma ₹69)
   r.get('/config', (req, res) => res.json({ deliveryOffers: { half_above_paise: Number(getSetting(db, 'delivery_half_above_paise')) || null, free_above_paise: Number(getSetting(db, 'delivery_free_above_paise')) || null }, maintenance: maintenance(db), loginChannel: loginChannel(), emailLogin: !!config.emailOtp.enabled, testPayments: config.sandboxPayments, paymentsAvailable: config.sandboxPayments || config.onlinePayments, gateway: config.onlinePayments ? { provider: config.paymentProvider, test: config.gatewayTest } : null, ridersAvailable: eligibleRiderCount(db) > 0, noRiderMessage: NO_RIDER_MSG, business: { name: BUSINESS.name, phone: BUSINESS.phone, email: BUSINESS.email, address: BUSINESS.address || null } }));
   // weather at the service area (cached on the server), only to set the app's look; null when unknown
   r.get('/weather', async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json({ weather: await currentWeather(db).catch(() => null) }); });
@@ -143,7 +143,7 @@ export function customerRoutes(db) {
   // Road distance (only when distance pricing is on): restaurant pickup point -> the address's map point, looked up here on the server.
   // road distance: for distance pricing, and also for the delivery-time estimate whenever a routing service exists
   const routeFor = async (d, a) => { if (!Pricing.getConfig(db).enabled && providerName() === 'none') return undefined; const ap = addressPoint(db, a); if (ap.error) return { distance_m: null, reason: 'invalid_delivery_point' }; return Pricing.routeFor(db, d.restaurant_id, ap.point); };
-  r.get('/offers/third', wrap((req, res) => res.json({ offer: thirdOrderStatus(db, req.user.id) })));
+  r.get('/offers/third', wrap((req, res) => res.json(thirdOrderOffers(db, req.user.id))));
   r.get('/coupons', wrap((req, res) => res.json({ coupons: Coupons.visibleCoupons(db, req.user.id, req.query.restaurant_id ? Number(req.query.restaurant_id) : null) })));
   const inMaint = (res) => { const m = maintenance(db); if (m) res.status(503).json({ error: m.message, code: 'MAINTENANCE' }); return !!m; };
   r.post('/quote', wrapA(async (req, res) => { if (inMaint(res)) return; const d = parse(cartSchema, req, res); if (!d) return; const a = withAddress(d, req, res); if (!a) return; const q = quote(db, { ...qIn(d, a, await routeFor(d, a)), customerId: req.user.id }); q.error ? send(res, q) : res.json(breakdown(q)); }));
@@ -254,7 +254,7 @@ export function customerRoutes(db) {
     out.refund = db.prepare('SELECT status FROM refunds WHERE order_id=?').pluck().get(o.id) || null;
     out.refund_detail = customerRefund(db, o.id);
     // true while the arrival time is being recalculated from the delivery partner's live position
-    out.eta_live = o.status === 'PICKED_UP' && !!o.rider_id && ['live', 'stale'].includes(freshness(db.prepare('SELECT received_at FROM rider_locations WHERE rider_id=?').get(o.rider_id)).state);
+    out.eta_live = o.status === 'PICKED_UP' && !!o.rider_id && ['live', 'stale'].includes(freshness(db.prepare('SELECT received_at FROM rider_locations WHERE rider_id=? AND COALESCE(accuracy_m,0)<=?').get(o.rider_id, WEAK_M)).state);
     out.chat = { open: !!o.rider_id && ['ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status), unread: Chat.unreadFor(db, 'customer', o.id), any: !!db.prepare('SELECT 1 FROM order_messages WHERE order_id=?').get(o.id) };
     out.rating = db.prepare('SELECT stars FROM order_ratings WHERE order_id=?').pluck().get(o.id) || null;
     out.feedback = Feedback.customerFeedback(db, o.id); if (o.status === 'DELIVERED' && !out.feedback) out.feedback_tags = { food: Feedback.FOOD_TAGS, rider: o.rider_id ? Feedback.RIDER_TAGS : [] };
