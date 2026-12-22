@@ -84,6 +84,49 @@ export function adminAct(db, admin, id, action, b = {}) {
   })();
 }
 
+// ---------- Mark refund as paid (owner, 22 Dec) ----------
+// The money was sent by hand (UPI to the customer's number, bank transfer, cash...), even before the customer gave a UPI ID.
+// The admin enters their password twice (routes/admin.js). Allowed while the refund is open (not paid, not given as a coupon,
+// not closed); the transaction reference is optional but, when given, must look right and not be used by another refund.
+export const PAID_METHODS = { upi: 'UPI', bank: 'Bank transfer', cash: 'Cash', other: 'Other' };
+export function quickPaidInvalid(b) {
+  if (!PAID_METHODS[b.method]) return 'Choose how the money was sent.';
+  const ref = String(b.reference || '').trim();
+  if (ref && !/^[A-Za-z0-9-]{6,40}$/.test(ref)) return 'Transaction reference: 6 to 40 letters or numbers (leave it empty for cash).';
+  if (String(b.note || '').trim().length < 5) return 'Write a short note on how it was paid (at least 5 letters).';
+  return null;
+}
+function quickPaidCheck(db, id, b) {
+  const bad = quickPaidInvalid(b); if (bad) return { error: bad, status: 400 };
+  const r = db.prepare('SELECT * FROM refunds WHERE id=?').get(id);
+  if (!r) return { error: 'Refund not found.', status: 404 };
+  if (r.closed_at) return { error: 'This refund was closed because the order was marked delivered.', status: 409 };
+  if (r.coupon_id) return { error: 'A coupon was already given instead of this refund.', status: 409 };
+  if (r.stage === 'completed') return { error: 'This refund is already paid.', status: 409 };
+  const o = db.prepare('SELECT o.order_code, o.status, u.name, u.phone FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(r.order_id);
+  if (!COUPON_OK.includes(o.status)) return { error: 'This order was delivered or is still running: there is nothing to refund.', status: 409 };
+  const ref = String(b.reference || '').trim() || null;
+  if (ref && db.prepare('SELECT 1 FROM refunds WHERE utr=? AND id<>?').get(ref, id)) return { error: 'This transaction reference is already used for another refund.', status: 409 };
+  return { ok: true, r, o, ref, method: b.method, note: String(b.note).trim().slice(0, 300) };
+}
+export function quickPaidPreview(db, id, b) {
+  const c = quickPaidCheck(db, id, b); if (c.error) return c;
+  return { ok: true, preview: { order_code: c.o.order_code, amount_paise: c.r.amount_paise, customer_name: c.o.name, customer_phone: c.o.phone, upi_id: c.r.upi_id || null,
+    stage: c.r.stage, method: PAID_METHODS[c.method], reference: c.ref } };
+}
+export function quickPaid(db, admin, id, b) {
+  return db.transaction(() => {
+    const c = quickPaidCheck(db, id, b); if (c.error) return c;
+    const now = iso(), how = PAID_METHODS[c.method] + (c.ref ? ` · ref ${c.ref}` : '');
+    db.prepare("UPDATE refunds SET stage='completed', status='REFUND_COMPLETED', utr=?, processed_at=?, admin_note=?, reviewed_by=?, updated_at=? WHERE id=? AND stage<>'completed' AND coupon_id IS NULL AND closed_at IS NULL")
+      .run(c.ref, now, `Paid by hand (${how}): ${c.note}`, admin.id, now, id);
+    event(db, id, 'completed', admin.id, `Marked paid by hand${c.r.upi_id ? '' : ' (no UPI ID from the customer)'}: ${how}. ${c.note}`);
+    logEvent(db, c.r.order_id, 'REFUND_COMPLETED', { id: admin.id, role: 'admin' }, { utr: c.ref, method: c.method, by_hand: true });
+    tellCustomer(db, c.r, 'completed', `Your refund of ₹${(c.r.amount_paise / 100).toFixed(2).replace(/\.00$/, '')} for ${c.o.order_code} was sent (${PAID_METHODS[c.method]}${c.ref ? `, reference ${c.ref}` : ''}).`);
+    return { ok: true, reference: c.ref };
+  })();
+}
+
 export const suggestedCode = (orderCode) => 'BACK' + String(orderCode).slice(-6).toUpperCase();
 // The customer's own coupons (made only for their number), newest first: to link one already given by hand.
 export function customerCoupons(db, refundId) {

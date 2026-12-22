@@ -397,34 +397,44 @@ export function adminRoutes(db) {
   r.delete('/expenses/:id', (req, res) => { const c = db.prepare('DELETE FROM operating_expenses WHERE id=?').run(req.params.id).changes; if (c) audit(db, req, 'expense.delete', 'expense', req.params.id); c ? res.json({ ok: true }) : res.status(404).json({ error: 'Expense not found.' }); });
 
   // admin intervention on orders
-  // Mark as delivered: the admin's password twice, in two separate requests (owner, 22 Dec). Step 1 checks the password and
-  // returns what will happen plus a one-time ticket (5 minutes, this admin and this order only); step 2 checks the password
-  // again with that ticket and marks it. 5 wrong passwords on these steps in 15 minutes lock them for that admin.
-  const MD_TTL = 5 * 60_000, mdTickets = new Map();
-  const mdLock = (req, res, next) => {
-    const n = db.prepare("SELECT COUNT(*) FROM audit_logs WHERE actor_user_id=? AND action='auth.reauth_failed' AND metadata LIKE '%/mark-delivered%' AND created_at>=?").pluck().get(req.user.id, new Date(Date.now() - 15 * 60_000).toISOString());
-    if (n >= 5) return res.status(429).json({ error: 'Too many wrong passwords. Try again in 15 minutes.', code: 'REAUTH_LOCKED' });
-    next();
+  // Rare money actions need the admin's password twice, in two separate requests (owner, 22 Dec): "Mark as delivered" on an
+  // order and "Mark refund as paid" without the customer's UPI ID. Step 1 checks the password and returns what will happen
+  // plus a one-time ticket (5 minutes, this admin, this action and this order or refund only); step 2 checks the password
+  // again with that ticket and does it. 5 wrong passwords on one action in 15 minutes lock that action for that admin.
+  const TWO_TTL = 5 * 60_000, twoTickets = new Map();
+  const twoStep = (base, part, { invalid, preview, act, target, done }) => {
+    const lock = (req, res, next) => {
+      const n = db.prepare("SELECT COUNT(*) FROM audit_logs WHERE actor_user_id=? AND action='auth.reauth_failed' AND metadata LIKE ? AND created_at>=?").pluck().get(req.user.id, `%/${part}%`, new Date(Date.now() - 15 * 60_000).toISOString());
+      if (n >= 5) return res.status(429).json({ error: 'Too many wrong passwords. Try again in 15 minutes.', code: 'REAUTH_LOCKED' });
+      next();
+    };
+    r.post(`${base}/${part}/check`, lock, fresh, wrap((req, res) => {
+      const id = Number(req.params.id), bad = invalid(req); if (bad) return res.status(400).json({ error: bad });
+      const out = preview(id, req); if (out.error) return send(res, out);
+      for (const [k, t] of twoTickets) if (t.exp < Date.now() || (t.admin === req.user.id && t.part === part && t.id === id)) twoTickets.delete(k);
+      const ticket = crypto.randomBytes(24).toString('base64url'); twoTickets.set(ticket, { admin: req.user.id, part, id, exp: Date.now() + TWO_TTL });
+      audit(db, req, `${done}_check`, target, id, { reason: String(req.body?.reason || req.body?.note || '').trim() });
+      res.json({ ok: true, ticket, expires_in_sec: TWO_TTL / 1000, preview: out.preview });
+    }));
+    r.post(`${base}/${part}`, lock, fresh, wrap((req, res) => {
+      const id = Number(req.params.id), key = String(req.body?.ticket || ''), t = twoTickets.get(key);
+      if (!t || t.admin !== req.user.id || t.part !== part || t.id !== id || t.exp < Date.now()) { if (t && t.exp < Date.now()) twoTickets.delete(key);
+        return res.status(403).json({ error: 'Enter your password for step 1 again (the first check is missing or older than 5 minutes).', code: 'STEP1_REQUIRED' }); }
+      twoTickets.delete(key);      // used once, whatever the result
+      const out = act(id, req);
+      if (out.ok) audit(db, req, done, target, id, out.audit);
+      send(res, out);
+    }));
   };
-  const mdReason = (req) => String(req.body?.reason || '').trim();
-  r.post('/orders/:id(\\d+)/mark-delivered/check', mdLock, fresh, wrap((req, res) => {
-    const id = Number(req.params.id);
-    if (mdReason(req).length < 5) return res.status(400).json({ error: 'Write why this order is being marked delivered (at least 5 letters).' });
-    const out = markDeliveredPreview(db, id); if (out.error) return send(res, out);
-    for (const [k, t] of mdTickets) if (t.exp < Date.now() || (t.admin === req.user.id && t.order === id)) mdTickets.delete(k);
-    const ticket = crypto.randomBytes(24).toString('base64url'); mdTickets.set(ticket, { admin: req.user.id, order: id, exp: Date.now() + MD_TTL });
-    audit(db, req, 'order.mark_delivered_check', 'order', id, { reason: mdReason(req) });
-    res.json({ ok: true, ticket, expires_in_sec: MD_TTL / 1000, preview: out.preview });
-  }));
-  r.post('/orders/:id(\\d+)/mark-delivered', mdLock, fresh, wrap((req, res) => {
-    const id = Number(req.params.id), key = String(req.body?.ticket || ''), t = mdTickets.get(key);
-    if (!t || t.admin !== req.user.id || t.order !== id || t.exp < Date.now()) { if (t && t.exp < Date.now()) mdTickets.delete(key);
-      return res.status(403).json({ error: 'Enter your password for step 1 again (the first check is missing or older than 5 minutes).', code: 'STEP1_REQUIRED' }); }
-    mdTickets.delete(key);      // used once, whatever the result
-    const out = adminMarkDelivered(db, req.user, id, req.body?.reason);
-    if (out.ok) audit(db, req, 'order.mark_delivered', 'order', id, { reason: mdReason(req), refund_closed_paise: out.refund_closed_paise });
-    send(res, out);
-  }));
+  // Mark as delivered (order page): running orders, or cancelled ones whose refund is not paid (that refund is then closed)
+  twoStep('/orders/:id(\\d+)', 'mark-delivered', {
+    invalid: (req) => (String(req.body?.reason || '').trim().length < 5 ? 'Write why this order is being marked delivered (at least 5 letters).' : null),
+    preview: (id) => markDeliveredPreview(db, id), target: 'order', done: 'order.mark_delivered',
+    act: (id, req) => { const out = adminMarkDelivered(db, req.user, id, req.body?.reason); return out.ok ? { ...out, audit: { reason: String(req.body?.reason || '').trim(), refund_closed_paise: out.refund_closed_paise } } : out; } });
+  // Mark refund as paid (Refunds page and order page): money sent by hand, even before the customer gave a UPI ID
+  twoStep('/refunds/:id(\\d+)', 'mark-paid', {
+    invalid: (req) => Refunds.quickPaidInvalid(req.body || {}), preview: (id, req) => Refunds.quickPaidPreview(db, id, req.body || {}), target: 'refund', done: 'refund.mark_paid',
+    act: (id, req) => { const out = Refunds.quickPaid(db, req.user, id, req.body || {}); return out.ok ? { ...out, audit: { method: req.body?.method, reference: out.reference, note: String(req.body?.note || '').trim() } } : out; } });
   r.post('/orders/:id/cancel', fresh, wrap((req, res) => { const out = adminCancel(db, req.user, Number(req.params.id), req.body?.reason); if (!out.error) audit(db, req, 'order.cancel', 'order', req.params.id, { reason: req.body?.reason }); send(res, out); }));
   // PhonePe: are the keys in the settings accepted by PhonePe? (no key is ever shown)
   // Delivery partners online right now: who, how to reach them, vehicle, last seen, inside the delivery area or not,
