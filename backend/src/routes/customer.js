@@ -251,7 +251,7 @@ export function customerRoutes(db) {
     const pay = db.prepare('SELECT status, created_at AS pay_at FROM payments WHERE order_id=?').get(o.id);
     out.payment = pay?.status;
     if (o.status === 'PAYMENT_PENDING' && pay?.status === 'PENDING') { const w = payWindow(pay); out.pay_expires_at = w.expires_at; out.pay_left_sec = w.left_sec; }   // the pay page counts down
-    out.refund = db.prepare('SELECT status FROM refunds WHERE order_id=?').pluck().get(o.id) || null;
+    out.refund = db.prepare('SELECT status FROM refunds WHERE order_id=? AND closed_at IS NULL').pluck().get(o.id) || null;
     out.refund_detail = customerRefund(db, o.id);
     // true while the arrival time is being recalculated from the delivery partner's live position
     out.eta_live = o.status === 'PICKED_UP' && !!o.rider_id && ['live', 'stale'].includes(freshness(db.prepare('SELECT received_at FROM rider_locations WHERE rider_id=? AND COALESCE(accuracy_m,0)<=?').get(o.rider_id, WEAK_M)).state);

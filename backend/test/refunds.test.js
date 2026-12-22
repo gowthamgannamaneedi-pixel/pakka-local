@@ -97,10 +97,10 @@ test('coupon only for restaurant-rejected orders; code is filled in (or chosen);
   const mine = (await W.call('GET', `/api/admin/refunds/${id5}/coupons`, null, W.admin)).body.coupons;
   assert.ok(mine.some((c) => c.code === 'SORRY55'));
   assert.equal((await W.call('GET', '/api/admin/overview', null, W.admin)).body.money.refunds_paise || 0, before, 'a coupon is not refunded money');
-  // cancelled by admin (not rejected by the restaurant): refund only
+  // cancelled by admin (not rejected by the restaurant): a coupon can be given too (owner, 22 Dec); a delivered order never
   const o6 = await W.paidOrder();
   W.db.prepare("UPDATE orders SET status='CANCELLED' WHERE id=?").run(o6.id);
   const pid = W.db.prepare('SELECT id FROM payments WHERE order_id=?').pluck().get(o6.id);
   const id6 = W.db.prepare("INSERT INTO refunds (order_id,payment_id,merchant_refund_id,amount_paise,reason) VALUES (?,?,?,?,'Cancelled by admin')").run(o6.id, pid, 'MR-T6', o6.total_paise).lastInsertRowid;
-  assert.equal((await W.call('POST', `/api/admin/refunds/${id6}/coupon`, {}, W.admin)).status, 409);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${id6}/coupon`, {}, W.admin)).status, 200);
 });

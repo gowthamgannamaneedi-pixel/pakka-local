@@ -5,6 +5,9 @@
 //         or when it is settled with a coupon for the customer instead (then the payment we kept counts as platform revenue).
 import { iso, notify, logEvent } from './core.js';
 
+// Orders whose money can be settled with a coupon: never delivered (restaurant rejected, cancelled automatically or by admin,
+// or a payment that arrived after the order had expired). A refund exists only for these, but the rule is checked again here.
+export const COUPON_OK = ['REJECTED', 'CANCELLED', 'EXPIRED', 'PAYMENT_FAILED'];
 export const UPI_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,63}$/;
 const STAGE_TEXT = { awaiting_details: 'Add your UPI ID to receive the refund', requested: 'Refund requested, waiting for review', approved: 'Refund approved, payment in progress',
   completed: 'Refund paid', rejected: 'Refund request rejected', failed: 'Refund payment failed' };
@@ -16,7 +19,7 @@ const tellCustomer = (db, r, stage, body) => {
 
 // What the customer sees for their own order (UPI shown back only to its owner).
 export function customerRefund(db, orderId) {
-  const r = db.prepare('SELECT * FROM refunds WHERE order_id=?').get(orderId); if (!r) return null;
+  const r = db.prepare('SELECT * FROM refunds WHERE order_id=? AND closed_at IS NULL').get(orderId); if (!r) return null;      // closed: the order was delivered
   const cp = r.coupon_id ? db.prepare('SELECT code FROM coupons WHERE id=?').pluck().get(r.coupon_id) : null;
   return { id: r.id, amount_paise: r.amount_paise, stage: r.stage, stage_text: cp ? 'Given as a coupon' : STAGE_TEXT[r.stage], coupon_code: cp, upi_id: r.upi_id, upi_name: r.upi_name, reference: r.stage === 'completed' ? r.utr : null,
     note: ['rejected', 'failed'].includes(r.stage) ? r.admin_note : null, can_edit: !cp && ['awaiting_details', 'requested', 'failed'].includes(r.stage), updated_at: r.updated_at,
@@ -29,7 +32,7 @@ export function submitUpi(db, customerId, orderCode, b) {
   const upi = String(b.upi_id || '').trim(), name = String(b.upi_name || '').trim().slice(0, 80);
   if (!UPI_RE.test(upi)) return { error: 'Enter a valid UPI ID, for example name@okaxis.', status: 400 };
   return db.transaction(() => {
-    const r = db.prepare('SELECT * FROM refunds WHERE order_id=?').get(o.id);
+    const r = db.prepare('SELECT * FROM refunds WHERE order_id=? AND closed_at IS NULL').get(o.id);
     if (!r) return { error: 'There is no refund for this order.', status: 404 };
     if (!['awaiting_details', 'requested', 'failed'].includes(r.stage)) return { error: 'This refund is already being processed.', status: 409 };
     const first = r.stage !== 'requested';
@@ -41,7 +44,7 @@ export function submitUpi(db, customerId, orderCode, b) {
 
 export function adminList(db, stage) {
   const where = stage ? 'WHERE f.stage=?' : '';
-  return db.prepare(`SELECT f.id, f.amount_paise, f.stage, f.reason, f.upi_id, f.upi_name, f.upi_submitted_at, f.utr, f.admin_note, f.processed_at, f.created_at, f.updated_at, f.status, (SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code,
+  return db.prepare(`SELECT f.id, f.amount_paise, f.stage, f.reason, f.upi_id, f.upi_name, f.upi_submitted_at, f.utr, f.admin_note, f.processed_at, f.created_at, f.updated_at, f.status, f.closed_at, (SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code,
       o.order_code, o.status AS order_status, o.rejection_reason, u.name AS customer_name, u.phone AS customer_phone, r.name AS restaurant
     FROM refunds f JOIN orders o ON o.id=f.order_id JOIN users u ON u.id=o.customer_id JOIN restaurants r ON r.id=o.restaurant_id ${where}
     ORDER BY CASE f.stage WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 WHEN 'failed' THEN 2 WHEN 'awaiting_details' THEN 3 ELSE 4 END, f.id DESC LIMIT 200`).all(...(stage ? [stage] : []))
@@ -53,6 +56,7 @@ export function adminAct(db, admin, id, action, b = {}) {
   return db.transaction(() => {
     const r = db.prepare('SELECT * FROM refunds WHERE id=?').get(id);
     if (!r) return { error: 'Refund not found.', status: 404 };
+    if (r.closed_at) return { error: 'This refund was closed because the order was marked delivered.', status: 409 };
     const note = String(b.note || '').trim().slice(0, 300), now = iso();
     const to = (stage, extra = '', args = []) => db.prepare(`UPDATE refunds SET stage=?, admin_note=?, reviewed_by=?, updated_at=?${extra} WHERE id=?`).run(stage, note || null, admin.id, now, ...args, id);
     if (action === 'approve') {
@@ -96,7 +100,7 @@ function toCoupon(db, admin, r, b, note, now) {
   if (r.coupon_id) return { error: 'This refund is already settled with a coupon.', status: 409 };
   if (r.stage === 'completed' || r.stage === 'approved') return { error: r.stage === 'completed' ? 'This refund is already paid.' : 'This refund is approved for payment. Mark it failed first if you want to give a coupon instead.', status: 409 };
   const o = db.prepare('SELECT o.id, o.order_code, o.status, o.customer_id, u.phone FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(r.order_id);
-  if (o.status !== 'REJECTED') return { error: 'A coupon can be given only when the restaurant rejected the order. Refund this one.', status: 409 };
+  if (!COUPON_OK.includes(o.status)) return { error: 'A coupon can be given only for an order that was not delivered (rejected or cancelled). Refund this one.', status: 409 };
   let c;
   if (b.code) {
     c = db.prepare('SELECT id, code FROM coupons WHERE code=? AND deleted_at IS NULL').get(String(b.code).trim());

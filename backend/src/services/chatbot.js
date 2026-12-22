@@ -87,7 +87,7 @@ export async function draftReply(db, admin, ticketId) {
   const L = [`Ticket topic: ${t.topic}`];
   const o = t.order_code ? db.prepare('SELECT o.id, o.order_code, o.status, o.total_paise, o.created_at, o.eta_at, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.order_code=?').get(t.order_code) : null;
   if (o) { const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}x ${i.name}`).join(', ');
-    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? AND closed_at IS NULL ORDER BY id DESC LIMIT 1').get(o.id);
     const ev = db.prepare("SELECT event_type, created_at FROM order_events WHERE order_id=? AND event_type NOT LIKE 'RIDER_LOC%' ORDER BY id").all(o.id).slice(-8).map((x) => `${x.event_type} ${x.created_at.slice(11, 16)} UTC`).join(', ');
     L.push(`Order ${o.order_code}: ${o.restaurant}; ${items}; total ${rs(o.total_paise)}; status ${o.status}${rf ? `; refund ${rs(rf.amount_paise)} ${rf.status}` : '; no refund'}${ev ? `; events: ${ev}` : ''}`); }
   const thread = msgs.map((m) => `${m.sender_role === 'admin' ? 'Team' : 'Customer'}: ${m.body.slice(0, 400)}`).join('\n');
@@ -96,7 +96,7 @@ export async function draftReply(db, admin, ticketId) {
   // no AI (off, limit, failed check): the built-in assistant's answer to the customer's last message, as a starting point
   // (a chat answer that sends the customer to "Not solved" or the team does not fit here: they are already talking to the team)
   const base = lastCust ? assistant(db, { id: t.customer_id }, lastCust) : null, fits = base && !base.fallback && !/not solved|connect you|our team|talk to|tap “/i.test(base.reply);
-  const rf = o ? db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id) : null, oc = o ? ` ${o.order_code}` : '';
+  const rf = o ? db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? AND closed_at IS NULL ORDER BY id DESC LIMIT 1').get(o.id) : null, oc = o ? ` ${o.order_code}` : '';
   const byTopic = { 'Order issue': `We’re sorry about the problem with your order${oc}. We are checking it with ${o ? o.restaurant : 'the restaurant'} now and will get back to you shortly with what we can do.`,
     'Payment or refund': rf ? `The refund of ${rs(rf.amount_paise)} for your order${oc} is ${String(rf.status).toLowerCase().replace(/_/g, ' ')}. Refunds reach the same payment method within 5–7 working days.` : `We are checking the payment${oc ? ` for order${oc}` : ''} and will update you shortly.`,
     Delivery: `We are checking the delivery of your order${oc} with our delivery partner and will update you shortly.` };

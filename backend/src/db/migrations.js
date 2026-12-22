@@ -1021,5 +1021,12 @@ CREATE INDEX idx_assistant_log_created ON assistant_log(created_at);`
     id: 'p73_001_place_check',
     sql: `ALTER TABLE orders ADD COLUMN dest_here_m REAL;
 ALTER TABLE orders ADD COLUMN dest_here_acc_m REAL;`
+  },
+  {
+    // Admin "Mark as delivered" (owner, 22 Dec): an order delivered offline may already have been cancelled with a refund
+    // started. Marking it delivered closes that refund (kept, never deleted): closed_at is set, and money pages and the
+    // customer no longer count or show it as a refund.
+    id: 'p79_001_refund_closed',
+    sql: `ALTER TABLE refunds ADD COLUMN closed_at TEXT;`
   }
 ];

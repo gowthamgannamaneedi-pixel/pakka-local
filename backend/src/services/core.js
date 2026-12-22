@@ -114,6 +114,7 @@ export const adminNews = (db, key, title, body, link, orderId = null) => {
 const FEED = {
   // only what needs attention (owner, 17 Dec): routine steps (accepted, ready, picked up, delivered) are not sent
   AUTO_CANCELLED: (x, m) => [`Cancelled · ${x.code}`, `${m?.reason === 'restaurant_timeout' ? `${x.rest} did not answer` : 'No delivery partner took it'}, so it was cancelled automatically. Refund of ${x.amt} started.`],
+  ADMIN_MARKED_DELIVERED: (x, m) => [`Marked delivered by an admin · ${x.code}`, `${x.rest}, ${x.amt}.${m?.was === 'CANCELLED' ? ' It had been cancelled; the refund was closed.' : ''}${m?.reason ? ` Reason: ${String(m.reason).slice(0, 120)}` : ''}`],
   ADMIN_CANCELLED: (x, m) => [`Cancelled by an admin · ${x.code}`, `${x.rest}, ${x.amt}.${m?.reason ? ` Reason: ${String(m.reason).slice(0, 120)}` : ''}`],
   PAYMENT_FAILED: (x) => [`Payment failed · ${x.code}`, `${x.amt} at ${x.rest} did not go through.`],
   REFUND_REQUESTED: (x) => [`Refund started · ${x.code}`, `${x.amt} for the order from ${x.rest}.`],
@@ -910,6 +911,63 @@ export function adminCancel(db, admin, orderId, reason) {
     for (const u of db.prepare('SELECT user_id FROM restaurant_users WHERE restaurant_id=?').pluck().all(o.restaurant_id)) notify(db, u, 'transactional', 'Order cancelled', `${o.order_code} was cancelled by Pakka Local.`, `/restaurant/#/order/${o.id}`, o.id, `cx:${o.id}:${u}`);
     if (o.rider_id) notify(db, o.rider_id, 'transactional', 'Delivery cancelled', `${o.order_code} was cancelled. No action needed.`, '/rider/#/jobs', o.id, `cx:${o.id}:${o.rider_id}`);
     return { ok: true };
+  })();
+}
+// ---------- admin: mark as delivered (rare: the food reached the customer but the app could not record it, e.g. delivered offline) ----------
+// Owner, 22 Dec: for running orders, and for cancelled orders whose refund is not yet paid or given as a coupon (the refund
+// is then closed). The restaurant is paid as for any delivery; the whole delivery fee stays with Pakka Local (no partner
+// earning). The admin enters their password twice (two separate requests, checked on the server; see routes/admin.js).
+export const MARK_RUNNING = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'];
+const MARK_REFUND_OPEN = ['awaiting_details', 'requested', 'failed', 'rejected'];
+function markCheck(db, o) {
+  if (!o) return { error: 'Order not found.', status: 404 };
+  if (o.status === 'DELIVERED') return { error: 'This order is already delivered.', status: 409 };
+  if (!MARK_RUNNING.includes(o.status) && o.status !== 'CANCELLED') return { error: 'Only a running or cancelled order can be marked as delivered.', status: 409 };
+  if (!db.prepare("SELECT 1 FROM payments WHERE order_id=? AND status='SUCCESS'").get(o.id)) return { error: 'This order was never paid.', status: 409 };
+  const f = db.prepare('SELECT * FROM refunds WHERE order_id=?').get(o.id);
+  if (f && !f.closed_at) {
+    if (f.coupon_id) return { error: 'A coupon was already given instead of the refund for this order.', status: 409 };
+    if (f.stage === 'completed' || f.utr) return { error: 'The refund for this order is already paid.', status: 409 };
+    if (f.stage === 'approved') return { error: 'The refund is approved for payment. Mark the refund payment failed first.', status: 409 };
+    if (!MARK_REFUND_OPEN.includes(f.stage)) return { error: 'The refund for this order is being processed.', status: 409 };
+  }
+  return { ok: true, refund: f && !f.closed_at ? f : null };
+}
+// What will happen (shown to the admin between the two passwords); changes nothing.
+export function markDeliveredPreview(db, orderId) {
+  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(orderId), c = markCheck(db, o);
+  if (c.error) return c;
+  const rider = o.rider_id ? db.prepare('SELECT name FROM users WHERE id=?').pluck().get(o.rider_id) : null;
+  return { ok: true, preview: { order_code: o.order_code, was: o.status, total_paise: o.total_paise, restaurant_payout_paise: o.restaurant_payout_paise,
+    delivery_fee_kept_paise: o.delivery_paise, rider_name: rider, refund_closed_paise: c.refund ? c.refund.amount_paise : 0 } };
+}
+export function adminMarkDelivered(db, admin, orderId, reason) {
+  reason = String(reason || '').trim().slice(0, 300);
+  if (reason.length < 5) return { error: 'Write why this order is being marked delivered (at least 5 letters).', status: 400 };
+  return db.transaction(() => {
+    const o = db.prepare('SELECT * FROM orders WHERE id=?').get(orderId), c = markCheck(db, o);
+    if (c.error) return c;
+    const now = iso(), fee = o.rider_payout_paise;
+    if (!move(db, orderId, [o.status], 'DELIVERED', ', rider_payout_paise=0, rejection_reason=NULL')) return { error: 'Order state changed.', status: 409 };
+    const L = (type, id, kind, amt) => amt && db.prepare('INSERT INTO platform_transactions (account_type,account_id,kind,amount_paise,order_id) VALUES (?,?,?,?,?)').run(type, id, kind, amt, orderId);
+    L('restaurant', o.restaurant_id, 'restaurant_payout', o.restaurant_payout_paise);
+    L('platform', 0, 'markup', o.markup_paise); L('platform', 0, 'commission', o.commission_paise);
+    L('platform', 0, 'delivery_margin', o.delivery_paise); L('platform', 0, 'surge', o.surge_paise); L('platform', 0, 'tax_liability', o.tax_paise);
+    L('platform', 0, 'coupon', -(o.discount_paise || 0));
+    db.prepare('INSERT INTO restaurant_commissions (order_id,restaurant_id,base_paise,commission_bps,commission_paise,payout_paise) VALUES (?,?,?,?,?,?)').run(orderId, o.restaurant_id, o.items_base_paise, o.commission_bps, o.commission_paise, o.restaurant_payout_paise);
+    if (c.refund) {
+      db.prepare("UPDATE refunds SET stage='rejected', status='REFUND_FAILED', closed_at=?, admin_note=?, reviewed_by=?, updated_at=? WHERE id=?").run(now, `Order marked delivered: ${reason}`, admin.id, now, c.refund.id);
+      db.prepare("INSERT INTO refund_events (refund_id,stage,actor_user_id,note) VALUES (?,'rejected',?,?)").run(c.refund.id, admin.id, `Closed: order marked delivered (${reason})`);
+    }
+    logEvent(db, orderId, 'ADMIN_INTERVENTION', admin, { action: 'mark_delivered', reason });
+    logEvent(db, orderId, 'ADMIN_MARKED_DELIVERED', admin, { reason, was: o.status, rider_id: o.rider_id || null, rider_fee_kept_paise: fee, refund_closed_paise: c.refund ? c.refund.amount_paise : 0 });
+    logEvent(db, orderId, 'DELIVERED', admin);
+    statusNote(db, o, 'DELIVERED', 'Delivered', `${o.order_code} was delivered. Enjoy!`);
+    if (c.refund) notify(db, o.customer_id, 'transactional', 'Order delivered', `${o.order_code} reached you, so it is marked delivered and the refund is closed. Questions? Write to us from the order page.`, `/user/orders/${o.order_code}`, o.id, `md:${o.id}:refund`, 'refund');
+    for (const u of db.prepare('SELECT user_id FROM restaurant_users WHERE restaurant_id=?').pluck().all(o.restaurant_id))
+      notify(db, u, 'transactional', 'Order delivered', `${o.order_code} was marked delivered by Pakka Local.`, '/restaurant/#/past', o.id, `md:${o.id}:${u}`, 'restaurant_update');
+    if (o.rider_id) notify(db, o.rider_id, 'transactional', 'Order closed', `${o.order_code} was marked delivered by Pakka Local. No action needed.`, '/rider/#/jobs', o.id, `md:${o.id}:${o.rider_id}`);
+    return { ok: true, refund_closed_paise: c.refund ? c.refund.amount_paise : 0 };
   })();
 }
 export function adminUnassign(db, admin, orderId, note) {

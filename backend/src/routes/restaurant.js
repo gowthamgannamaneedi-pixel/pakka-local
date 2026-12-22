@@ -147,7 +147,7 @@ export function restaurantRoutes(db) {
     // the delivery partner coming for this order: name and vehicle number to recognise them; phone only while the order is active
     rider: o.rider_id ? (({ name, phone, vehicle }) => ({ name, vehicle, phone: ['ACCEPTED', 'PREPARING', 'READY'].includes(o.status) ? phone : undefined }))(
       db.prepare('SELECT u.name, u.phone, r.vehicle_reg_no AS vehicle FROM users u LEFT JOIN riders r ON r.user_id=u.id WHERE u.id=?').get(o.rider_id) || {}) : null,
-    refund: db.prepare('SELECT status FROM refunds WHERE order_id=?').pluck().get(o.id) || null });
+    refund: db.prepare('SELECT status FROM refunds WHERE order_id=? AND closed_at IS NULL').pluck().get(o.id) || null });
   // New (paid, not yet accepted) orders for the Pakka Local Restaurant app's ringer. ?wait=N&key=K holds the request up to
   // N seconds (max 25) until the list differs from K, so a new order rings on the phone within about a second.
   const pendingFor = (rid) => { const list = db.prepare("SELECT id, order_code, restaurant_payout_paise FROM orders WHERE restaurant_id=? AND status='PLACED' ORDER BY id").all(rid)

@@ -110,7 +110,7 @@ export function orderHelp(db, user, ref, now = Date.now()) {
   if (!o) return { error: 'Order not found.', status: 404 };
   const items = db.prepare('SELECT id, qty, name FROM order_items WHERE order_id=? ORDER BY id').all(o.id);
   const p = db.prepare('SELECT status, amount_paise, updated_at FROM payments WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
-  const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+  const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? AND closed_at IS NULL ORDER BY id DESC LIMIT 1').get(o.id);
   const deliveredAt = db.prepare("SELECT created_at FROM order_events WHERE order_id=? AND event_type='DELIVERED' ORDER BY id DESC LIMIT 1").pluck().get(o.id) || null;
   const inProgress = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status);
   let trip = null;
@@ -299,7 +299,7 @@ export function assistant(db, user, raw) {
   if (code) {
     const o = db.prepare('SELECT o.*, r.name AS restaurant FROM orders o JOIN restaurants r ON r.id=o.restaurant_id WHERE o.order_code=? AND o.customer_id=?').get(code.toUpperCase(), user.id);
     if (!o) return { reply: `I can’t find order ${code.toUpperCase()} on your account. Check the code in My orders.`, actions: [{ label: 'My orders', path: '/orders' }] };
-    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? AND closed_at IS NULL ORDER BY id DESC LIMIT 1').get(o.id);
     const done = !['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status);
     return { reply: done ? `Order ${o.order_code} from ${o.restaurant} (${rs(o.total_paise)}) is ${STATUS[o.status] || o.status.toLowerCase()}.${rf ? ` Its refund of ${rs(rf.amount_paise)} is ${String(rf.status).toLowerCase().replace(/_/g, ' ')}.` : ''}` : orderLine(o),
       actions: [{ label: done ? 'Open order' : 'Track live on the map', path: `/orders/${o.order_code}` }], order: o.order_code };
@@ -434,7 +434,7 @@ function factsFor(db, user, raw) {
     WHERE o.customer_id=? AND o.status NOT IN ('EXPIRED') ORDER BY o.id DESC LIMIT 3`).all(user.id);
   if (!orders.length) L.push('Customer orders: none yet.');
   for (const o of orders) { const items = db.prepare('SELECT qty, name FROM order_items WHERE order_id=?').all(o.id).map((i) => `${i.qty}x ${i.name}`).join(', ');
-    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? ORDER BY id DESC LIMIT 1').get(o.id);
+    const rf = db.prepare('SELECT status, amount_paise FROM refunds WHERE order_id=? AND closed_at IS NULL ORDER BY id DESC LIMIT 1').get(o.id);
     L.push(`Order ${o.order_code}: ${o.restaurant}; ${items}; total ${rs(o.total_paise)}; status: ${STATUS[o.status] || o.status}; placed ${t12(o.created_at)}${o.eta_at && !FINISHED.includes(o.status) ? `; expected around ${t12(o.eta_at)}` : ''}${rf ? `; refund ${rs(rf.amount_paise)} ${String(rf.status).toLowerCase().replace(/_/g, ' ')}` : ''}`); }
   const rests = db.prepare('SELECT id, name, cuisine FROM restaurants WHERE approved=1 AND admin_visible=1 ORDER BY name').all();
   { const ar = serviceArea(db); L.push(ar ? `Delivery area: within ${ar.km} km of ${ar.name}, Hyderabad.` : 'Delivery area: set in the cart (the cart says if an address is outside it).'); }
@@ -483,7 +483,7 @@ function ruleAnswer(db, user, raw) {
   }
   if (has(q, ' twice', ' double', ' two times', ' 2 times', ' deducted', ' debited', ' paid but', ' payment fail', ' payment pending', ' pending payment', ' failed', ' amount cut', ' paisa cut', ' money cut')) return { reply: `Sorry for the trouble. If money left your account but the order shows “Payment failed” or was not placed, the bank returns it automatically, usually within 5–7 working days. If you were charged twice, or it hasn’t come back by then, tap “Not solved” and share the UPI transaction ID, or email ${CARE}.`, actions: [{ label: 'My orders', path: '/orders' }], handoff: 'Payment' };
   if (has(q, ' refund', ' money back', ' charged', ' wapas', ' return money', ' paise wapas')) {
-    const r = db.prepare("SELECT o.order_code, rf.status, rf.amount_paise FROM refunds rf JOIN orders o ON o.id=rf.order_id WHERE o.customer_id=? ORDER BY rf.id DESC LIMIT 1").get(user.id);
+    const r = db.prepare("SELECT o.order_code, rf.status, rf.amount_paise FROM refunds rf JOIN orders o ON o.id=rf.order_id WHERE o.customer_id=? AND rf.closed_at IS NULL ORDER BY rf.id DESC LIMIT 1").get(user.id);
     return { reply: r ? `Your latest refund (order ${r.order_code}, ${rs(r.amount_paise)}) is ${String(r.status).toLowerCase().replace(/_/g, ' ')}. Refunds go back to the same UPI/payment method, usually within 5–7 working days after it is marked paid.`
       : 'Refunds are started automatically when a restaurant cannot accept your order or Pakka Local cancels it, and go back to the same payment method in 5–7 working days. If money left your account but no order was placed, tap “Not solved” and I’ll connect you to our team.',
       actions: [] };

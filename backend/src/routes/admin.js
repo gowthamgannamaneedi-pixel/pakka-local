@@ -16,7 +16,7 @@ import { config as appConfig } from '../config.js';
 import { liveBoard, findAll, summary, ordersCsv, allTimeMoney } from '../services/adminInsights.js';
 import { placeRanking, placeDetail, placePeople } from '../services/placeReport.js';
 import { lostCustomers, restaurantSpeed, partnerReport, searchReport, daySummary, SUMMARY_TIMES } from '../services/growthReports.js';
-import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, serviceArea, straightM } from '../services/core.js';
+import { perKmRate, allSettings, setSetting, SETTING_KEYS, adminCashout, balances, settleRefund, eligibleRiderCount, getSetting, iso, adminCancel, adminUnassign, adminReoffer, adminMarkDelivered, markDeliveredPreview, serviceArea, straightM } from '../services/core.js';
 import { send, parse, wrap, wrapA, money } from './util.js';
 import { importMenu } from '../services/menuImport.js';
 import { sendMail, mailReady } from '../emailProviders.js';
@@ -154,7 +154,7 @@ export function adminRoutes(db) {
     const acc = Object.fromEntries(all("SELECT rider_id, COUNT(*) AS n FROM rider_assignments WHERE status='ACCEPTED' AND responded_at>=? AND responded_at<? GROUP BY rider_id", from, to).map((x) => [x.rider_id, x.n]));
     const byRider = Object.values(td.reduce((m, x) => { (m[x.rider_id] ||= { id: x.rider_id, name: x.name, turned_down: 0, accepted: acc[x.rider_id] || 0 }).turned_down++; return m; }, {})).sort((a, b) => b.turned_down - a.turned_down);
     const rf = all(`SELECT f.amount_paise, f.status, f.reason, f.created_at, o.order_code, r.name AS restaurant FROM refunds f JOIN orders o ON o.id=f.order_id JOIN restaurants r ON r.id=o.restaurant_id
-      WHERE f.created_at>=? AND f.created_at<? AND f.coupon_id IS NULL ORDER BY f.id DESC`, from, to);          // coupons given instead are not money refunded
+      WHERE f.created_at>=? AND f.created_at<? AND f.coupon_id IS NULL AND f.closed_at IS NULL ORDER BY f.id DESC`, from, to);          // coupons given instead are not money refunded
     const paid = (t) => one(`SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type=? AND status='PAID' AND decided_at>=? AND decided_at<?`, t, from, to);
     const open = (t) => one(`SELECT SUM(amount_paise) FROM cashout_requests WHERE account_type=? AND status IN ('PENDING','APPROVED')`, t);
     const hours = all(`SELECT CAST(strftime('%H', datetime(o.created_at, '+330 minutes')) AS INTEGER) AS h, COUNT(*) AS n FROM orders o WHERE ${REAL} AND o.created_at>=? AND o.created_at<? GROUP BY h`, from, to);
@@ -224,7 +224,7 @@ export function adminRoutes(db) {
     const collected = one("SELECT SUM(total_paise) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to);
     const revenue = plat(['markup', 'commission', 'delivery_margin', 'surge', 'coupon', 'kept_payment']);
     const gateway = Math.round(collected * Number(getSetting(db, 'gateway_fee_bps')) / 10000);
-    const refunds = one("SELECT SUM(amount_paise) FROM refunds WHERE coupon_id IS NULL AND created_at>=? AND created_at<?", from, to);
+    const refunds = one("SELECT SUM(amount_paise) FROM refunds WHERE coupon_id IS NULL AND closed_at IS NULL AND created_at>=? AND created_at<?", from, to);
     const liab = (t) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type=?", t);
     const dayRev = (a, b) => one("SELECT SUM(amount_paise) FROM platform_transactions WHERE account_type='platform' AND kind IN ('markup','commission','delivery_margin','surge','coupon','kept_payment') AND created_at>=? AND created_at<?", a, b);
     const expenses = one('SELECT SUM(amount_paise) FROM operating_expenses WHERE spent_on>=? AND spent_on<=?', new Date(Date.parse(from) + IST).toISOString().slice(0, 10), new Date(Date.parse(to) + IST - 1).toISOString().slice(0, 10));
@@ -244,7 +244,7 @@ export function adminRoutes(db) {
         rider_payable_paise: liab('rider'), today_revenue_paise: dayRev(dayStart(), dayStart(1)), yesterday_revenue_paise: dayRev(dayStart(-1), dayStart()), all_time_revenue_paise: dayRev('0', '9'),
         delivery_collected_paise: one("SELECT SUM(delivery_paise) FROM orders WHERE status='DELIVERED' AND updated_at>=? AND updated_at<?", from, to) },
       riders_available: eligibleRiderCount(db), pending_cashouts: one("SELECT COUNT(*) FROM cashout_requests WHERE status='PENDING'"), pending_riders: one("SELECT COUNT(*) FROM riders WHERE verification_status='pending'"),
-      pending_refunds: one("SELECT COUNT(*) FROM refunds WHERE status='REFUND_INITIATED'") });
+      pending_refunds: one("SELECT COUNT(*) FROM refunds WHERE status='REFUND_INITIATED' AND closed_at IS NULL") });
   });
   // "Needs attention": live counts computed from the data itself (no stored flags), each with the screen that resolves it.
   r.get('/attention', (req, res) => {
@@ -309,7 +309,7 @@ export function adminRoutes(db) {
       account: db.prepare('SELECT id,name,phone,email,created_at,(SELECT COUNT(*) FROM orders x WHERE x.customer_id=u.id AND x.status NOT IN (\'PAYMENT_PENDING\',\'PAYMENT_FAILED\',\'EXPIRED\')) AS orders FROM users u WHERE u.id=?').get(o.customer_id) || null,
       rider: o.rider_id ? db.prepare("SELECT COALESCE(NULLIF(r.legal_name,''),u.name) AS name,u.phone,r.vehicle_reg_no FROM users u JOIN riders r ON r.user_id=u.id WHERE u.id=?").get(o.rider_id) : null,
       items: db.prepare('SELECT * FROM order_items WHERE order_id=?').all(o.id), payment: db.prepare('SELECT provider,merchant_order_id,provider_txn_id,status,amount_paise FROM payments WHERE order_id=?').get(o.id),
-      refund: db.prepare('SELECT f.id,f.status,f.stage,f.amount_paise,f.reason,(SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code FROM refunds f WHERE f.order_id=?').get(o.id) || null,
+      refund: db.prepare('SELECT f.id,f.status,f.stage,f.amount_paise,f.reason,f.closed_at,(SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code FROM refunds f WHERE f.order_id=?').get(o.id) || null,
       events: db.prepare("SELECT e.event_type,e.actor_role,e.actor_user_id,e.metadata,e.created_at,COALESCE(NULLIF(rd.legal_name,''),u.name) AS actor_name FROM order_events e LEFT JOIN users u ON u.id=e.actor_user_id LEFT JOIN riders rd ON rd.user_id=e.actor_user_id AND e.actor_role='rider' WHERE e.order_id=? ORDER BY e.id").all(o.id),
       // how fast the offer reached each delivery partner after the restaurant accepted
       offer_times: (() => { const acc = db.prepare("SELECT created_at FROM order_events WHERE order_id=? AND event_type='RESTAURANT_ACCEPTED' ORDER BY id LIMIT 1").pluck().get(o.id);
@@ -397,6 +397,34 @@ export function adminRoutes(db) {
   r.delete('/expenses/:id', (req, res) => { const c = db.prepare('DELETE FROM operating_expenses WHERE id=?').run(req.params.id).changes; if (c) audit(db, req, 'expense.delete', 'expense', req.params.id); c ? res.json({ ok: true }) : res.status(404).json({ error: 'Expense not found.' }); });
 
   // admin intervention on orders
+  // Mark as delivered: the admin's password twice, in two separate requests (owner, 22 Dec). Step 1 checks the password and
+  // returns what will happen plus a one-time ticket (5 minutes, this admin and this order only); step 2 checks the password
+  // again with that ticket and marks it. 5 wrong passwords on these steps in 15 minutes lock them for that admin.
+  const MD_TTL = 5 * 60_000, mdTickets = new Map();
+  const mdLock = (req, res, next) => {
+    const n = db.prepare("SELECT COUNT(*) FROM audit_logs WHERE actor_user_id=? AND action='auth.reauth_failed' AND metadata LIKE '%/mark-delivered%' AND created_at>=?").pluck().get(req.user.id, new Date(Date.now() - 15 * 60_000).toISOString());
+    if (n >= 5) return res.status(429).json({ error: 'Too many wrong passwords. Try again in 15 minutes.', code: 'REAUTH_LOCKED' });
+    next();
+  };
+  const mdReason = (req) => String(req.body?.reason || '').trim();
+  r.post('/orders/:id(\\d+)/mark-delivered/check', mdLock, fresh, wrap((req, res) => {
+    const id = Number(req.params.id);
+    if (mdReason(req).length < 5) return res.status(400).json({ error: 'Write why this order is being marked delivered (at least 5 letters).' });
+    const out = markDeliveredPreview(db, id); if (out.error) return send(res, out);
+    for (const [k, t] of mdTickets) if (t.exp < Date.now() || (t.admin === req.user.id && t.order === id)) mdTickets.delete(k);
+    const ticket = crypto.randomBytes(24).toString('base64url'); mdTickets.set(ticket, { admin: req.user.id, order: id, exp: Date.now() + MD_TTL });
+    audit(db, req, 'order.mark_delivered_check', 'order', id, { reason: mdReason(req) });
+    res.json({ ok: true, ticket, expires_in_sec: MD_TTL / 1000, preview: out.preview });
+  }));
+  r.post('/orders/:id(\\d+)/mark-delivered', mdLock, fresh, wrap((req, res) => {
+    const id = Number(req.params.id), key = String(req.body?.ticket || ''), t = mdTickets.get(key);
+    if (!t || t.admin !== req.user.id || t.order !== id || t.exp < Date.now()) { if (t && t.exp < Date.now()) mdTickets.delete(key);
+      return res.status(403).json({ error: 'Enter your password for step 1 again (the first check is missing or older than 5 minutes).', code: 'STEP1_REQUIRED' }); }
+    mdTickets.delete(key);      // used once, whatever the result
+    const out = adminMarkDelivered(db, req.user, id, req.body?.reason);
+    if (out.ok) audit(db, req, 'order.mark_delivered', 'order', id, { reason: mdReason(req), refund_closed_paise: out.refund_closed_paise });
+    send(res, out);
+  }));
   r.post('/orders/:id/cancel', fresh, wrap((req, res) => { const out = adminCancel(db, req.user, Number(req.params.id), req.body?.reason); if (!out.error) audit(db, req, 'order.cancel', 'order', req.params.id, { reason: req.body?.reason }); send(res, out); }));
   // PhonePe: are the keys in the settings accepted by PhonePe? (no key is ever shown)
   // Delivery partners online right now: who, how to reach them, vehicle, last seen, inside the delivery area or not,
