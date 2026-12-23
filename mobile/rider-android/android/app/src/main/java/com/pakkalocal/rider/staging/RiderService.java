@@ -22,6 +22,10 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import android.app.PendingIntent;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
@@ -292,14 +296,42 @@ public class RiderService extends Service {
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, offer ? CH_OFFERS : CH_UPDATES).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(c))
             .setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setColor(0xFFD0450B).setContentIntent(pi).setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        asMessage(c, b, title, body, offer ? "offer" : "u" + (tag == null ? System.currentTimeMillis() : tag.hashCode()));
         if (offer) b.setCategory(NotificationCompat.CATEGORY_CALL).setSound(Uri.parse("android.resource://" + c.getPackageName() + "/" + R.raw.offer_ring)).setVibrate(new long[]{0, 400, 200, 400, 200, 400});
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(offer ? ID_OFFER : (tag == null ? (int) (System.currentTimeMillis() & 0xfffffff) : (tag.hashCode() & 0x7ffffff) + 10), b.build());
     }
 
-    /** The full-colour Pakka Local logo shown inside every notification (the status-bar icon must be a one-colour shape). */
+    /** The full-colour Pakka Local logo shown inside every notification (the status-bar icon must be a one-colour shape).
+     *  A plain picture, not the launcher icon: that one is an XML (adaptive) icon since Android 8 and cannot be read as a picture. */
     private static android.graphics.Bitmap logoBmp;
-    static android.graphics.Bitmap logo(Context c) { if (logoBmp == null) logoBmp = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.mipmap.ic_launcher); return logoBmp; }
+    static android.graphics.Bitmap logo(Context c) { if (logoBmp == null) logoBmp = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.pl_logo); return logoBmp; }
+
+    /** Every notification looks like a message from "Pakka Local" (owner, 23 Dec): from Android 11 the full-colour logo then stands
+     *  on the left, where other notifications have the one-colour icon. It needs a lasting "Pakka Local" shortcut. Sound, full-screen
+     *  alert, buttons and channel stay as the caller set them. On older phones, or if the phone refuses any of this, the
+     *  notification keeps its ordinary look with the colour logo on the right. Each has its own group, so Android does not put
+     *  several of them together under the one-colour icon. */
+    private static boolean shortcutReady;
+    private static NotificationCompat.Builder asMessage(Context c, NotificationCompat.Builder b, String title, String body, String group) {
+        b.setGroup("pl-" + group);
+        if (Build.VERSION.SDK_INT < 30) return b;
+        try {
+            IconCompat pic = IconCompat.createWithBitmap(logo(c));
+            Person from = new Person.Builder().setName("Pakka Local").setKey("pakka_local").setIcon(pic).setImportant(true).build();
+            if (!shortcutReady) {
+                Intent open = new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                shortcutReady = ShortcutManagerCompat.pushDynamicShortcut(c, new ShortcutInfoCompat.Builder(c, "pakka_local").setShortLabel("Pakka Local").setLongLived(true).setPerson(from).setIcon(pic).setIntent(open).build());
+                if (!shortcutReady) return b;
+            }
+            android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(title);
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (body != null && !body.isEmpty()) text.append(title.matches(".*[.!?:]\\s*") ? " " : ": ").append(body);      // one line, so the folded message shows more than its title
+            NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(new Person.Builder().setName("You").build()).addMessage(text, System.currentTimeMillis(), from);
+            b.setStyle(style).setShortcutId("pakka_local").setLargeIcon((android.graphics.Bitmap) null);      // the logo is already the sender's picture
+        } catch (Throwable t) { /* ordinary look */ }
+        return b;
+    }
 
     /** Same as showPush but without sound or vibration (the app on screen is already ringing). */
     static void showQuiet(Context c, String title, String body, String tag) {
@@ -309,6 +341,7 @@ public class RiderService extends Service {
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_UPDATES).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(c)).setContentTitle(title).setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true).setSilent(true).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setColor(0xFFD0450B).setContentIntent(pi).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setTimeoutAfter(10 * 60_000);
+        asMessage(c, b, title, body, "u" + tag.hashCode());
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.notify((tag.hashCode() & 0x7ffffff) + 10, b.build());
     }
@@ -329,9 +362,9 @@ public class RiderService extends Service {
     private Notification statusNotification() {
         String title = active > 0 ? "Delivery in progress" : "You’re online";
         String text = active > 0 ? "Sharing your location with the customer while you deliver" : "Waiting for offers. Your location is shared with Pakka Local while you are online.";
-        return new NotificationCompat.Builder(this, CH_STATUS).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this)).setContentTitle(title).setContentText(text)
+        return asMessage(this, new NotificationCompat.Builder(this, CH_STATUS).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this)).setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_SERVICE).setContentIntent(openApp())
-            .setColor(0xFFD0450B).setPriority(NotificationCompat.PRIORITY_LOW).build();
+            .setColor(0xFFD0450B).setPriority(NotificationCompat.PRIORITY_LOW), title, text, "status").build();
     }
     private void refreshStatus() { NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE); if (nm != null && inst != null) nm.notify(ID_STATUS, statusNotification()); }
 
@@ -341,12 +374,13 @@ public class RiderService extends Service {
         Intent acc = new Intent(this, MainActivity.class).putExtra("accept", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent accPi = PendingIntent.getActivity(this, 42, acc, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent rejPi = PendingIntent.getService(this, 43, new Intent(this, RiderService.class).setAction("pl.offer.reject").putExtra("id", id), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification x = new NotificationCompat.Builder(this, CH_RING).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this))
+        Notification x = asMessage(this, new NotificationCompat.Builder(this, CH_RING).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this))
             .setContentTitle(n > 1 ? n + " delivery offers waiting" : "New delivery offer").setContentText(text == null ? "Tap to see it" : text)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text == null ? "Tap to see it" : text))
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setAutoCancel(false).setOnlyAlertOnce(true)
             .setColor(0xFFD0450B).setContentIntent(fullPi).setFullScreenIntent(fullPi, true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, "Reject", rejPi).addAction(0, "Accept", accPi).build();
+            .addAction(0, "Reject", rejPi).addAction(0, "Accept", accPi),
+            n > 1 ? n + " delivery offers waiting" : "New delivery offer", text == null ? "Tap to see it" : text, "offer").build();
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(ID_OFFER, x);
     }

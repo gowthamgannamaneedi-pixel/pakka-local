@@ -19,6 +19,10 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
+import androidx.core.content.pm.ShortcutInfoCompat;
+import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.drawable.IconCompat;
 import androidx.core.content.ContextCompat;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -169,25 +173,56 @@ public class KitchenService extends Service {
         rg.setDescription("Rings until you accept or open a new order"); rg.setSound(null, null); rg.enableVibration(false); rg.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(st); nm.createNotificationChannel(rg);
     }
-    private android.graphics.Bitmap logo() { return android.graphics.BitmapFactory.decodeResource(getResources(), R.mipmap.ic_launcher); }
+    // A plain picture, not the launcher icon: that one is an XML (adaptive) icon since Android 8 and cannot be read as a picture
+    private static android.graphics.Bitmap logoBmp;
+    private static android.graphics.Bitmap logo(Context c) { if (logoBmp == null) logoBmp = android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.pl_logo); return logoBmp; }
+
+    /** Every notification looks like a message from "Pakka Local" (owner, 23 Dec): from Android 11 the full-colour logo then stands
+     *  on the left, where other notifications have the one-colour icon. It needs a lasting "Pakka Local" shortcut. Sound, full-screen
+     *  alert, buttons and channel stay as the caller set them. On older phones, or if the phone refuses any of this, the
+     *  notification keeps its ordinary look with the colour logo on the right. Each has its own group, so Android does not put
+     *  several of them together under the one-colour icon. */
+    private static boolean shortcutReady;
+    private static NotificationCompat.Builder asMessage(Context c, NotificationCompat.Builder b, String title, String body, String group) {
+        b.setGroup("pl-" + group);
+        if (Build.VERSION.SDK_INT < 30) return b;
+        try {
+            IconCompat pic = IconCompat.createWithBitmap(logo(c));
+            Person from = new Person.Builder().setName("Pakka Local").setKey("pakka_local").setIcon(pic).setImportant(true).build();
+            if (!shortcutReady) {
+                Intent open = new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                shortcutReady = ShortcutManagerCompat.pushDynamicShortcut(c, new ShortcutInfoCompat.Builder(c, "pakka_local").setShortLabel("Pakka Local").setLongLived(true).setPerson(from).setIcon(pic).setIntent(open).build());
+                if (!shortcutReady) return b;
+            }
+            android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(title);
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (body != null && !body.isEmpty()) text.append(title.matches(".*[.!?:]\\s*") ? " " : ": ").append(body);      // one line, so the folded message shows more than its title
+            NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(new Person.Builder().setName("You").build()).addMessage(text, System.currentTimeMillis(), from);
+            b.setStyle(style).setShortcutId("pakka_local").setLargeIcon((android.graphics.Bitmap) null);      // the logo is already the sender's picture
+        } catch (Throwable t) { /* ordinary look */ }
+        return b;
+    }
+
     private PendingIntent openApp(int req, String extra, long id) {
         Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (extra != null) i.putExtra(extra, id);
         return PendingIntent.getActivity(this, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     private Notification statusNotification() {
-        return new NotificationCompat.Builder(this, CH_STATUS).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo()).setContentTitle("Ready for orders")
+        return asMessage(this, new NotificationCompat.Builder(this, CH_STATUS).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this)).setContentTitle("Ready for orders")
             .setContentText("New orders ring here, even with the phone locked. Tap to open.").setOngoing(true).setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE).setContentIntent(openApp(0, null, 0)).setColor(0xFFD0450B).setPriority(NotificationCompat.PRIORITY_LOW).build();
+            .setCategory(NotificationCompat.CATEGORY_SERVICE).setContentIntent(openApp(0, null, 0)).setColor(0xFFD0450B).setPriority(NotificationCompat.PRIORITY_LOW),
+            "Ready for orders", "New orders ring here, even with the phone locked. Tap to open.", "status").build();
     }
     private void orderNotification(int n, String text, long id) {
         PendingIntent full = openApp(41, "order", id), acc = openApp(42, "accept", id);
-        Notification x = new NotificationCompat.Builder(this, CH_RING).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo())
+        Notification x = asMessage(this, new NotificationCompat.Builder(this, CH_RING).setSmallIcon(R.drawable.ic_stat_logo).setLargeIcon(logo(this))
             .setContentTitle(n > 1 ? n + " new orders waiting" : "New order").setContentText(text == null ? "Tap to see it" : text)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(text == null ? "Tap to see it" : text))
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setAutoCancel(false).setOnlyAlertOnce(true)
             .setColor(0xFFD0450B).setContentIntent(full).setFullScreenIntent(full, true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, "Open", full).addAction(0, "Accept", acc).build();
+            .addAction(0, "Open", full).addAction(0, "Accept", acc),
+            n > 1 ? n + " new orders waiting" : "New order", text == null ? "Tap to see it" : text, "order").build();
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE); if (nm != null) nm.notify(ID_ORDER, x);
     }
     private void cancelOrder() { NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE); if (nm != null) nm.cancel(ID_ORDER); }

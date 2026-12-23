@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "1.13",
-  "url": "/rider-app/PakkaRider-1.13.apk",
+  "versionCode": 15,
+  "versionName": "1.14",
+  "url": "/rider-app/PakkaRider-1.14.apk",
   "required": true,
-  "notes": ["New offers ring within a second of the restaurant accepting", "Works the same with the phone locked or the app in the background", "Keeps your area check up to date in the background"]
+  "notes": ["Notifications show the full-colour Pakka Local logo", "Every alert looks like a message from Pakka Local"]
 }
