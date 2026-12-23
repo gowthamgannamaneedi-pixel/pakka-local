@@ -1028,5 +1028,17 @@ ALTER TABLE orders ADD COLUMN dest_here_acc_m REAL;`
     // customer no longer count or show it as a refund.
     id: 'p79_001_refund_closed',
     sql: `ALTER TABLE refunds ADD COLUMN closed_at TEXT;`
+  },
+  {
+    // Payout proof (owner, 23 Dec): up to 15 files per payout instead of one. Images are made small in the admin's browser
+    // before upload; sha1 lets the same file be stored only once. The one proof each paid payout already had is copied in
+    // (cashout_proofs.proof_path stays as the first file, nothing removed).
+    id: 'p82_001_cashout_proof_files',
+    sql: `CREATE TABLE cashout_proof_files (id INTEGER PRIMARY KEY, cashout_id INTEGER NOT NULL REFERENCES cashout_requests(id),
+  path TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('image','pdf')), bytes INTEGER NOT NULL DEFAULT 0, sha1 TEXT,
+  uploaded_by INTEGER REFERENCES users(id), created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE INDEX idx_cashout_proof_files ON cashout_proof_files(cashout_id, id);
+INSERT INTO cashout_proof_files (cashout_id, path, kind, uploaded_by, created_at)
+  SELECT cashout_id, proof_path, CASE WHEN proof_path LIKE '%.pdf' THEN 'pdf' ELSE 'image' END, uploaded_by, paid_at FROM cashout_proofs;`
   }
 ];

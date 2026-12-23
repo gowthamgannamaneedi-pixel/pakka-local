@@ -181,6 +181,45 @@ export function noRiderWatch(db, now = Date.now()) {
 // ---------- uploads (magic-byte validated; client mime is ignored) ----------
 const sniff = (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ? 'png' : b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ? 'jpg'
   : (b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP') ? 'webp' : b.subarray(0, 4).toString() === '%PDF' ? 'pdf' : null;
+// ---------- payout proof files (owner, 23 Dec): up to 15 per payout; every file is checked before any is saved ----------
+export const PROOF_MAX = 15, PROOF_IMG_BYTES = 700_000, PROOF_PDF_BYTES = 2_000_000;
+const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+function checkProofs(list, known = new Set()) {
+  if (!Array.isArray(list) || !list.length) throw bad('Upload the payment screenshot.');
+  if (list.length > PROOF_MAX) throw bad(`Up to ${PROOF_MAX} proof files per payout.`);
+  const out = [], seen = new Set(known);
+  list.forEach((b64, i) => {
+    if (typeof b64 !== 'string' || !b64) throw bad(`File ${i + 1}: no file received.`);
+    const buf = Buffer.from(b64.replace(/^data:[^;]+;base64,/, ''), 'base64'), ext = sniff(buf);
+    if (!buf.length || !ext) throw bad(`File ${i + 1}: allowed file types are png, jpg, webp and pdf.`);
+    const pdf = ext === 'pdf', max = pdf ? PROOF_PDF_BYTES : PROOF_IMG_BYTES;
+    if (buf.length > max) throw bad(`File ${i + 1} is too big (${pdf ? 'a PDF can be up to 2 MB' : 'an image can be up to 700 KB; it is made smaller in the browser before upload'}).`);
+    const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
+    if (seen.has(sha1)) return;      // the same file twice: stored once
+    seen.add(sha1); out.push({ buf, ext, sha1, kind: pdf ? 'pdf' : 'image' });
+  });
+  return out;
+}
+function storeProofs(db, cashoutId, files, adminId) {
+  const dir = path.join(config.uploadDir, 'private'); fs.mkdirSync(dir, { recursive: true });
+  return files.map((f) => { const name = `${crypto.randomUUID()}.${f.ext}`; fs.writeFileSync(path.join(dir, name), f.buf);
+    db.prepare('INSERT INTO cashout_proof_files (cashout_id,path,kind,bytes,sha1,uploaded_by) VALUES (?,?,?,?,?,?)').run(cashoutId, name, f.kind, f.buf.length, f.sha1, adminId); return name; });
+}
+const proofList = (b) => (Array.isArray(b.proofs) ? b.proofs : b.proof ? [b.proof] : []);
+// More proof for a payout already marked paid (still at most 15 in all)
+export function addCashoutProofs(db, admin, id, b = {}) {
+  return db.transaction(() => {
+    const c = db.prepare('SELECT status FROM cashout_requests WHERE id=?').get(id);
+    if (!c) return { error: 'Request not found.', status: 404 };
+    if (c.status !== 'PAID') return { error: 'Add proof after the payout is marked paid.', status: 409 };
+    const have = db.prepare('SELECT sha1 FROM cashout_proof_files WHERE cashout_id=?').pluck().all(id);
+    const files = checkProofs(proofList(b), new Set(have.filter(Boolean)));
+    if (!files.length) return { error: 'These files are already added.', status: 409 };
+    if (have.length + files.length > PROOF_MAX) return { error: `Up to ${PROOF_MAX} proof files per payout (${have.length} already added).`, status: 400 };
+    storeProofs(db, id, files, admin.id);
+    return { ok: true, added: files.length, total: have.length + files.length };
+  })();
+}
 export function saveUpload(base64, { scope, allow = ['png', 'jpg', 'webp'], maxBytes = 3_000_000 }) {
   if (typeof base64 !== 'string') throw Object.assign(new Error('No file received.'), { status: 400 });
   const buf = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ''), 'base64');
@@ -851,11 +890,11 @@ export function adminCashout(db, admin, id, action, b = {}) {
     if (action === 'pay') {
       const ref = String(b.txn_reference || '').trim();
       if (ref.length < 4) return { error: 'Enter the transaction reference.', status: 400 };
-      if (!b.proof) return { error: 'Upload the payment screenshot.', status: 400 };
+      const files = checkProofs(proofList(b));      // all checked before anything is saved
       const amount = c.amount_paise;
       if (!upd(['PENDING', 'APPROVED'], 'PAID')) return { error: 'Request already closed.', status: 409 };
-      const file = saveUpload(b.proof, { scope: 'private', allow: ['png', 'jpg', 'webp', 'pdf'] });
-      db.prepare('INSERT INTO cashout_proofs (cashout_id,txn_reference,proof_path,amount_paise,paid_at,uploaded_by) VALUES (?,?,?,?,?,?)').run(id, ref, file, amount, iso(), admin.id);
+      const names = storeProofs(db, id, files, admin.id);
+      db.prepare('INSERT INTO cashout_proofs (cashout_id,txn_reference,proof_path,amount_paise,paid_at,uploaded_by) VALUES (?,?,?,?,?,?)').run(id, ref, names[0], amount, iso(), admin.id);
       db.prepare('INSERT INTO platform_transactions (account_type,account_id,kind,amount_paise,ref_id,note) VALUES (?,?,?,?,?,?)').run(c.account_type, c.account_id, 'cashout_paid', -amount, id, ref);
       db.prepare(c.account_type === 'restaurant' ? 'INSERT INTO restaurant_payouts (restaurant_id,cashout_id,amount_paise,paid_at) VALUES (?,?,?,?)' : 'INSERT INTO rider_payouts (rider_id,cashout_id,amount_paise,paid_at) VALUES (?,?,?,?)').run(c.account_id, id, amount, iso());
       return { ok: true };

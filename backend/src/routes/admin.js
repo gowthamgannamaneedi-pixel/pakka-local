@@ -24,7 +24,7 @@ import { getOtpProvider } from '../otpProviders.js';
 import crypto from 'node:crypto';
 import { newSecret, encrypt, decrypt, verifyTotp, otpauthUri } from '../totp.js';
 import { audienceUsers, campaignStats, processCampaigns, pushEnabled } from '../services/push.js';
-import { saveUpload } from '../services/core.js';
+import { saveUpload, addCashoutProofs } from '../services/core.js';
 import { USERNAME_RE } from './auth.js';
 import { mountMenu, ADDR, saveAddress, putHours, setStatus } from './restaurant.js';
 import { restaurantStep, deliveryCodeFor, derivedOtp, OFFERS3, offer3Cfg } from '../services/core.js';
@@ -675,9 +675,12 @@ export function adminRoutes(db) {
 
   // cashouts
   // cashouts: UPI IDs are shown in full to admins (needed to pay); bank account numbers stay masked
-  r.get('/cashouts', (req, res) => res.json({ cashouts: db.prepare(`SELECT c.*, p.txn_reference, p.paid_at,
+  r.get('/cashouts', (req, res) => res.json({ cashouts: db.prepare(`SELECT c.*, p.txn_reference, p.paid_at, (SELECT COUNT(*) FROM cashout_proof_files f WHERE f.cashout_id=c.id) AS proof_count,
     CASE c.account_type WHEN 'restaurant' THEN (SELECT name FROM restaurants WHERE id=c.account_id) ELSE (SELECT name FROM users WHERE id=c.account_id) END AS account_name FROM cashout_requests c LEFT JOIN cashout_proofs p ON p.cashout_id=c.id ORDER BY (c.status='PENDING') DESC, c.id DESC LIMIT 100`).all()
     .map(c => ({ ...c, beneficiary: c.payout_method === 'upi' || c.beneficiary.length <= 6 ? c.beneficiary : `${'•'.repeat(c.beneficiary.length - 4)}${c.beneficiary.slice(-4)}`, available_paise: balances(db, c.account_type, c.account_id).available + (['PENDING', 'APPROVED'].includes(c.status) ? c.amount_paise : 0) })) }));
+  // more proof for a paid payout (owner, 23 Dec): up to 15 files in all
+  r.post('/cashouts/:id(\\d+)/proofs', wrap((req, res) => { const out = addCashoutProofs(db, req.user, Number(req.params.id), req.body || {});
+    if (out.ok) audit(db, req, 'cashout.proof_add', 'cashout', req.params.id, { added: out.added, total: out.total }); send(res, out); }));
   r.post('/cashouts/:id/:action', wrap((req, res) => { const out = adminCashout(db, req.user, Number(req.params.id), req.params.action, req.body || {});
     if (!out.error) audit(db, req, `cashout.${req.params.action}`, 'cashout', req.params.id, { txn: req.body?.txn_reference }); send(res, out); }));
 

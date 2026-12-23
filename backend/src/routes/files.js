@@ -19,13 +19,19 @@ export function fileRoutes(db) {
   };
   r.get('/public/:name', (req, res) => sendFile(res, 'public', req.params.name));
   // Private files: proof of a cashout -> admin or the owning account only
-  r.get('/proof/:cashoutId', auth, (req, res) => {
+  // up to 15 files per payout (owner, 23 Dec): /proof/:id = the first, /proof/:id/list, /proof/:id/:n (0 = first)
+  const proofOf = (req) => {
     const c = db.prepare('SELECT c.*, p.proof_path FROM cashout_requests c JOIN cashout_proofs p ON p.cashout_id=c.id WHERE c.id=?').get(req.params.cashoutId);
     const owner = c && ((c.account_type === 'rider' && req.user.role === 'rider' && c.account_id === req.user.id) ||
       (c.account_type === 'restaurant' && req.user.role === 'restaurant' && db.prepare('SELECT 1 FROM restaurant_users WHERE user_id=? AND restaurant_id=?').get(req.user.id, c.account_id)));
-    if (!c || !(req.user.role === 'admin' || owner)) return res.status(404).json({ error: 'File not found.' });
-    sendFile(res, 'private', c.proof_path);
-  });
+    if (!c || !(req.user.role === 'admin' || owner)) return null;
+    const files = db.prepare('SELECT path, kind, bytes, created_at FROM cashout_proof_files WHERE cashout_id=? ORDER BY id').all(c.id);
+    return files.length ? files : [{ path: c.proof_path, kind: c.proof_path.endsWith('.pdf') ? 'pdf' : 'image', bytes: 0, created_at: c.paid_at }];
+  };
+  r.get('/proof/:cashoutId/list', auth, (req, res) => { const f = proofOf(req); if (!f) return res.status(404).json({ error: 'File not found.' });
+    res.json({ files: f.map((x, n) => ({ n, kind: x.kind, bytes: x.bytes, created_at: x.created_at })) }); });
+  r.get('/proof/:cashoutId/:n(\\d+)', auth, (req, res) => { const f = proofOf(req)?.[Number(req.params.n)]; if (!f) return res.status(404).json({ error: 'File not found.' }); sendFile(res, 'private', f.path); });
+  r.get('/proof/:cashoutId', auth, (req, res) => { const f = proofOf(req); if (!f) return res.status(404).json({ error: 'File not found.' }); sendFile(res, 'private', f[0].path); });
   // Rider identity documents -> admin or the rider themself
   r.get('/rider-doc/:riderId/:kind', auth, (req, res) => {
     const col = DOCS[req.params.kind];

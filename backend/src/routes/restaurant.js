@@ -184,7 +184,7 @@ export function restaurantRoutes(db) {
     sales_paise: db.prepare("SELECT COALESCE(SUM(items_base_paise),0) FROM orders WHERE restaurant_id=? AND status='DELIVERED'").pluck().get(req.restaurantId),
     commission_paise: db.prepare("SELECT COALESCE(SUM(commission_paise),0) FROM orders WHERE restaurant_id=? AND status='DELIVERED'").pluck().get(req.restaurantId),
     orders: db.prepare("SELECT order_code,items_base_paise,commission_paise,restaurant_payout_paise,updated_at FROM orders WHERE restaurant_id=? AND status='DELIVERED' ORDER BY id DESC LIMIT 100").all(req.restaurantId),
-    cashouts: db.prepare('SELECT c.id,c.amount_paise,c.status,c.payout_method,c.reject_reason,c.created_at,p.txn_reference,p.paid_at,p.proof_path IS NOT NULL AS has_proof FROM cashout_requests c LEFT JOIN cashout_proofs p ON p.cashout_id=c.id WHERE c.account_type=\'restaurant\' AND c.account_id=? ORDER BY c.id DESC').all(req.restaurantId) }); });
+    cashouts: db.prepare('SELECT c.id,c.amount_paise,c.status,c.payout_method,c.reject_reason,c.created_at,p.txn_reference,p.paid_at,p.proof_path IS NOT NULL AS has_proof,(SELECT COUNT(*) FROM cashout_proof_files f WHERE f.cashout_id=c.id) AS proof_count FROM cashout_requests c LEFT JOIN cashout_proofs p ON p.cashout_id=c.id WHERE c.account_type=\'restaurant\' AND c.account_id=? ORDER BY c.id DESC').all(req.restaurantId) }); });
   r.post('/cashouts', wrap((req, res) => send(res, requestCashout(db, 'restaurant', req.restaurantId, req.user.id, req.body || {}), 201)));
   return r;
 }

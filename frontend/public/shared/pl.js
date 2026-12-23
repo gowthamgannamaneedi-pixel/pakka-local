@@ -152,6 +152,29 @@
   });
   // photo: true is for food and cover photos shown in the apps: at most 1000 px, saved as WebP (about 3x lighter than before) so they
   // load fast on phones; documents, payment proofs and rider papers keep the sharper 1400 px JPG
+  // Payout proof (owner, 23 Dec): up to 15 files per payout, so each photo or screenshot is made small first: long side at most
+  // 1600 px and short side at most 900 px (a phone screenshot stays readable), WebP (JPG where the browser has no WebP), about
+  // 100-200 KB each. PDFs are sent as they are (up to 2 MB). Gives { name, kind, b64, bytes, was, url }.
+  PL.readProof = (file) => new Promise((ok, no) => {
+    if (!file) return no(new Error('Choose a file first.'));
+    const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    if (pdf && file.size > 2e6) return no(new Error(`${file.name}: a PDF can be up to 2 MB.`));
+    if (!pdf && !String(file.type).startsWith('image/')) return no(new Error(`${file.name}: only photos, screenshots or PDFs.`));
+    if (file.size > 30e6) return no(new Error(`${file.name} is too large.`));
+    const fr = new FileReader();
+    fr.onerror = () => no(new Error(`Could not read ${file.name}.`));
+    fr.onload = () => {
+      if (pdf) { const b64 = String(fr.result).split(',')[1] || ''; return ok({ name: file.name, kind: 'pdf', b64, bytes: Math.floor(b64.length * 3 / 4), was: file.size }); }
+      const im = new Image(); im.onerror = () => no(new Error(`${file.name} is not a picture this phone can open (try a screenshot or JPG).`));
+      im.onload = () => { const L = Math.max(im.width, im.height), S = Math.min(im.width, im.height), k = Math.min(1, 1600 / L, 900 / S), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        const enc = (q) => { const u = c.toDataURL('image/webp', q); return u.startsWith('data:image/webp') ? u : c.toDataURL('image/jpeg', q); };
+        let u = enc(0.7); if (u.length > 800_000) u = enc(0.5);       // a busy photo: a little lower quality, still under the 700 KB limit
+        const b64 = u.split(',')[1]; ok({ name: file.name, kind: 'image', b64, bytes: Math.floor(b64.length * 3 / 4), was: file.size, url: u }); };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
   PL.readFile = (file, { max = 1400, photo = false } = {}) => new Promise((ok, no) => {
     if (!file) return no(new Error('Choose a file first.'));
     if (file.size > 6e6) return no(new Error('File is too large (max 6 MB).'));
@@ -424,7 +447,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v240';
+  PL.V = 'pl-static-v241';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.

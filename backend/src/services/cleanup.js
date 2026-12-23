@@ -167,7 +167,7 @@ export function purgeTestData(db, { keepIds = [], dryRun = false } = {}) {
 // action log, rider verification history) are never touched. One transaction; dryRun rolls back and only reports.
 export const FRESH_WIPE = ['orders', 'order_items', 'order_events', 'order_messages', 'order_ratings', 'payments', 'refunds', 'refund_events',
   'pickup_otps', 'delivery_verifications', 'rider_assignments', 'rider_earnings', 'rider_payouts', 'restaurant_payouts', 'restaurant_commissions',
-  'platform_transactions', 'cashout_requests', 'cashout_proofs', 'coupon_redemptions'];
+  'platform_transactions', 'cashout_requests', 'cashout_proof_files', 'cashout_proofs', 'coupon_redemptions'];
 export function freshStart(db, { dryRun = false } = {}) {
   const have = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").pluck().all());
   const wipe = FRESH_WIPE.filter((t) => have.has(t));

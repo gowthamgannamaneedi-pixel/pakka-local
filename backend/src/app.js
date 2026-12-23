@@ -20,7 +20,7 @@ import { staticFiles } from './services/staticFiles.js';
 import { applyDeliveryReport } from './services/loginOtp.js';
 
 // admin restaurant routes carry dish photos, restaurant photo and logo (same 8 MB body limit as the restaurant portal's menu)
-const BIG = /^\/api\/(restaurant\/(menu|me)|rider\/(documents|application\/documents)|admin\/cashouts\/\d+\/pay|admin\/campaigns|admin\/locations\/import|admin\/restaurants)/;
+const BIG = /^\/api\/(restaurant\/(menu|me)|rider\/(documents|application\/documents)|admin\/cashouts\/\d+\/(pay|proofs)|admin\/campaigns|admin\/locations\/import|admin\/restaurants)/;
 const small = express.json({ limit: '100kb' }), big = express.json({ limit: '8mb' });
 
 // CSP source for the configured tile host, e.g. https://{s}.example.com/... -> https://*.example.com
