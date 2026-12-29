@@ -103,7 +103,11 @@ export function customerRoutes(db) {
   r.get('/home-dishes', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(homeDishes(db, { customerId: req.user.id, veg: req.query.veg === '1' })); });
   // staging: allow-listed testers, or every customer while admin has test ordering open to everyone (never on production: no test payments there)
   const sandboxTester = (req) => config.appEnv !== 'staging' || getSetting(db, 'test_orders_everyone') === '1' || config.sandboxPhones.includes(req.user.phone);
-  r.get('/me', (req, res) => res.json({ user: { id: req.user.id, name: req.user.name, phone: req.user.phone } }));
+  // Gender is the customer's own choice (optional); it only picks the boy or the girl in the order pictures
+  const genderOf = (id) => db.prepare('SELECT gender FROM customers WHERE user_id=?').pluck().get(id) || null;
+  r.put('/gender', (req, res) => { const g = req.body?.gender ?? null; if (g !== null && !['male', 'female'].includes(g)) return res.status(400).json({ error: 'Choose Male or Female.' });
+    db.prepare('INSERT INTO customers (user_id, gender) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET gender=excluded.gender').run(req.user.id, g); res.json({ ok: true, gender: g }); });
+  r.get('/me', (req, res) => res.json({ user: { id: req.user.id, name: req.user.name, phone: req.user.phone, gender: genderOf(req.user.id) } }));
   // delete my account (Google Play rule): what would stop it now, and the deletion itself (the customer types DELETE to confirm)
   r.get('/account/delete', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ blockers: deletionBlockers(db, req.user.id) }); });
   r.post('/account/delete', wrap((req, res) => { if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
@@ -252,7 +256,7 @@ export function customerRoutes(db) {
     out.payment = pay?.status;
     if (o.status === 'PAYMENT_PENDING' && pay?.status === 'PENDING') { const w = payWindow(pay); out.pay_expires_at = w.expires_at; out.pay_left_sec = w.left_sec; }   // the pay page counts down
     out.refund = db.prepare('SELECT status FROM refunds WHERE order_id=? AND closed_at IS NULL').pluck().get(o.id) || null;
-    out.refund_detail = customerRefund(db, o.id);
+    out.refund_detail = customerRefund(db, o.id); out.customer_gender = genderOf(req.user.id);
     // true while the arrival time is being recalculated from the delivery partner's live position
     out.eta_live = o.status === 'PICKED_UP' && !!o.rider_id && ['live', 'stale'].includes(freshness(db.prepare('SELECT received_at FROM rider_locations WHERE rider_id=? AND COALESCE(accuracy_m,0)<=?').get(o.rider_id, WEAK_M)).state);
     out.chat = { open: !!o.rider_id && ['ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'].includes(o.status), unread: Chat.unreadFor(db, 'customer', o.id), any: !!db.prepare('SELECT 1 FROM order_messages WHERE order_id=?').get(o.id) };

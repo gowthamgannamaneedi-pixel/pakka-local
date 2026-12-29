@@ -287,13 +287,19 @@ export function adminRoutes(db) {
   r.get('/customers', (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
     res.json({ total: db.prepare("SELECT COUNT(*) FROM users WHERE role='customer'").pluck().get(),
-      customers: db.prepare(`SELECT u.id,u.name,u.phone,u.active,u.created_at,
+      customers: db.prepare(`SELECT u.id,u.name,u.phone,u.active,u.created_at,(SELECT c.gender FROM customers c WHERE c.user_id=u.id) AS gender,
         (SELECT COUNT(*) FROM orders o WHERE o.customer_id=u.id AND o.status NOT IN ('PAYMENT_PENDING','PAYMENT_FAILED','EXPIRED')) AS orders,
         (SELECT COUNT(*) FROM orders o WHERE o.customer_id=u.id AND o.status='DELIVERED') AS delivered,
         (SELECT COALESCE(SUM(o.total_paise),0) FROM orders o WHERE o.customer_id=u.id AND o.status='DELIVERED') AS spent_paise,
         (SELECT MAX(o.created_at) FROM orders o WHERE o.customer_id=u.id) AS last_order_at
         FROM users u WHERE u.role='customer' ${q ? 'AND (u.name LIKE ? OR u.phone LIKE ?)' : ''} ORDER BY u.id DESC LIMIT 200`).all(...(q ? [`%${q}%`, `%${q}%`] : [])) });
   });
+  // gender chosen by the customer (order pictures only); support can correct or clear it
+  r.put('/customers/:id(\\d+)/gender', wrap((req, res) => { const g = req.body?.gender || null, id = Number(req.params.id);
+    if (g && !['male', 'female'].includes(g)) return res.status(400).json({ error: 'Choose Male, Female or Not chosen.' });
+    if (!db.prepare("SELECT 1 FROM users WHERE id=? AND role='customer' AND active=1").get(id)) return res.status(404).json({ error: 'Customer not found.' });
+    db.prepare('INSERT INTO customers (user_id, gender) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET gender=excluded.gender').run(id, g);
+    audit(db, req, 'customer.gender', 'user', id, { gender: g }); res.json({ ok: true, gender: g }); }));
   // a customer who can't sign in any more asked (by e-mail) to delete their account: same deletion as Account -> Delete my account
   r.post('/customers/:id(\\d+)/delete-account', fresh, wrap((req, res) => {
     if (String(req.body?.confirm || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm.' });
@@ -379,11 +385,12 @@ export function adminRoutes(db) {
   r.post('/feedback/:id(\\d+)/handled', wrap((req, res) => { const out = Feedback.markHandled(db, req.user, Number(req.params.id), req.body?.note);
     if (out.ok) audit(db, req, 'feedback.handled', 'order', req.params.id, { note: req.body?.note || null }); send(res, out); }));
   r.get('/refunds', (req, res) => res.json({ refunds: Refunds.adminList(db, ['awaiting_details', 'requested', 'approved', 'completed', 'rejected', 'failed'].includes(req.query.stage) ? req.query.stage : null) }));
+  r.get('/refunds/check', (req, res) => send(res, Refunds.checkOrderId(db, String(req.query.code || ''), Number(req.query.refund) || null)));      // is this order ID right, and not refunded before?
   r.get('/refunds/:id(\\d+)/coupons', (req, res) => { const l = Refunds.customerCoupons(db, Number(req.params.id)); return l ? res.json({ coupons: l }) : res.status(404).json({ error: 'Refund not found.' }); });
   r.post('/refunds/:id(\\d+)/paid', requireFreshAuth(db), wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), 'paid', req.body || {});
-    if (out.ok) audit(db, req, 'refund.paid', 'refund', req.params.id, { utr: req.body?.utr }); send(res, out); }));
+    if (out.ok) audit(db, req, 'refund.paid', 'refund', req.params.id, { utr: req.body?.utr, order_code: Refunds.cleanCode(req.body?.order_code) }); send(res, out); }));
   r.post('/refunds/:id(\\d+)/:action(approve|reject|failed|coupon)', wrap((req, res) => { const out = Refunds.adminAct(db, req.user, Number(req.params.id), req.params.action, req.body || {});
-    if (out.ok) audit(db, req, 'refund.' + req.params.action, 'refund', req.params.id, { note: req.body?.note, ...(out.coupon && { coupon: out.coupon }) }); send(res, out); }));
+    if (out.ok) audit(db, req, 'refund.' + req.params.action, 'refund', req.params.id, { note: req.body?.note, ...(req.body?.order_code && { order_code: Refunds.cleanCode(req.body.order_code) }), ...(out.coupon && { coupon: out.coupon }) }); send(res, out); }));
   r.post('/refunds/:id/settle', wrap((req, res) => {          // SANDBOX ONLY stand-in for the PhonePe refund status/webhook
     if (!config.sandboxPayments) return res.status(404).json({ error: 'Not found.' });      // a refund is only ever marked complete by hand in a test environment
     audit(db, req, 'refund.sandbox_settle', 'refund', req.params.id, { ok: !!req.body?.ok }); send(res, settleRefund(db, Number(req.params.id), !!req.body?.ok)); }));
@@ -434,7 +441,7 @@ export function adminRoutes(db) {
   // Mark refund as paid (Refunds page and order page): money sent by hand, even before the customer gave a UPI ID
   twoStep('/refunds/:id(\\d+)', 'mark-paid', {
     invalid: (req) => Refunds.quickPaidInvalid(req.body || {}), preview: (id, req) => Refunds.quickPaidPreview(db, id, req.body || {}), target: 'refund', done: 'refund.mark_paid',
-    act: (id, req) => { const out = Refunds.quickPaid(db, req.user, id, req.body || {}); return out.ok ? { ...out, audit: { method: req.body?.method, reference: out.reference, note: String(req.body?.note || '').trim() } } : out; } });
+    act: (id, req) => { const out = Refunds.quickPaid(db, req.user, id, req.body || {}); return out.ok ? { ...out, audit: { order_code: Refunds.cleanCode(req.body?.order_code), method: req.body?.method, reference: out.reference, note: String(req.body?.note || '').trim() } } : out; } });
   r.post('/orders/:id/cancel', fresh, wrap((req, res) => { const out = adminCancel(db, req.user, Number(req.params.id), req.body?.reason); if (!out.error) audit(db, req, 'order.cancel', 'order', req.params.id, { reason: req.body?.reason }); send(res, out); }));
   // PhonePe: are the keys in the settings accepted by PhonePe? (no key is ever shown)
   // Delivery partners online right now: who, how to reach them, vehicle, last seen, inside the delivery area or not,

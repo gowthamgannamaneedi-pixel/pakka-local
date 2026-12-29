@@ -17,6 +17,45 @@ const tellCustomer = (db, r, stage, body) => {
   notify(db, o.customer_id, 'transactional', STAGE_TEXT[stage], body || `${o.order_code}: ${STAGE_TEXT[stage]}.`, `/user/orders/${o.order_code}`, o.id, `rf:${r.id}:${stage}`, 'refund');
 };
 
+// ---------- Order ID check (owner, 29 Dec) ----------
+// Every step that settles a refund (approve, paid, marked paid by hand, coupon) needs the order ID typed by the admin. It must be
+// the ID of this very refund, the order must be cancelled or rejected, and one order is settled only once.
+export const cleanCode = (c) => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
+const day = (t) => new Date(t).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
+const orderByCode = (db, code) => db.prepare('SELECT o.id, o.order_code, o.status, o.total_paise, o.created_at, o.customer_id FROM orders o WHERE o.order_code=?').get(code);
+const LIVE = ['PLACED', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'];
+// Can money (or a coupon) still go out for this order? One answer in plain words, used by the check box and by every action.
+export function refundVerdict(db, o) {
+  const all = db.prepare('SELECT f.*, (SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code FROM refunds f WHERE f.order_id=? ORDER BY f.id').all(o.id);
+  const cp = all.find((x) => x.coupon_id), done = all.find((x) => x.stage === 'completed' && !x.coupon_id), id = o.order_code;
+  if (cp) return { can: false, why: 'coupon', text: `${id}: coupon ${cp.coupon_code || ''} was already given${cp.processed_at ? ` on ${day(cp.processed_at)}` : ''}. Do not refund again.` };
+  if (done) return { can: false, why: 'paid', text: `${id}: this refund is already paid${done.processed_at ? ` on ${day(done.processed_at)}` : ''}${done.utr ? ` (reference ${done.utr})` : ''}. Do not pay again.` };
+  if (o.status === 'DELIVERED') return { can: false, why: 'delivered', text: `${id} was delivered, so there is nothing to refund.` };
+  if (LIVE.includes(o.status)) return { can: false, why: 'running', text: `${id} is still running. A refund starts only after the order is cancelled or rejected.` };
+  const open = all.find((x) => !x.closed_at);
+  if (!open || !COUPON_OK.includes(o.status)) return { can: false, why: 'no_payment', text: `${id}: no payment was received for this order, so there is nothing to refund.` };
+  return { can: true, why: 'ok', refund_id: open.id, text: `${id} matches. The order was not delivered and has not been refunded before.` };
+}
+// The ID typed for refund r: null when it is right, else the error to show.
+function wrongOrderId(db, r, typed) {
+  const code = cleanCode(typed); if (!code) return { error: 'Enter the order ID of this refund.', code: 'ORDER_ID_REQUIRED', status: 400 };
+  const o = orderByCode(db, code); if (!o) return { error: `There is no order with ID ${code}. Check it with the customer.`, code: 'ORDER_ID_UNKNOWN', status: 404 };
+  if (o.id !== r.order_id) { const v = refundVerdict(db, o); return { error: `${code} is a different order, not this refund.${['paid', 'coupon'].includes(v.why) ? ' ' + v.text : ''}`, code: 'ORDER_ID_MISMATCH', status: 409 }; }
+  const v = refundVerdict(db, o); return v.can ? null : { error: v.text, code: 'NOT_REFUNDABLE', status: 409 };
+}
+// "Check an order ID" on the Refunds page, and the check before the password steps (refundId given: must be that refund).
+export function checkOrderId(db, typed, refundId) {
+  if (refundId) { const r = db.prepare('SELECT * FROM refunds WHERE id=?').get(refundId); if (!r) return { error: 'Refund not found.', status: 404 };
+    return wrongOrderId(db, r, typed) || { ok: true }; }
+  const code = cleanCode(typed); if (!code) return { error: 'Enter an order ID.', status: 400 };
+  const o = orderByCode(db, code); if (!o) return { ok: true, code, found: false, can: false, text: `There is no order with ID ${code}. Check it with the customer.` };
+  const v = refundVerdict(db, o);
+  return { ok: true, code, found: true, can: v.can, why: v.why, text: v.text, order: { order_code: o.order_code, status: o.status, total_paise: o.total_paise, created_at: o.created_at }, refund: adminList(db, null, o.id)[0] || null,
+    // earlier refunds and coupons of the same customer, so repeated claims are easy to see
+    earlier: db.prepare(`SELECT p.order_code, f.amount_paise, f.processed_at, (SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code
+      FROM refunds f JOIN orders p ON p.id=f.order_id WHERE p.customer_id=? AND p.id<>? AND f.stage='completed' ORDER BY f.id DESC LIMIT 10`).all(o.customer_id, o.id) };
+}
+
 // What the customer sees for their own order (UPI shown back only to its owner).
 export function customerRefund(db, orderId) {
   const r = db.prepare('SELECT * FROM refunds WHERE order_id=? AND closed_at IS NULL').get(orderId); if (!r) return null;      // closed: the order was delivered
@@ -42,12 +81,12 @@ export function submitUpi(db, customerId, orderCode, b) {
   })();
 }
 
-export function adminList(db, stage) {
-  const where = stage ? 'WHERE f.stage=?' : '';
+export function adminList(db, stage, orderId) {
+  const where = stage ? 'WHERE f.stage=?' : orderId ? 'WHERE f.order_id=?' : '';
   return db.prepare(`SELECT f.id, f.amount_paise, f.stage, f.reason, f.upi_id, f.upi_name, f.upi_submitted_at, f.utr, f.admin_note, f.processed_at, f.created_at, f.updated_at, f.status, f.closed_at, (SELECT c.code FROM coupons c WHERE c.id=f.coupon_id) AS coupon_code,
       o.order_code, o.status AS order_status, o.rejection_reason, u.name AS customer_name, u.phone AS customer_phone, r.name AS restaurant
     FROM refunds f JOIN orders o ON o.id=f.order_id JOIN users u ON u.id=o.customer_id JOIN restaurants r ON r.id=o.restaurant_id ${where}
-    ORDER BY CASE f.stage WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 WHEN 'failed' THEN 2 WHEN 'awaiting_details' THEN 3 ELSE 4 END, f.id DESC LIMIT 200`).all(...(stage ? [stage] : []))
+    ORDER BY CASE f.stage WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 WHEN 'failed' THEN 2 WHEN 'awaiting_details' THEN 3 ELSE 4 END, f.id DESC LIMIT 200`).all(...(stage ? [stage] : orderId ? [orderId] : []))
     .map((x) => ({ ...x, history: db.prepare('SELECT e.stage, e.note, e.created_at, u.name AS by_name FROM refund_events e LEFT JOIN users u ON u.id=e.actor_user_id WHERE e.refund_id=? ORDER BY e.id').all(x.id) }));
 }
 
@@ -57,6 +96,7 @@ export function adminAct(db, admin, id, action, b = {}) {
     const r = db.prepare('SELECT * FROM refunds WHERE id=?').get(id);
     if (!r) return { error: 'Refund not found.', status: 404 };
     if (r.closed_at) return { error: 'This refund was closed because the order was marked delivered.', status: 409 };
+    if (['approve', 'paid', 'coupon'].includes(action)) { const bad = wrongOrderId(db, r, b.order_code); if (bad) return bad; }
     const note = String(b.note || '').trim().slice(0, 300), now = iso();
     const to = (stage, extra = '', args = []) => db.prepare(`UPDATE refunds SET stage=?, admin_note=?, reviewed_by=?, updated_at=?${extra} WHERE id=?`).run(stage, note || null, admin.id, now, ...args, id);
     if (action === 'approve') {
@@ -101,6 +141,7 @@ function quickPaidCheck(db, id, b) {
   const r = db.prepare('SELECT * FROM refunds WHERE id=?').get(id);
   if (!r) return { error: 'Refund not found.', status: 404 };
   if (r.closed_at) return { error: 'This refund was closed because the order was marked delivered.', status: 409 };
+  const wrong = wrongOrderId(db, r, b.order_code); if (wrong) return wrong;
   if (r.coupon_id) return { error: 'A coupon was already given instead of this refund.', status: 409 };
   if (r.stage === 'completed') return { error: 'This refund is already paid.', status: 409 };
   const o = db.prepare('SELECT o.order_code, o.status, u.name, u.phone FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=?').get(r.order_id);

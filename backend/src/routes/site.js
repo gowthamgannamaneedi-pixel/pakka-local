@@ -63,6 +63,7 @@ const PAGES = {
 <li><b>Location</b>: only if you allow it, your phone’s precise location when you choose “use my location” for a delivery address, to deliver there and calculate the delivery charge. We do not track your location in the background.</li>
 <li><b>Orders and payments</b>: what you order, amounts, and payment and refund status. Card numbers, UPI PINs and bank passwords are never seen or stored by us; payments are handled by the payment provider. For a refund to UPI, the UPI ID you give us.</li>
 <li><b>Messages and photos</b>: what you send to our support team or the help assistant, and photos you attach to a complaint.</li>
+<li><b>Gender</b>: only if you choose it (Male or Female), to show a matching picture on your order page. It is optional, can be removed any time in Account, and is not shown to restaurants or delivery partners.</li>
 <li><b>Ratings</b> you give to orders, and your e-mail address if you add one for receipts.</li>
 <li><b>Device and notification data</b>: a notification token so we can send order updates to your device, and basic technical logs (such as IP address and time) to keep the service secure.</li></ul>
 <p>We do not use advertising IDs, we do not show ads, and we do not use third-party analytics or tracking.</p>

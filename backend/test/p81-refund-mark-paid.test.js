@@ -13,8 +13,9 @@ test.after(() => W.close());
 const later = (min) => Date.now() + min * 60_000;
 const refundOf = (orderId) => W.db.prepare('SELECT * FROM refunds WHERE order_id=?').get(orderId);
 const PAY = { method: 'upi', reference: '', note: 'Sent by PhonePe to the customer number' };
-const check = (id, body = {}, who = W.admin) => W.call('POST', `/api/admin/refunds/${id}/mark-paid/check`, { ...PAY, reauth_password: PW, ...body }, who);
-const paid = (id, ticket, body = {}, who = W.admin) => W.call('POST', `/api/admin/refunds/${id}/mark-paid`, { ...PAY, reauth_password: PW, ticket, ...body }, who);
+const idOf = (id) => W.db.prepare('SELECT o.order_code FROM refunds f JOIN orders o ON o.id=f.order_id WHERE f.id=?').pluck().get(id);
+const check = (id, body = {}, who = W.admin) => W.call('POST', `/api/admin/refunds/${id}/mark-paid/check`, { ...PAY, order_code: idOf(id), reauth_password: PW, ...body }, who);
+const paid = (id, ticket, body = {}, who = W.admin) => W.call('POST', `/api/admin/refunds/${id}/mark-paid`, { ...PAY, order_code: idOf(id), reauth_password: PW, ticket, ...body }, who);
 const both = async (id, body = {}) => { const a = await check(id, body); if (a.status !== 200) return a; return paid(id, a.body.ticket, body); };
 const cancelled = async () => { const o = await W.paidOrder(); await W.call('POST', `/api/restaurant/orders/${o.id}/accept`, {}, W.owner);
   assert.ok(autoCancelStale(W.db, later(61)) >= 1); return { o, f: refundOf(o.id) }; };
@@ -55,7 +56,7 @@ test('no UPI ID from the customer: password twice, then the refund is paid and t
   const v = (await W.call('GET', `/api/customer/orders/${o.order_code}`, null, W.cust)).body.refund_detail;
   assert.equal(v.stage, 'completed'); assert.equal(v.reference, 'UTR4455667788'); assert.equal(v.can_edit, false); assert.equal(v.upi_id, null);
   assert.equal((await W.call('POST', `/api/customer/orders/${o.order_code}/refund-upi`, { upi_id: 'asha@oksbi' }, W.cust)).status, 409, 'no UPI ID after it is paid');
-  for (const act of ['approve', 'coupon']) assert.equal((await W.call('POST', `/api/admin/refunds/${f.id}/${act}`, {}, W.admin)).status, 409, act);
+  for (const act of ['approve', 'coupon']) assert.equal((await W.call('POST', `/api/admin/refunds/${f.id}/${act}`, { order_code: o.order_code }, W.admin)).status, 409, act);
   assert.equal((await W.call('POST', `/api/admin/orders/${o.id}/mark-delivered/check`, { reason: 'Delivered offline', reauth_password: PW }, W.admin)).status, 409, 'paid refund: not delivered later');
   assert.equal((await paid(f.id, a.body.ticket)).status, 403, 'a ticket works once');
   assert.equal((await check(f.id)).status, 409, 'already paid');
@@ -70,7 +71,7 @@ test('with a UPI ID given, after a failed payment, after a rejection, or cash wi
 
   const B = await cancelled();
   await W.call('POST', `/api/customer/orders/${B.o.order_code}/refund-upi`, { upi_id: 'asha@oksbi' }, W.cust);
-  await W.call('POST', `/api/admin/refunds/${B.f.id}/approve`, {}, W.admin);
+  await W.call('POST', `/api/admin/refunds/${B.f.id}/approve`, { order_code: B.o.order_code }, W.admin);
   assert.equal((await W.call('POST', `/api/admin/refunds/${B.f.id}/failed`, { note: 'UPI ID closed' }, W.admin)).status, 200);
   assert.equal((await both(B.f.id, { method: 'bank', reference: 'NEFT20261222' })).status, 200);
 
@@ -90,7 +91,7 @@ test('refused: already paid, coupon given, closed, delivered order, a reference 
   assert.equal(refundOf(D.o.id).stage, 'awaiting_details');
 
   const E = await cancelled();
-  assert.equal((await W.call('POST', `/api/admin/refunds/${E.f.id}/coupon`, {}, W.admin)).status, 200);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${E.f.id}/coupon`, { order_code: E.o.order_code }, W.admin)).status, 200);
   assert.equal((await check(E.f.id)).status, 409, 'coupon given');
 
   const F = await cancelled();
@@ -106,7 +107,7 @@ test('refused: already paid, coupon given, closed, delivered order, a reference 
 
   // coupon given between step 1 and step 2: step 2 refused, still a coupon
   const H = await cancelled(), h = await check(H.f.id); assert.equal(h.status, 200);
-  await W.call('POST', `/api/admin/refunds/${H.f.id}/coupon`, {}, W.admin);
+  await W.call('POST', `/api/admin/refunds/${H.f.id}/coupon`, { order_code: H.o.order_code }, W.admin);
   assert.equal((await paid(H.f.id, h.body.ticket)).status, 409); assert.equal(refundOf(H.o.id).utr, null);
 });
 

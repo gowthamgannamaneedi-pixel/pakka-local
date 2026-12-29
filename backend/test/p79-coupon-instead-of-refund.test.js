@@ -12,7 +12,8 @@ test.after(() => W.close());
 const later = (min) => Date.now() + min * 60_000;
 const refundOf = (orderId) => W.db.prepare('SELECT * FROM refunds WHERE order_id=?').get(orderId);
 const kept = (orderId) => W.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount_paise),0) AS paise FROM platform_transactions WHERE kind='kept_payment' AND order_id=?").get(orderId);
-const give = (id, body = {}, who = W.admin) => W.call('POST', `/api/admin/refunds/${id}/coupon`, body, who);
+const idOf = (id) => W.db.prepare('SELECT o.order_code FROM refunds f JOIN orders o ON o.id=f.order_id WHERE f.id=?').pluck().get(id);
+const give = (id, body = {}, who = W.admin) => W.call('POST', `/api/admin/refunds/${id}/coupon`, { order_code: idOf(id), ...body }, who);
 const listed = async (id) => (await W.call('GET', '/api/admin/refunds', null, W.admin)).body.refunds.find((x) => x.id === id);
 let auto;      // the auto-cancelled order and its coupon, used again by the checkout test
 
@@ -49,8 +50,8 @@ test('no delivery partner within 60 minutes: cancelled automatically, and the ad
   assert.equal((await W.call('POST', `/api/customer/orders/${o.order_code}/refund-upi`, { upi_id: 'asha@oksbi' }, W.cust)).status, 409);
   // admin: no second coupon, no approval or payment afterwards
   assert.equal((await give(f.id)).status, 409);
-  assert.equal((await W.call('POST', `/api/admin/refunds/${f.id}/approve`, {}, W.admin)).status, 409);
-  assert.equal((await W.call('POST', `/api/admin/refunds/${f.id}/paid`, { utr: 'UTR999888', reauth_password: PW }, W.admin)).status, 409);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${f.id}/approve`, { order_code: idOf(f.id) }, W.admin)).status, 409);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${f.id}/paid`, { order_code: idOf(f.id), utr: 'UTR999888', reauth_password: PW }, W.admin)).status, 409);
   assert.equal((await listed(f.id)).coupon_code, r.body.coupon);
   assert.deepEqual(kept(o.id), { n: 1, paise: f.amount_paise });
   auto = { o, code: r.body.coupon };
@@ -88,7 +89,7 @@ test('approved for payment: first mark it failed; already paid: never', async ()
   await W.call('POST', `/api/admin/orders/${o.id}/cancel`, { reason: 'Rain', reauth_password: PW }, W.admin);
   const f = refundOf(o.id);
   await W.call('POST', `/api/customer/orders/${o.order_code}/refund-upi`, { upi_id: 'asha@okaxis' }, W.cust);
-  await W.call('POST', `/api/admin/refunds/${f.id}/approve`, {}, W.admin);
+  await W.call('POST', `/api/admin/refunds/${f.id}/approve`, { order_code: idOf(f.id) }, W.admin);
   assert.equal((await give(f.id)).status, 409);
   await W.call('POST', `/api/admin/refunds/${f.id}/failed`, { note: 'UPI ID closed' }, W.admin);
   assert.equal((await give(f.id)).status, 200);
@@ -97,8 +98,8 @@ test('approved for payment: first mark it failed; already paid: never', async ()
   await W.call('POST', `/api/admin/orders/${p.id}/cancel`, { reason: 'Rain', reauth_password: PW }, W.admin);
   const fp = refundOf(p.id);
   await W.call('POST', `/api/customer/orders/${p.order_code}/refund-upi`, { upi_id: 'asha@okaxis' }, W.cust);
-  await W.call('POST', `/api/admin/refunds/${fp.id}/approve`, {}, W.admin);
-  assert.equal((await W.call('POST', `/api/admin/refunds/${fp.id}/paid`, { utr: 'UTR55554444', reauth_password: PW }, W.admin)).status, 200);
+  await W.call('POST', `/api/admin/refunds/${fp.id}/approve`, { order_code: idOf(fp.id) }, W.admin);
+  assert.equal((await W.call('POST', `/api/admin/refunds/${fp.id}/paid`, { order_code: idOf(fp.id), utr: 'UTR55554444', reauth_password: PW }, W.admin)).status, 200);
   assert.equal((await give(fp.id)).status, 409, 'paid money is never also given as a coupon');
   assert.equal(kept(p.id).n, 0);
 });

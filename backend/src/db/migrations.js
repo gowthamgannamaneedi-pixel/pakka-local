@@ -1040,5 +1040,11 @@ ALTER TABLE orders ADD COLUMN dest_here_acc_m REAL;`
 CREATE INDEX idx_cashout_proof_files ON cashout_proof_files(cashout_id, id);
 INSERT INTO cashout_proof_files (cashout_id, path, kind, uploaded_by, created_at)
   SELECT cashout_id, proof_path, CASE WHEN proof_path LIKE '%.pdf' THEN 'pdf' ELSE 'image' END, uploaded_by, paid_at FROM cashout_proofs;`
+  },
+  {
+    // Gender (owner, 29 Dec): chosen by the customer, optional (NULL = not chosen), used only to show a boy or a girl in the
+    // order pictures. Never guessed from the name; not shown to restaurants or delivery partners.
+    id: 'p85_001_customer_gender',
+    sql: `ALTER TABLE customers ADD COLUMN gender TEXT CHECK (gender IN ('male','female'));`
   }
 ];

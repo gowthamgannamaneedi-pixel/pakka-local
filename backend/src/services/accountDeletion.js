@@ -30,7 +30,7 @@ export function deleteCustomerAccount(db, user, reason, by = null) {
     const s = {};
     s.user = db.prepare(`UPDATE users SET name=?, phone=?, email=NULL, username=NULL, active=0, token_version=token_version+1,
       email_verified_at=NULL, phone_verified_at=NULL WHERE id=? AND role='customer'`).run(DELETED_NAME, `deleted-${id}-${Date.now()}`, id).changes;
-    db.prepare('UPDATE customers SET promo_opt_in=0, txn_push_opt_in=0, default_location_id=NULL WHERE user_id=?').run(id);
+    db.prepare('UPDATE customers SET promo_opt_in=0, txn_push_opt_in=0, default_location_id=NULL, gender=NULL WHERE user_id=?').run(id);
     s.addresses = db.prepare(`UPDATE customer_addresses SET label='other', place_name=NULL, building=NULL, block=NULL, floor=NULL, room=NULL, entrance=NULL,
       landmark=NULL, instructions=NULL, lat=NULL, lng=NULL, accuracy_m=NULL, captured_at=NULL, is_default=0, active=0, updated_at=? WHERE customer_id=?`).run(now, id).changes;
     // past orders keep amounts and the public delivery place (a hostel or PG on our list), not the person's room or exact spot
