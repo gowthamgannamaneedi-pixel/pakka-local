@@ -103,7 +103,9 @@ public class KitchenService extends Service {
         if (i != null && i.hasExtra("token")) { token = str(i.getStringExtra("token")); api = str(i.getStringExtra("api")); }
         else { android.content.SharedPreferences sp = getSharedPreferences("kitchen_bg", MODE_PRIVATE); token = str(sp.getString("token", "")); api = str(sp.getString("api", "")); }
         Notification n = statusNotification();
-        try { if (Build.VERSION.SDK_INT >= 29) startForeground(ID_STATUS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(ID_STATUS, n); }
+        try { // Android 15+ stops a "data sync" service after 6 hours in the background (and the app crashed); "special use" has no limit
+            if (Build.VERSION.SDK_INT >= 34) startForeground(ID_STATUS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else if (Build.VERSION.SDK_INT >= 29) startForeground(ID_STATUS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(ID_STATUS, n); }
         catch (Exception e) { stopSelf(); return START_NOT_STICKY; }
         if (token.isEmpty() || api.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
         if (wake != null && !wake.isHeld()) wake.acquire();

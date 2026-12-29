@@ -725,6 +725,7 @@ body.p-admin .tbl td .btn.sm{white-space:nowrap}
 .vg-step input{width:100%}
 
 .upd-notes{text-align:left;margin:10px 0 0;padding-left:20px;font-size:.88rem;color:var(--mute)}.upd-notes li{margin:3px 0}
+.upd-help{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;text-align:left;font-size:.86rem}.upd-help ol{margin:6px 0 10px;padding-left:20px;color:var(--mute)}.upd-help li{margin:3px 0}
 .upd-bar{height:8px;border-radius:999px;background:#f2e6db;overflow:hidden;margin-top:14px}.upd-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f27a1a,#d4500f);transition:width .2s}
 
 .am-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.am-grid>div{padding:10px 12px;border-radius:12px;background:var(--bg2,#f7f5f2)}.am-grid span{display:block}.am-grid b{font-size:1.1rem}

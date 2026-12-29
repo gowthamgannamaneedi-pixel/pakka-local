@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "1.14",
-  "url": "/rider-app/PakkaRider-1.14.apk",
+  "versionCode": 16,
+  "versionName": "1.15",
+  "url": "/rider-app/PakkaRider-1.15.apk",
   "required": true,
-  "notes": ["Notifications show the full-colour Pakka Local logo", "Every alert looks like a message from Pakka Local"]
+  "notes": ["Updates install safely, with a clear reason if something is wrong"]
 }

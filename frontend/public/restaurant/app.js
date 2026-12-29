@@ -29,19 +29,22 @@
   const upd = { busy: false, shown: false };
   const checkUpdate = async () => { const rn = RN(); if (!rn || upd.shown) return; let cur; try { cur = await rn.appInfo(); } catch { return; }
     let L; try { L = await (await fetch('/restaurant-app/latest.json', { cache: 'no-store' })).json(); } catch { return; }
-    if (!L?.versionCode || !L.url || !(L.versionCode > (cur.versionCode || 0))) return; upd.shown = true; upd.L = L;
+    if (!L?.versionCode || !L.url || !(L.versionCode > (cur.versionCode || 0))) return; upd.shown = true; upd.L = L; upd.cur = cur;
     const open = () => PL.modal(`<div class="cf upd"><span class="cf-ic" style="background:none"><img src="/assets/icon-192.png" alt="" width="56" height="56" style="border-radius:14px"></span><h3>Update required</h3>
       <p class="small mute">Pakka Local Restaurant ${e(L.versionName)} is ready (you have ${e(cur.versionName || 'an older version')}).</p>${L.notes?.length ? `<ul class="upd-notes">${L.notes.map((n) => `<li>${e(n)}</li>`).join('')}</ul>` : ''}
       <div class="upd-bar hide" id="upd-bar"><i id="upd-fill"></i></div><p class="small mute hide" id="upd-msg"></p></div><button class="btn block lg mt" id="upd-go" data-act="kupd-go">${PL.icon('refresh')} Download update</button>
+      ${PL.updHelp((x) => x)}
       <p class="small mute mt2" style="text-align:center">Android will ask you to confirm <b>Update</b>. You stay signed in.</p>`, { cls: 'upd-ov', onClose: () => setTimeout(open, 300) });
     open(); };
   PL.actions['kupd-go'] = async () => { const rn = RN(); if (!rn || upd.busy) return; const go = PL.$('#upd-go'), bar = PL.$('#upd-bar'), fill = PL.$('#upd-fill'), msg = PL.$('#upd-msg');
-    upd.busy = true; if (go) { go.disabled = true; go.textContent = 'Downloading…'; } bar?.classList.remove('hide'); msg?.classList.add('hide');
+    if (upd.cur.versionCode < 4 && PL.updRunning()) { if (msg) { msg.textContent = 'The last download is still finishing. Wait 2 minutes, or tap “Download with browser”.'; msg.classList.remove('hide'); } PL.updHelpOpen(); return; }
+    upd.busy = true; PL.updRunning(true); if (go) { go.disabled = true; go.textContent = 'Downloading…'; } bar?.classList.remove('hide'); msg?.classList.add('hide');
     const h = await rn.addListener('updateProgress', (d) => { if (fill && d.pct >= 0) fill.style.width = d.pct + '%'; if (go && d.pct >= 0) go.textContent = `Downloading… ${d.pct}%`; });
-    try { await rn.installUpdate({ url: new URL(upd.L.url, location.origin).href }); if (go) go.innerHTML = `${PL.icon('check')} Tap “Update” on the Android screen`; }
+    try { await rn.installUpdate({ url: new URL(upd.L.url, location.origin).href }); if (msg) { msg.textContent = 'Tap “Update” on the Android screen.'; msg.classList.remove('hide'); } if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} Download again`; } bar?.classList.add('hide'); PL.updHelpOpen(); }
     catch (x) { if (msg) { msg.textContent = x?.code === 'NEED_PERMISSION' ? 'Turn on “Allow from this source” for Pakka Local Restaurant, come back, then tap Download update again.' : (x?.message || 'Download failed. Check your internet and try again.'); msg.classList.remove('hide'); }
-      if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} Download update`; } bar?.classList.add('hide'); }
-    finally { h?.remove?.(); upd.busy = false; } };
+      if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} Download update`; } bar?.classList.add('hide'); if (x?.code !== 'NEED_PERMISSION') PL.updHelpOpen(); }
+    finally { h?.remove?.(); upd.busy = false; PL.updRunning(false); } };
+  PL.actions['upd-web'] = () => PL.updWeb(upd.L.url);
 
   // ---------- real-time alerts (1s poll; backend is the authority) ----------
   // One alert card at a time, docked above the bottom navigation. Every PLACED order stays in the queue (and in the
@@ -190,7 +193,7 @@
       .map(([id, t, n, c]) => `<button type="button" class="k-st ${c} ${n ? 'has' : ''}" ${id ? `data-act="k-jump" data-to="${id}"` : 'data-act="go" data-path="/past"'}><b>${n}</b><span>${t}</span></button>`).join('')}</div>`;
     const wayCard = (o) => `<div class="k-card k-way"><div class="k-top"><b class="k-code">${sc(o)}</b><span class="k-rider">${PL.icon('bike')} ${o.rider ? e(o.rider.name) : 'Delivery partner'} · on the way</span></div>${ids(o, '—')}<div class="small mute">${o.items.map((i) => `${i.qty}× ${e(i.name)}`).join(', ')}</div></div>`;
     const r0 = me.restaurant, noLoc = !hasLoc(r0);
-    return `${warn}${RN() ? `<div id="kbg">${S.kbgHtml || ''}</div>` : ''}${noLoc ? locCard() : ''}${!RN() && /Android/i.test(navigator.userAgent) ? `<div class="card row" style="gap:12px;align-items:center"><img src="/assets/icon-192.png" alt="" width="48" height="48" style="border-radius:12px"><div class="grow"><b>Get the Pakka Local Restaurant app</b><div class="small mute">New orders ring at full volume until you accept them, even with the phone locked.</div></div><a class="btn sm" href="/restaurant-app/PakkaRestaurant-1.1.apk" download>Download</a></div>` : ''}${S.push === 'on' || RN() ? '' : PL.push.card('restaurant')}${headCard(me, today)}
+    return `${warn}${RN() ? `<div id="kbg">${S.kbgHtml || ''}</div>` : ''}${noLoc ? locCard() : ''}${!RN() && /Android/i.test(navigator.userAgent) ? `<div class="card row" style="gap:12px;align-items:center"><img src="/assets/icon-192.png" alt="" width="48" height="48" style="border-radius:12px"><div class="grow"><b>Get the Pakka Local Restaurant app</b><div class="small mute">New orders ring at full volume until you accept them, even with the phone locked.</div></div><a class="btn sm" href="/restaurant-app/PakkaRestaurant.apk" download>Download</a></div>` : ''}${S.push === 'on' || RN() ? '' : PL.push.card('restaurant')}${headCard(me, today)}
       <button id="k-sound" class="btn block mt2 ${!PL.sound.unlocked ? '' : 'hide'}" data-act="sound-on">${PL.icon('sound')} Sound is off on this device — tap to turn on the order ring</button>
       ${strip}<div class="k-board">
       ${box('s-new', 'New orders', 'Check the items, then tap Accept. Cooking starts right away.', fresh, newCard, me.status.is_open ? 'No new orders. New orders ring and appear here.' : 'You are closed. Open the restaurant to get orders.')}

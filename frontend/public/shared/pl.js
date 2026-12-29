@@ -447,7 +447,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v242';
+  PL.V = 'pl-static-v243';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.
@@ -464,6 +464,15 @@
       if (old || !v || v === PL.V) return; old = true; refresh(); setInterval(updBar, 30 * 60_000); };
     document.addEventListener('visibilitychange', refresh);
     navigator.serviceWorker.addEventListener('controllerchange', check); };
+  // ---------- app updates (Restaurant and Rider apps) ----------
+  // Help under the update button: shown after a download or a failure, so nobody is left with "App not installed" and a dead button.
+  PL.updHelp = (t) => `<div class="upd-help hide" id="upd-help"><b>${t('Did Android say “App not installed”?')}</b><ol><li>${t('Close that message and tap Download again.')}</li><li>${t('Still not? Free some space on the phone (about 100 MB) and try again.')}</li><li>${t('Still not? Download it with your browser, then open the file and tap Update.')}</li></ol><button type="button" class="btn ghost block sm" data-act="upd-web">${t('Download with browser')}</button></div>`;
+  PL.updHelpOpen = () => PL.$('#upd-help')?.classList.remove('hide');
+  // a www. link leaves the app, so the phone's own browser downloads the file
+  PL.updWeb = (url) => { location.href = 'https://www.pakkalocal.online' + new URL(url, location.origin).pathname; };
+  // Older apps write every download to one file: a second download while the first still runs (app closed and opened again)
+  // spoils it, and Android refuses the update. PL.updRunning() = was one started in the last 2 minutes and not finished?
+  PL.updRunning = (on) => { const k = 'pl.upd.at'; try { if (on === undefined) return Date.now() - Number(localStorage.getItem(k) || 0) < 120_000; if (on) localStorage.setItem(k, String(Date.now())); else localStorage.removeItem(k); } catch { return false; } };
   // no zooming (iPhone Safari ignores user-scalable=no): block pinch gestures and two-finger zoom; ctrl+wheel stays for desktop accessibility
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, (ev) => ev.preventDefault(), { passive: false }));
   document.addEventListener('touchmove', (ev) => { if (ev.touches && ev.touches.length > 1) ev.preventDefault(); }, { passive: false });

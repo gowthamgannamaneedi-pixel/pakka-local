@@ -95,6 +95,11 @@ export function createApp(db) {
     if (config.isProd && !config.map.tileUrl) console.warn('MAP_TILE_URL is not set: tracking pages will show status without a map.');
     const files = staticFiles(root, { precompress: !config.isTest });      // content-based ETags, small JS/CSS, release header (see the file)
     app.use(...files.handlers);
+    // App downloads: an older or version-less link (/restaurant-app/PakkaRestaurant.apk) always leads to the newest app, never to a "not found" page
+    app.get(/^\/(restaurant|rider)-app\/[\w.-]+\.apk$/, (req, res, next) => {
+      let url; try { url = JSON.parse(fs.readFileSync(path.join(root, `${req.params[0]}-app`, 'latest.json'), 'utf8')).url; } catch { return next(); }
+      if (!url || url === req.path) return next();
+      res.set('Cache-Control', 'no-store').redirect(302, url); });
     // PhonePe sends the customer back here after paying; the customer app then checks the payment with the server
     app.all('/pay/return/:code', (req, res) => res.redirect(303, /^[A-Z0-9]{6,40}$/.test(req.params.code) ? `/user/#/payreturn/${req.params.code}` : '/user/#/orders'));
     app.get('/', (req, res) => res.redirect(301, '/user/'));      // the customer app is the home page (guests can browse without logging in); permanent, so search engines treat them as one page

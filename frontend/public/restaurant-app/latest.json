@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2",
-  "url": "/restaurant-app/PakkaRestaurant-1.2.apk",
+  "versionCode": 4,
+  "versionName": "1.3",
+  "url": "/restaurant-app/PakkaRestaurant-1.3.apk",
   "required": true,
-  "notes": ["New order alerts show the full-colour Pakka Local logo"]
+  "notes": ["Updates install safely, with a clear reason if something is wrong", "New orders keep ringing all day and right after an update"]
 }

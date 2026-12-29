@@ -23,7 +23,7 @@
       <h3>${L.required ? t('Update required') : t('Update available')}</h3><p class="small mute">${t('Pakka Rider {x} is ready (you have {y}).', { x: e(L.versionName), y: e(cur.versionName || t('an older version')) })}${L.required ? ' ' + t('Please update to continue.') : ''}</p>
       ${L.notes?.length ? `<ul class="upd-notes">${L.notes.map((n) => `<li>${e(n)}</li>`).join('')}</ul>` : ''}
       <div class="upd-bar hide" id="upd-bar"><i id="upd-fill"></i></div><p class="small mute hide" id="upd-msg"></p></div>
-    <button class="btn block lg mt" id="upd-go" data-act="upd-go">${PL.icon('refresh')} ${t('Download update')}</button>${L.required ? '' : `<button class="btn ghost block mt2" data-act="close-modal">${t('Later')}</button>`}
+    <button class="btn block lg mt" id="upd-go" data-act="upd-go">${PL.icon('refresh')} ${t('Download update')}</button>${cur.old ? '' : PL.updHelp(t)}${L.required ? '' : `<button class="btn ghost block mt2" data-act="close-modal">${t('Later')}</button>`}
     <p class="small mute mt2" style="text-align:center">${t('Android will ask you to confirm Update. You stay signed in.')}</p>`;
   const checkUpdate = async () => {
     const rn = RN(); if (!rn || upd.shown) return;
@@ -43,13 +43,15 @@
       location.href = 'https://www.pakkalocal.online' + new URL(upd.L.url, location.origin).pathname;
       if (msg) { msg.textContent = t('Your browser is downloading the update. When it finishes, tap Open, then Update. If Android asks, allow installs from your browser.'); msg.classList.remove('hide'); }
       if (go) go.innerHTML = `${PL.icon('refresh')} ${t('Download again')}`; return; }
-    upd.busy = true;
+    if (upd.cur.versionCode < 16 && PL.updRunning()) { if (msg) { msg.textContent = t('The last download is still finishing. Wait 2 minutes, or tap “Download with browser”.'); msg.classList.remove('hide'); } PL.updHelpOpen(); return; }
+    upd.busy = true; PL.updRunning(true);
     if (go) { go.disabled = true; go.textContent = t('Downloading…'); } bar?.classList.remove('hide'); msg?.classList.add('hide');
     const h = await rn.addListener('updateProgress', (d) => { if (fill && d.pct >= 0) fill.style.width = d.pct + '%'; if (go && d.pct >= 0) go.textContent = `${t('Downloading…')} ${d.pct}%`; });
-    try { await rn.installUpdate({ url: new URL(upd.L.url, location.origin).href }); if (go) go.innerHTML = `${PL.icon('check')} ${t('Tap “Update” on the Android screen')}`; }
+    try { await rn.installUpdate({ url: new URL(upd.L.url, location.origin).href }); if (msg) { msg.textContent = t('Tap “Update” on the Android screen'); msg.classList.remove('hide'); } if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} ${t('Download again')}`; } bar?.classList.add('hide'); PL.updHelpOpen(); }
     catch (x) { const need = x?.code === 'NEED_PERMISSION'; if (msg) { msg.textContent = need ? t('Turn on “Allow from this source” for Pakka Rider, come back, then tap Download update again.') : (x?.message || t('Download failed. Check your internet and try again.')); msg.classList.remove('hide'); }
-      if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} ${t('Download update')}`; } bar?.classList.add('hide'); }
-    finally { h?.remove?.(); upd.busy = false; } };
+      if (go) { go.disabled = false; go.innerHTML = `${PL.icon('refresh')} ${t('Download update')}`; } bar?.classList.add('hide'); if (!need) PL.updHelpOpen(); }
+    finally { h?.remove?.(); upd.busy = false; PL.updRunning(false); } };
+  PL.actions['upd-web'] = () => PL.updWeb(upd.L.url);
   setTimeout(checkUpdate, 1500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !upd.shown) checkUpdate(); });
   PL.hooks.beforeLogout = async () => { if (S.fcmTok) { await PL.post('/api/push/fcm/remove', { token: S.fcmTok }).catch(() => {}); S.fcmTok = S.fcmSent = null; } };      // this phone stops getting this rider's pushes
