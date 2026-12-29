@@ -39,8 +39,7 @@ function stale(db, n) {
   return false;
 }
 const payloadFor = (db, n, did) => JSON.stringify({ title: n.title, body: n.body, url: n.deep_link || '/', tag: n.kind === 'admin_feed' && n.order_id ? `feed:${n.order_id}` : n.event_id, nid: n.id, did, t: clickToken(n.id), kind: n.kind,
-  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment' || n.kind === 'admin_alert', click: `${config.publicApiUrl}/api/push/click`,
-  image: n.campaign_id ? (db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id) ? `${config.publicApiUrl}/api/files/public/${db.prepare('SELECT image_path FROM campaigns WHERE id=?').pluck().get(n.campaign_id)}` : undefined) : undefined });
+  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment' || n.kind === 'admin_alert', click: `${config.publicApiUrl}/api/push/click` });      // no photo in notifications (owner, 28 Dec); an offer's photo shows only in the banner inside the app
 
 // Alerts someone must act on at once. They go first, and have their own fast pass (urgentOnly) so a customer message
 // batch or a device that does not answer never holds them up.

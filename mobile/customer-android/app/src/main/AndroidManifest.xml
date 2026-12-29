@@ -45,12 +45,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- pakkalocal.online links open in the app -->
+            <!-- pakkalocal.online customer links open in the app. The bare address (it leads to /user/) must be here too: Chrome hands
+                 its notifications to this app only when the app opens https://pakkalocal.online/ by default. Without it Chrome
+                 shows them itself, with the one-colour logo. Admin, rider and restaurant links stay in the browser. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="@string/hostName" android:pathPrefix="/user" />
+                <data android:path="/" />
+                <data android:path="" />
             </intent-filter>
         </activity>
 

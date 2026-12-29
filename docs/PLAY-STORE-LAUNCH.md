@@ -139,6 +139,13 @@ Website changes (menus, prices, screens) need **no** new app version: the app al
 
 ## Checks done
 
+- Version 1.1.0 (28 Dec 2026): notifications show the full-colour logo on the left, "Pakka Local" as the sender, and text only
+  (no photos). Needs Android 11 or newer; older phones keep the one-colour icon. In 1.0.0 Chrome showed the notifications
+  itself, because the app did not open the bare address `https://pakkalocal.online/`; now it does (that address leads to the
+  customer page anyway; admin, rider and restaurant links stay in the browser). Notifications of the website in Chrome keep the
+  one-colour logo: Android does not allow colour there. Checked on the Android 15 emulator with Chrome 124: look, tap, close, links.
+  Upload this version (versionCode 2) to Play, not 1.0.0.
+
 - Installed the signed release on an Android 15 emulator with Chrome: it opens full screen (no address bar, so the
   site-to-app link is verified), the home, menus and offers work, and it never offers to "install" itself. Store screenshots
   (1080×2400) were taken from that run.

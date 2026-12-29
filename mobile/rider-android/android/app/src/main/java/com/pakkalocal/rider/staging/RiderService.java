@@ -317,7 +317,9 @@ public class RiderService extends Service {
         b.setGroup("pl-" + group);
         if (Build.VERSION.SDK_INT < 30) return b;
         try {
-            IconCompat pic = IconCompat.createWithBitmap(logo(c));
+            // Only one logo (owner, 23 Dec): Android draws the small icon again on the corner of the sender's picture and cuts that corner
+            // out, so the small icon is empty here and the picture (the logo on a white card) leaves the corner free.
+            IconCompat pic = IconCompat.createWithBitmap(android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.pl_logo_card));
             Person from = new Person.Builder().setName("Pakka Local").setKey("pakka_local").setIcon(pic).setImportant(true).build();
             if (!shortcutReady) {
                 Intent open = new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -328,7 +330,7 @@ public class RiderService extends Service {
             text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (body != null && !body.isEmpty()) text.append(title.matches(".*[.!?:]\\s*") ? " " : ": ").append(body);      // one line, so the folded message shows more than its title
             NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(new Person.Builder().setName("You").build()).addMessage(text, System.currentTimeMillis(), from);
-            b.setStyle(style).setShortcutId("pakka_local").setLargeIcon((android.graphics.Bitmap) null);      // the logo is already the sender's picture
+            b.setStyle(style).setSmallIcon(R.drawable.ic_stat_none).setShortcutId("pakka_local").setLargeIcon((android.graphics.Bitmap) null);      // the logo is already the sender's picture
         } catch (Throwable t) { /* ordinary look */ }
         return b;
     }

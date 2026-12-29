@@ -42,6 +42,14 @@ test('iPhone: every push is shown, also with the app open (iPhone stops notifica
   const bad = await runPush(IPHONE, 'bad', null); assert.equal(bad.shown.length, 1, 'an unreadable push still shows something'); assert.equal(bad.shown[0].t, 'Pakka Local');
 });
 
+test('notifications never carry a photo, on any phone (owner, 28 Dec); an offer photo stays in the banner inside the app', async () => {
+  for (const ua of [IPHONE, ANDROID]) {
+    const r = await runPush(ua, { title: 'Biryani weekend', body: 'x', url: '/user/#/home', kind: 'promo', image: 'https://pakkalocal.online/api/files/public/offer.png' }, null);
+    assert.equal(r.shown.length, 1); assert.equal(r.shown[0].o.image, undefined); assert.equal(r.shown[0].o.icon, '/assets/icon-192.png', 'the logo stays');
+  }
+  assert.doesNotMatch(read('../../backend/src/services/push.js'), /image_path/, 'the server does not send one either');
+});
+
 test('iPhone app: the notification question comes from a real tap, with a Turn on sheet; install guide knows Safari 26', () => {
   const p = read('shared/push.js'), pl = read('shared/pl.js');
   assert.match(p, /ios \? \['touchend', 'click', 'keydown'\]/, 'a touch pointerdown does not count as a tap on iPhone');
