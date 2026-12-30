@@ -8,9 +8,15 @@ import { loadFcm, fcmEnabled, sendFcm } from './fcm.js';
 // ---- sender abstraction: Web Push today; FCM / desktop adapters can implement the same (subscription, payload) interface ----
 // Each device has a channel: 'webpush' (browsers / installed web app) or 'fcm' (Pakka Rider Android app).
 let web = null, override = null;
+// Admin order alerts are sent again to a phone that has not said it received them (seen_at): seconds after the order was paid.
+// Android can hold a message back while the phone sleeps. A repeat lives 60 s only, so a device that is switched off does not
+// get a pile of them later (the first one waits there up to a day).
+const ADMIN_KINDS = ['admin_payment', 'admin_alert'];
+export const ADMIN_AGAIN_SEC = [15, 45, 90, 180, 360, 600, 900];
+const isAgain = (r) => r.repeats > 0 && ADMIN_KINDS.includes(r.kind);
 if (config.vapid.publicKey && config.vapid.privateKey) {
   webpush.setVapidDetails(config.vapid.subject, config.vapid.publicKey, config.vapid.privateKey);
-  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: ['admin_payment', 'admin_alert'].includes(sub.kind) ? 86400 : 3600, urgency: 'high', timeout: 10_000 });
+  web = (sub, payload) => webpush.sendNotification({ endpoint: sub.endpoint, keys: JSON.parse(sub.keys_json) }, payload, { TTL: isAgain(sub) ? 60 : ADMIN_KINDS.includes(sub.kind) ? 86400 : 3600, urgency: 'high', timeout: 10_000 });
 }
 loadFcm(config.fcmFile);
 export const pushEnabled = () => !!(override || web || fcmEnabled());
@@ -39,12 +45,21 @@ function stale(db, n) {
   return false;
 }
 const payloadFor = (db, n, did) => JSON.stringify({ title: n.title, body: n.body, url: n.deep_link || '/', tag: n.kind === 'admin_feed' && n.order_id ? `feed:${n.order_id}` : n.event_id, nid: n.id, did, t: clickToken(n.id), kind: n.kind,
-  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment' || n.kind === 'admin_alert', click: `${config.publicApiUrl}/api/push/click` });      // no photo in notifications (owner, 28 Dec); an offer's photo shows only in the banner inside the app
+  urgent: n.kind === 'rider_offer' || n.kind === 'restaurant_new' || n.kind === 'admin_payment' || n.kind === 'admin_alert', again: isAgain(n) || undefined, click: `${config.publicApiUrl}/api/push/click` });      // no photo in notifications (owner, 28 Dec); an offer's photo shows only in the banner inside the app
 
 // Alerts someone must act on at once. They go first, and have their own fast pass (urgentOnly) so a customer message
 // batch or a device that does not answer never holds them up.
 const URGENT = "('admin_payment','admin_alert','restaurant_new','rider_offer')";
 const PARALLEL = 12;      // devices sent to at the same time
+// Each admin phone or computer that has not received an order alert yet gets it again at ADMIN_AGAIN_SEC, until it says "received"
+// or the admin has opened or read it (on any device).
+function resendAdmin(db) {
+  const now = Date.now(), again = db.prepare("UPDATE push_deliveries SET status='pending', repeats=repeats+1, next_attempt_at=NULL WHERE id=? AND status='sent' AND repeats=? AND seen_at IS NULL");
+  for (const d of db.prepare(`SELECT d.id, d.repeats, n.created_at FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id JOIN push_subscriptions s ON s.id=d.subscription_id
+      WHERE d.id>(SELECT COALESCE(MAX(id),0)-5000 FROM push_deliveries) AND d.status='sent' AND d.seen_at IS NULL AND d.repeats<? AND s.channel='webpush'
+      AND n.kind IN ('admin_payment','admin_alert') AND n.created_at>=? AND n.clicked_at IS NULL AND n.read_at IS NULL`).all(ADMIN_AGAIN_SEC.length, new Date(now - 20 * 60_000).toISOString()))
+    if (now - Date.parse(d.created_at) >= ADMIN_AGAIN_SEC[d.repeats] * 1000) again.run(d.id, d.repeats);
+}
 // Fan out new notifications to each registered device, then send due deliveries (batched, with retry + cleanup).
 export async function dispatchPush(db, { urgentOnly = false } = {}) {
   if (!pushEnabled()) return { sent: 0 };
@@ -67,6 +82,7 @@ export async function dispatchPush(db, { urgentOnly = false } = {}) {
       WHERE status='sent' AND repeats<? AND sent_at<=? AND subscription_id IN (SELECT id FROM push_subscriptions WHERE channel='webpush')
       AND notification_id IN (SELECT n.id FROM notifications n JOIN orders o ON o.id=n.order_id WHERE n.kind='restaurant_new' AND o.status='PLACED')`)
     .run(reps, new Date(Date.now() - every * 1000).toISOString());
+  resendAdmin(db);
   const due = db.prepare(`SELECT d.id AS did, d.repeats, d.attempts, d.subscription_id, s.endpoint, s.keys_json, s.channel, n.* FROM push_deliveries d JOIN notifications n ON n.id=d.notification_id
     LEFT JOIN push_subscriptions s ON s.id=d.subscription_id WHERE d.status='pending' AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=?) ${urgentOnly ? `AND n.kind IN ${URGENT}` : ''} ORDER BY n.kind IN ${URGENT} DESC, d.id LIMIT 100`).all(iso());
   let sent = 0;
@@ -76,16 +92,17 @@ export async function dispatchPush(db, { urgentOnly = false } = {}) {
   const one = async (r) => {
     const now = iso();
     if (claim.run(new Date(Date.now() + 60_000).toISOString(), r.did, now).changes !== 1) return;      // another process has it
-    const set = (status, extra = {}) => db.prepare('UPDATE push_deliveries SET status=?, attempts=attempts+?, last_error=?, next_attempt_at=?, sent_at=? WHERE id=?')
+    const set = (status, extra = {}) => db.prepare(`UPDATE push_deliveries SET status=?, attempts=attempts+?, last_error=?, next_attempt_at=?, sent_at=${isAgain(r) ? 'COALESCE(sent_at, ?)' : '?'} WHERE id=?`)
       .run(status, extra.attempt ? 1 : 0, extra.err ?? null, extra.next ?? null, status === 'sent' ? iso() : null, r.did);
     if (!r.endpoint) { set('gone'); return; }
     if (stale(db, r)) { set('skipped', { err: 'stale' }); return; }
-    try { await withLimit(sender(r, payloadFor(db, r.repeats ? { ...r, title: 'New order waiting', body: `${r.body} is still waiting. Tap to accept.` } : r, r.did))); set('sent', { attempt: true }); sent++; }
+    try { await withLimit(sender(r, payloadFor(db, r.repeats && !isAgain(r) ? { ...r, title: 'New order waiting', body: `${r.body} is still waiting. Tap to accept.` } : r, r.did))); set('sent', { attempt: true }); sent++; }
     catch (e) {
       const code = e.statusCode || 0;
       // Apple and Google say why in the body ({"reason":"BadJwtToken"}): kept with the code so the admin page can show it
       const why = (() => { try { return JSON.parse(e.body).reason || ''; } catch { return String(e.body || '').replace(/\s+/g, ' ').slice(0, 40); } })(), errTxt = code ? `${code}${why ? ' ' + why : ''}` : '';
       if (code === 404 || code === 410) { db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(r.subscription_id); set('gone', { attempt: true, err: String(code) }); }
+      else if (isAgain(r)) set('sent', { attempt: true, err: String(errTxt || 'network').slice(0, 80) });      // the first one did go out; the next repeat tries again
       else if (r.attempts + 1 >= 4) set('failed', { attempt: true, err: String(errTxt || e.message).slice(0, 80) });
       else set('pending', { attempt: true, err: String(errTxt || 'network').slice(0, 80), next: new Date(Date.now() + 5000 * 2 ** r.attempts).toISOString() });
     }

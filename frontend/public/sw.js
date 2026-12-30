@@ -1,7 +1,7 @@
 // Makes the apps open and keep working on weak or no internet.
 // Kept on the phone: the app's own files (one complete set per release), photos, and the public restaurant lists and menus.
 // Never kept: anything personal (orders, addresses, payments, sign-in). Those always come from the server.
-const V = 'pl-static-v243';      // change with every release (same number as PL.V in /shared/pl.js; a test checks it)
+const V = 'pl-static-v244';      // change with every release (same number as PL.V in /shared/pl.js; a test checks it)
 const IMG = 'pl-img-v1', DATA = 'pl-data-v1';      // photos and public data stay across releases, so an update does not download them again
 const SHELL = ['/assets/logo.webp', '/assets/icon-192.png', '/assets/badge-96.png', '/shared/pl.css', '/shared/pl.js', '/shared/foodpics.js'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -91,6 +91,8 @@ self.addEventListener('push', (e) => {
     const open = cs.filter((c) => c.visibilityState === 'visible' && portalOf(c.url) === portalOf(d.url || '/'));
     // riders always get the phone notification too (even with the app open), so an offer or message is never missed
     if (!SAFARI && open.length && d.kind !== 'promo' && d.kind !== 'test' && d.kind !== 'daily' && d.kind !== 'admin_payment' && !['rider', 'user'].includes(portalOf(d.url || '/'))) { open.forEach((c) => c.postMessage({ type: 'push', nid: d.nid })); return; }   // the in-app popup + sound already handle it
+    // an order alert sent again because this phone had not confirmed it: already on the screen = do not ring twice
+    if (d.again && !SAFARI && (await self.registration.getNotifications({ tag: d.tag })).length) return;
     await self.registration.showNotification(d.title, { body: d.body, tag: d.tag, icon: '/assets/icon-192.png', badge: '/assets/badge-96.png', data: d,
       requireInteraction: !!d.urgent, renotify: !!d.urgent, vibrate: d.urgent ? [300, 120, 300, 120, 300] : [120] });
   })());

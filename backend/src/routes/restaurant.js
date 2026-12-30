@@ -177,13 +177,16 @@ export function restaurantRoutes(db) {
   // Daily earnings: one row per India day, from the commission record written when each order is delivered (same numbers as the ledger).
   const istDay = (col) => `substr(datetime(${col}, '+330 minutes'), 1, 10)`;
   const dayKey = (offset = 0) => new Date(Date.now() + 330 * 60_000 + offset * 864e5).toISOString().slice(0, 10);
+  // n: how many delivered orders the page shows now ("Show more" asks for more; the total says how many there are)
+  const listN = (req) => Math.min(5000, Math.max(1, Math.trunc(Number(req.query.n)) || 100));
   r.get('/earnings', (req, res) => { const rows = Object.fromEntries(db.prepare(`SELECT ${istDay('created_at')} AS d, COUNT(*) AS orders, SUM(base_paise) AS sales_paise, SUM(commission_paise) AS commission_paise, SUM(payout_paise) AS payout_paise
       FROM restaurant_commissions WHERE restaurant_id=? AND created_at >= ? GROUP BY d`).all(req.restaurantId, new Date(Date.now() - 15 * 864e5).toISOString()).map((x) => [x.d, x]));
     const daily = Array.from({ length: 14 }, (_, i) => dayKey(-i)).map((d) => ({ date: d, orders: rows[d]?.orders || 0, sales_paise: rows[d]?.sales_paise || 0, commission_paise: rows[d]?.commission_paise || 0, payout_paise: rows[d]?.payout_paise || 0 }));
     res.json({ daily, today: daily[0], yesterday: daily[1], methods: getSetting(db, 'payout_methods').split(','), balance: balances(db, 'restaurant', req.restaurantId),
     sales_paise: db.prepare("SELECT COALESCE(SUM(items_base_paise),0) FROM orders WHERE restaurant_id=? AND status='DELIVERED'").pluck().get(req.restaurantId),
     commission_paise: db.prepare("SELECT COALESCE(SUM(commission_paise),0) FROM orders WHERE restaurant_id=? AND status='DELIVERED'").pluck().get(req.restaurantId),
-    orders: db.prepare("SELECT order_code,items_base_paise,commission_paise,restaurant_payout_paise,updated_at FROM orders WHERE restaurant_id=? AND status='DELIVERED' ORDER BY id DESC LIMIT 100").all(req.restaurantId),
+    orders: db.prepare("SELECT order_code,items_base_paise,commission_paise,restaurant_payout_paise,updated_at FROM orders WHERE restaurant_id=? AND status='DELIVERED' ORDER BY id DESC LIMIT ?").all(req.restaurantId, listN(req)),
+    orders_total: db.prepare("SELECT COUNT(*) FROM orders WHERE restaurant_id=? AND status='DELIVERED'").pluck().get(req.restaurantId),
     cashouts: db.prepare('SELECT c.id,c.amount_paise,c.status,c.payout_method,c.reject_reason,c.created_at,p.txn_reference,p.paid_at,p.proof_path IS NOT NULL AS has_proof,(SELECT COUNT(*) FROM cashout_proof_files f WHERE f.cashout_id=c.id) AS proof_count FROM cashout_requests c LEFT JOIN cashout_proofs p ON p.cashout_id=c.id WHERE c.account_type=\'restaurant\' AND c.account_id=? ORDER BY c.id DESC').all(req.restaurantId) }); });
   r.post('/cashouts', wrap((req, res) => send(res, requestCashout(db, 'restaurant', req.restaurantId, req.user.id, req.body || {}), 201)));
   return r;

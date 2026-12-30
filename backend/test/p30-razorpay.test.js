@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
 import crypto from 'node:crypto';
 
 const SECRET = 'testsecret_for_fake_razorpay', HOOK = 'hooksecret';
@@ -104,4 +105,16 @@ test('10-minute pay window: start and the order show the time left; once it is o
   // paid at the last second: the status check after the time is over asks Razorpay first, so the order is placed, not expired
   const b = await newOrder(), rid = (await start(b.order_code)).body.order_id; pay(rid); ago(b.order_code, 11);
   assert.equal((await W.call('GET', `/api/customer/payments/phonepe/${b.order_code}/status`, null, W.cust)).body.order_status, 'PLACED');
+});
+
+test('a customer who pays after 4 minutes: the 5-second check finds it; only orders of that age, one bad answer does not stop the others', async () => {
+  const { reconcileDue } = await import('../src/services/razorpay.js');
+  const late = await newOrder(), young = await newOrder(), broken = await newOrder();
+  const ago = (o, min) => W.db.prepare('UPDATE payments SET created_at=? WHERE merchant_order_id=?').run(new Date(Date.now() - min * 60_000).toISOString(), o.order_code);
+  for (const o of [late, young, broken]) o.rid = (await start(o.order_code)).body.order_id;
+  pay(late.rid); pay(young.rid); delete fake.orders[broken.rid]; ago(late, 6); ago(young, 1); ago(broken, 7);
+  await reconcileDue(W.db, { olderMs: 4 * 60_000, recentMs: 12 * 60_000 });
+  assert.equal(st(late.order_code).status, 'PLACED'); assert.equal(st(young.order_code).status, 'PAYMENT_PENDING', 'the 2-second check covers this one'); assert.equal(st(broken.order_code).status, 'PAYMENT_PENDING');
+  await reconcileDue(W.db, { recentMs: 4 * 60_000 }); assert.equal(st(young.order_code).status, 'PLACED');
+  assert.match(fs.readFileSync(new URL('../src/jobs.js', import.meta.url), 'utf8'), /olderMs: 4 \* 60_000, recentMs: \(Number\(getSetting\(db, 'payment_timeout_min'\)\) \+ 2\) \* 60_000 \}\)[^\n]*5000\)/);
 });

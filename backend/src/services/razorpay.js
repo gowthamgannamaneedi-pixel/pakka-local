@@ -2,7 +2,7 @@
 // Flow: the server creates a Razorpay order for the exact amount -> the customer pays in Razorpay's checkout window ->
 // the browser hands back razorpay_order_id / razorpay_payment_id / razorpay_signature -> the server checks the signature
 // (HMAC-SHA256 of "order_id|payment_id" with the key secret) AND asks Razorpay that the order is paid in full.
-// Only then is the Pakka Local order marked paid. A webhook and a background check (every 5 s for the first minutes, then 30 s) catch payments whose
+// Only then is the Pakka Local order marked paid. A webhook and a background check (every 2 s for the first 4 minutes, every 5 s for the rest of the time to pay, then 30 s) catch payments whose
 // window was closed early. Test keys (rzp_test_...) move no real money. The key secret never leaves the server.
 import crypto from 'node:crypto';
 import { config } from '../config.js';
@@ -71,13 +71,14 @@ export async function reconcile(db, orderCode, { expire = false } = {}) {
   return { status: 'PENDING' };
 }
 
-/** Background check of every Razorpay payment still waiting (recentMs: only those started within that time). */
-export async function reconcileDue(db, { recentMs = 0 } = {}) {
+/** Background check of every Razorpay payment still waiting (recentMs: only those started within that time; olderMs: and at least that long ago). */
+export async function reconcileDue(db, { recentMs = 0, olderMs = 8_000 } = {}) {
   if (!config.onlinePayments || config.paymentProvider !== 'razorpay') return 0;
-  const codes = db.prepare("SELECT p.merchant_order_id FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.provider='razorpay' AND p.status='PENDING' AND o.status='PAYMENT_PENDING' AND p.created_at < ? AND p.created_at >= ?")
-    .pluck().all(new Date(Date.now() - 8_000).toISOString(), recentMs ? new Date(Date.now() - recentMs).toISOString() : '');
+  const codes = db.prepare("SELECT p.merchant_order_id FROM payments p JOIN orders o ON o.id=p.order_id WHERE p.provider='razorpay' AND p.status='PENDING' AND o.status='PAYMENT_PENDING' AND p.created_at < ? AND p.created_at >= ? ORDER BY p.id DESC")
+    .pluck().all(new Date(Date.now() - Math.max(8_000, olderMs)).toISOString(), recentMs ? new Date(Date.now() - recentMs).toISOString() : '');
   let n = 0;
-  for (const c of codes) { try { const r = await reconcile(db, c, { expire: true }); if (r.status && r.status !== 'PENDING') n++; } catch (e) { console.error('razorpay reconcile:', e.message); } }
+  // newest first, five at a time: one slow answer from Razorpay does not hold up the other orders
+  await Promise.all(Array.from({ length: Math.min(5, codes.length) }, async () => { for (let c; (c = codes.shift());) try { const r = await reconcile(db, c, { expire: true }); if (r.status && r.status !== 'PENDING') n++; } catch (e) { console.error('razorpay reconcile:', e.message); } }));
   return n;
 }
 

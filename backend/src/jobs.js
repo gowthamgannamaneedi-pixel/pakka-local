@@ -4,7 +4,7 @@ import { backupDb } from './db/index.js';
 import { purgeLocations } from './services/tracking.js';
 import { pruneRoutes } from './services/liveRoute.js';
 import { purgeRouteCache } from './services/routing.js';
-import { expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch, reopenDue, onNotify } from './services/core.js';
+import { getSetting, expireStalePayments, endSuspensions, autoCancelStale, noRiderWatch, noCoverageWatch, reopenDue, onNotify } from './services/core.js';
 import { dispatchPush, processCampaigns } from './services/push.js';
 import { sendDaily, sendRiderTips } from './services/daily.js';
 import { sendAdminSummary } from './services/growthReports.js';
@@ -68,6 +68,8 @@ export function startJobs(db, backupDir, { backupKeep = 14 } = {}) {
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await reconcileDue(db); await razorpayDue(db); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 30_000); })(),
     // a fresh payment is confirmed within seconds even when the customer's page never came back from their UPI app
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await razorpayDue(db, { recentMs: 4 * 60_000 }); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 2000); })(),
+    // a customer who takes longer to pay: every 5 s until the time to pay is over (before: every 30 s, so the order alert came late)
+    (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { await razorpayDue(db, { olderMs: 4 * 60_000, recentMs: (Number(getSetting(db, 'payment_timeout_min')) + 2) * 60_000 }); } catch (e) { console.error('gateway check:', e.message); } finally { busy = false; } }, 5000); })(),
     // urgent alerts every second. Passes may overlap on purpose (each delivery is claimed by one pass), so a slow phone never delays the next alert.
     setInterval(() => { dispatchPush(db, { urgentOnly: true }).catch((e) => console.error('urgent push:', e.message)); }, 1000),
     (() => { let busy = false; return setInterval(async () => { if (busy) return; busy = true; try { processCampaigns(db); await dispatchPush(db); } catch (e) { console.error('push job:', e.message); } finally { busy = false; } }, 2000); })(),

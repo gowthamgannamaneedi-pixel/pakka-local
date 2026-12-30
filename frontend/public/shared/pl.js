@@ -279,7 +279,7 @@
       finally { if (PL.state.busy === sig) PL.state.busy = 0; }
     };
     document.body.dataset.route = r.p;
-    if (!soft) { lastHtml = ''; view.innerHTML = `<div class="loading" aria-busy="true" aria-label="Loading">${PL.skel(r.def.skel)}</div>`; window.scrollTo(0, 0); }
+    if (!soft) { PL.listReset?.(); lastHtml = ''; view.innerHTML = `<div class="loading" aria-busy="true" aria-label="Loading">${PL.skel(r.def.skel)}</div>`; window.scrollTo(0, 0); }
     await paint(true);
     if (token !== PL.state.rtoken) return;          // superseded while loading: never start a poll for a stale route
     // timed refresh; skipped while hidden, while a dialog is open, or while the user is typing / has typed into a form
@@ -447,7 +447,7 @@
   // customer app) is opened in the same browser: one registration can only alert one account.
   PL.swScope = () => (['admin', 'restaurant'].includes(PL.portal) ? `/${PL.portal}/` : '/');
   // The release this page is running; always the same number as V in /sw.js (a test checks it).
-  PL.V = 'pl-static-v243';
+  PL.V = 'pl-static-v244';
   // On a normal connection a freshly opened page already runs the newest release when the new service worker takes over a
   // moment later: nothing to do, nothing to show. A page left open across a release, or opened from the phone's own copy on
   // weak internet, is old.

@@ -79,7 +79,7 @@
       <div class="row between mt2 wrap">${PL.code(o.order_code)}<span class="small mute">Placed ${e(PL.time(o.placed_at || o.created_at))}</span></div>
       <div class="timer" data-placed="${e(o.placed_at || o.created_at)}" aria-live="polite"></div>
       <div class="rq-items">${o.items.map((it) => `<div class="kv"><span>${it.qty} × ${e(it.name)}</span><span class="mute small">~${it.prep_time_min} min</span></div>`).join('')}</div>
-      <div class="kv tot"><span>Order amount</span><span>${rs(o.total_items_paise)}</span></div><div class="small mute">${o.pl_offer ? "Pakka Local 3rd-order offer: the amount for this order goes to Pakka Local, you receive ₹0" : `You receive ${rs(o.payout_paise)} after commission`}</div>
+      <div class="kv tot"><span>Order amount</span><span>${rs(o.total_items_paise)}</span></div><div class="small mute">${o.pl_offer ? "Pakka Local 3rd-order offer: the amount for this order goes to Pakka Local, you receive ₹0" : `You receive ${rs(o.payout_paise)}`}</div>
       ${soundBtn}<div class="row mt2"><button class="btn danger grow" data-act="reject" data-id="${o.id}">Reject</button><button class="btn green grow" data-act="accept" data-id="${o.id}">${PL.icon('check')} Accept</button></div></div>`;
     if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
     // on the Orders screen the "New orders" box is the alert (same buttons); the pop-up is for the other screens. The ring plays everywhere.
@@ -204,7 +204,7 @@
   }
   PL.actions['k-jump'] = (el) => document.querySelector('.k-sec.' + el.dataset.to)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   async function past() { const { orders } = await PL.api('/api/restaurant/orders'); const list = orders.filter((o) => PAST.includes(o.status));
-    return `<p class="small mute">Your last ${list.length} finished orders (picked up, delivered or rejected).</p>${list.map((o) => `<div class="card">${pastRow(o)}</div>`).join('') || '<div class="empty">No past orders yet.</div>'}`; }
+    return `<p class="small mute">Your last ${list.length} finished orders (picked up, delivered or rejected).</p>${list.length ? PL.shortList('past', 10, list, (o) => `<div class="card">${pastRow(o)}</div>`) : '<div class="empty">No past orders yet.</div>'}`; }
   // deep link target for notification taps
   async function oneOrder({ id }) { try { const { order } = await PL.api('/api/restaurant/orders/' + id); return `<div class="k-board">${anyCard(order)}</div><button class="btn ghost block mt" data-act="go" data-path="/orders">All orders</button>`; } catch { return '<div class="empty">That order was not found.<br><button class="btn mt" data-act="go" data-path="/orders">Back to orders</button></div>'; } }
 
@@ -235,14 +235,14 @@
 
   // ---------- earnings ----------
   const dayName = (d, i) => (i === 0 ? 'Today' : i === 1 ? 'Yesterday' : new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }));
-  async function earnings() { const d = await PL.api('/api/restaurant/earnings'), t = d.today, y = d.yesterday;
+  async function earnings() { const d = await PL.api('/api/restaurant/earnings?n=' + PL.shownN('orders', 10)), t = d.today, y = d.yesterday;
     const max = Math.max(1, ...d.daily.map((x) => x.payout_paise));
-    return `<div class="e-hero"><span>You earn today</span><b>${rs(t.payout_paise)}</b><div class="e-sub"><span><b>${t.orders}</b> order${t.orders === 1 ? '' : 's'} delivered</span><span>Sales <b>${rs(t.sales_paise)}</b></span><span>Commission <b>${rs(t.commission_paise)}</b></span></div></div>
+    return `<div class="e-hero"><span>You earn today</span><b>${rs(t.payout_paise)}</b><div class="e-sub"><span><b>${t.orders}</b> order${t.orders === 1 ? '' : 's'} delivered</span></div></div>
       <p class="small mute">Yesterday you earned <b>${rs(y.payout_paise)}</b> from ${y.orders} order${y.orders === 1 ? '' : 's'}. Earnings count when an order is delivered (India time).</p>
-      <div class="sec">Last 14 days</div><div class="card">${d.daily.map((x, i) => `<div class="dayrow"><span class="dn">${dayName(x.date, i)}</span><span class="bar"><i style="width:${(100 * x.payout_paise / max).toFixed(1)}%"></i></span><span class="right"><b>${rs(x.payout_paise)}</b><div class="small mute">${x.orders} order${x.orders === 1 ? '' : 's'} · sales ${rs(x.sales_paise)} − ${rs(x.commission_paise)}</div></span></div>`).join('')}</div>
-      <div class="sec">Balance</div>${PL.balanceCards(d.balance, `<div class="stat"><div class="v">${rs(d.sales_paise)}</div><div class="l">All-time sales</div></div><div class="stat"><div class="v">${rs(d.commission_paise)}</div><div class="l">All-time commission</div></div>`)}
+      <div class="sec">Last 14 days</div><div class="card">${d.daily.map((x, i) => `<div class="dayrow"><span class="dn">${dayName(x.date, i)}</span><span class="bar"><i style="width:${(100 * x.payout_paise / max).toFixed(1)}%"></i></span><span class="right"><b>${rs(x.payout_paise)}</b><div class="small mute">${x.orders} order${x.orders === 1 ? '' : 's'}</div></span></div>`).join('')}</div>
+      <div class="sec">Balance</div>${PL.balanceCards(d.balance, `<div class="stat" style="grid-column:1/-1"><div class="v">${rs(d.sales_paise)}</div><div class="l">All-time sales</div></div>`)}
       <button class="btn block mt" data-act="cashout-new" data-ep="/api/restaurant/cashouts" data-methods="${e(d.methods.join(','))}" data-avail="${d.balance.available}" ${d.balance.available < 100 ? 'disabled' : ''}>Request cashout</button>
-      <div class="sec">Cashouts</div>${PL.cashoutList(d.cashouts)}<div class="sec">Delivered orders</div>${d.orders.map((o) => `<div class="card"><div class="row between"><span>${PL.code(o.order_code)}</span><b>${rs(o.restaurant_payout_paise)}</b></div><div class="small mute">Sales ${rs(o.items_base_paise)} − commission ${rs(o.commission_paise)} · ${PL.dt(o.updated_at)}</div></div>`).join('') || '<div class="empty">Earnings appear after orders are delivered.</div>'}`; }
+      <div class="sec">Cashouts</div>${PL.cashoutList(d.cashouts)}<div class="sec">Delivered orders</div>${d.orders.length ? PL.shortList('orders', 10, d.orders, (o) => `<div class="card"><div class="row between"><span>${PL.code(o.order_code)}</span><b>${rs(o.restaurant_payout_paise)}</b></div><div class="small mute">Sales ${rs(o.items_base_paise)} − commission ${rs(o.commission_paise)} · ${PL.dt(o.updated_at)}</div></div>`, d.orders_total) : '<div class="empty">Earnings appear after orders are delivered.</div>'}`; }
 
   // ---------- more: search, surge, profile ----------
   async function more() { const me = await PL.api('/api/restaurant/me'); const r = me.restaurant;
